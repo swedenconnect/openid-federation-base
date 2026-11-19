@@ -1,0 +1,31 @@
+![Logo](images/sweden-connect.png)
+
+# OpenID Federation Base
+
+![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
+
+-----
+
+The [openid-federation-base](https://github.com/swedenconnect/openid-federation-base) repository comprises Java libraries for applications that take part in an [OpenID Federation 1.0](https://openid.net/specs/openid-federation-1_0.html), mainly Relying Parties and OpenID Providers.
+
+The libraries fetch and cache federation data, build and validate trust chains, resolve entities, either locally or through a remote resolver, and build signed statements such as Entity Configurations, Subordinate Statements and trust marks.
+
+## Modules
+
+- `nimbus-addons` - Extensions to the Nimbus OAuth 2.0 SDK: metadata policy operators and metadata builders.
+
+- `oidf-core` - Statement types, the federation client, caching, statement builders and trust mark checks.
+
+- `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks and resolving entities locally.
+
+- `oidf-resolver-client` - A client for a remote resolver, with local resolution as fallback.
+
+- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, and cache stores on Spring's cache support and on Spring Data Redis.
+
+## Documentation
+
+- [Release Notes](release-notes.html)
+
+-----
+
+Copyright &copy; 2026, [Sweden Connect](https://www.swedenconnect.se). Licensed under version 2.0 of the [Apache License](http://www.apache.org/licenses/LICENSE-2.0).
