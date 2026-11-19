@@ -41,6 +41,11 @@
       <groupId>com.nimbusds</groupId>
       <artifactId>oauth2-oidc-sdk</artifactId>
     </dependency>
+
+    <dependency>
+      <groupId>se.oidc.nimbus</groupId>
+      <artifactId>oidc-sweden-nimbus</artifactId>
+    </dependency>
   </dependencies>
 
   <build>
