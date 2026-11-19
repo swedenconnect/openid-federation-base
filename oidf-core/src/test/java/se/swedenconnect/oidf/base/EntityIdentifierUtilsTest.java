@@ -41,8 +41,7 @@ class EntityIdentifierUtilsTest {
       "HTTPS://example.com"
   })
   void valid(final String value) throws Exception {
-    assertThat(EntityIdentifierUtils.parse(value, false)).isEqualTo(new EntityID(value));
-    assertThat(EntityIdentifierUtils.parse(value, true)).isEqualTo(new EntityID(value));
+    assertThat(EntityIdentifierUtils.parse(value)).isEqualTo(new EntityID(value));
   }
 
   @ParameterizedTest
@@ -58,43 +57,32 @@ class EntityIdentifierUtilsTest {
       "urn:example:entity",
       "example.com",
       "https:///path",
+      "http://example.com",
+      "http://localhost:8080/ta",
       ""
   })
   void invalid(final String value) {
-    assertThatThrownBy(() -> EntityIdentifierUtils.parse(value, false))
-        .isInstanceOf(InvalidEntityIdentifierException.class);
-    assertThatThrownBy(() -> EntityIdentifierUtils.parse(value, true))
-        .isInstanceOf(InvalidEntityIdentifierException.class);
-  }
-
-  @Test
-  void httpOnlyWhenAllowed() throws Exception {
-    assertThatThrownBy(() -> EntityIdentifierUtils.parse("http://localhost:8080/ta", false))
-        .isInstanceOf(InvalidEntityIdentifierException.class)
-        .hasMessageContaining("https scheme");
-    assertThat(EntityIdentifierUtils.parse("http://localhost:8080/ta", true))
-        .isEqualTo(new EntityID("http://localhost:8080/ta"));
-    assertThatThrownBy(() -> EntityIdentifierUtils.parse("http://localhost?a=b", true))
+    assertThatThrownBy(() -> EntityIdentifierUtils.parse(value))
         .isInstanceOf(InvalidEntityIdentifierException.class);
   }
 
   @Test
   void validateNimbusEntityId() {
-    assertThatNoException().isThrownBy(() -> EntityIdentifierUtils.validate(new EntityID("https://example.com"), false));
+    assertThatNoException().isThrownBy(() -> EntityIdentifierUtils.validate(new EntityID("https://example.com")));
     // The Nimbus EntityID accepts a query and a fragment
     final EntityID withQuery = new EntityID("https://example.com?a=b");
-    assertThatThrownBy(() -> EntityIdentifierUtils.validate(withQuery, false))
+    assertThatThrownBy(() -> EntityIdentifierUtils.validate(withQuery))
         .isInstanceOf(InvalidEntityIdentifierException.class)
         .hasMessageContaining("query");
     final EntityID withFragment = new EntityID("https://example.com#a");
-    assertThatThrownBy(() -> EntityIdentifierUtils.validate(withFragment, false))
+    assertThatThrownBy(() -> EntityIdentifierUtils.validate(withFragment))
         .isInstanceOf(InvalidEntityIdentifierException.class)
         .hasMessageContaining("fragment");
   }
 
   @Test
   void missingValue() {
-    assertThatThrownBy(() -> EntityIdentifierUtils.parse(null, false))
+    assertThatThrownBy(() -> EntityIdentifierUtils.parse(null))
         .isInstanceOf(InvalidEntityIdentifierException.class);
   }
 

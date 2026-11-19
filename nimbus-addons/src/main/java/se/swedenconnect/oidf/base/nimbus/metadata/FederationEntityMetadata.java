@@ -19,7 +19,6 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
-import com.nimbusds.openid.connect.sdk.federation.entities.FederationEntityMetadata;
 import net.minidev.json.JSONObject;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -34,12 +33,12 @@ import java.util.Set;
 /**
  * Federation entity metadata ({@code federation_entity}, OpenID Federation 1.0, Section 5.1.1).
  * <p>
- * The {@link FederationEntityMetadata} of the Nimbus SDK follows an earlier draft of the specification. It lacks the
- * endpoints {@code federation_trust_mark_endpoint}, {@code federation_trust_mark_list_endpoint} and
- * {@code federation_historical_keys_endpoint}, the parameter {@code endpoint_auth_signing_alg_values_supported}, most
- * of the informational parameters of Section 5.2.2 and the JWK Set parameters of Section 5.2.1, and it drops every
- * parameter it does not know. This class adds them, and keeps other parameters, such as values for a language
- * ({@code display_name#sv}), as custom parameters.
+ * The {@link com.nimbusds.openid.connect.sdk.federation.entities.FederationEntityMetadata} of the Nimbus SDK follows an
+ * earlier draft of the specification. It lacks the endpoints {@code federation_trust_mark_endpoint},
+ * {@code federation_trust_mark_list_endpoint} and {@code federation_historical_keys_endpoint}, the parameter
+ * {@code endpoint_auth_signing_alg_values_supported}, most of the informational parameters of Section 5.2.2 and the
+ * JWK Set parameters of Section 5.2.1, and it drops every parameter it does not know. This class adds them, and keeps
+ * other parameters, such as values for a language ({@code display_name#sv}), as custom parameters.
  * </p>
  * <p>
  * Create it with {@link FederationEntityMetadataBuilder}, or parse it with {@link #parse(Map)}.
@@ -47,7 +46,8 @@ import java.util.Set;
  *
  * @author Martin Lindström
  */
-public class ExtendedFederationEntityMetadata extends FederationEntityMetadata {
+public class FederationEntityMetadata
+    extends com.nimbusds.openid.connect.sdk.federation.entities.FederationEntityMetadata {
 
   /** The parameters held by typed fields, here or in the Nimbus class. */
   private static final Set<String> TYPED_PARAMETERS = Set.of(
@@ -393,10 +393,10 @@ public class ExtendedFederationEntityMetadata extends FederationEntityMetadata {
    * @return the metadata object
    * @throws ParseException if a parameter has an invalid value
    */
-  public static @NonNull ExtendedFederationEntityMetadata parse(final @NonNull Map<String, Object> metadata)
+  public static @NonNull FederationEntityMetadata parse(final @NonNull Map<String, Object> metadata)
       throws ParseException {
     final JSONObject json = new JSONObject(metadata);
-    final ExtendedFederationEntityMetadata result = new ExtendedFederationEntityMetadata();
+    final FederationEntityMetadata result = new FederationEntityMetadata();
     result.setFederationFetchEndpointURI(JSONObjectUtils.getURI(json, "federation_fetch_endpoint", null));
     result.setFederationListEndpointURI(JSONObjectUtils.getURI(json, "federation_list_endpoint", null));
     result.setFederationResolveEndpointURI(JSONObjectUtils.getURI(json, "federation_resolve_endpoint", null));
@@ -450,7 +450,7 @@ public class ExtendedFederationEntityMetadata extends FederationEntityMetadata {
    * @return the metadata object
    * @throws ParseException if a parameter has an invalid value
    */
-  public static @NonNull ExtendedFederationEntityMetadata parse(final @NonNull JSONObject jsonObject)
+  public static @NonNull FederationEntityMetadata parse(final @NonNull JSONObject jsonObject)
       throws ParseException {
     return parse((Map<String, Object>) jsonObject);
   }
@@ -463,10 +463,17 @@ public class ExtendedFederationEntityMetadata extends FederationEntityMetadata {
    * @return the metadata object
    * @throws ParseException if the string is not a JSON object, or a parameter has an invalid value
    */
-  public static @NonNull ExtendedFederationEntityMetadata parse(final @NonNull String json) throws ParseException {
+  public static @NonNull FederationEntityMetadata parse(final @NonNull String json) throws ParseException {
     return parse(JSONObjectUtils.parse(json));
   }
 
+  /**
+   * Puts a value into a JSON object if it is set. A URI is put as a string.
+   *
+   * @param json the JSON object
+   * @param name the member name
+   * @param value the value, may be {@code null}
+   */
   private static void putIfSet(
       final @NonNull JSONObject json, final @NonNull String name, final @Nullable Object value) {
     if (value != null) {

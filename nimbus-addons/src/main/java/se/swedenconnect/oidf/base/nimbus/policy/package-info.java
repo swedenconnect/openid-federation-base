@@ -16,10 +16,7 @@
 /**
  * Metadata policy operators for the Nimbus SDK that follow OpenID Federation 1.0, Section 6.1.
  * <p>
- * Parse policies with {@link se.swedenconnect.oidf.base.nimbus.policy.ExtendedMetadataPolicy}, and combine them with
- * {@link com.nimbusds.openid.connect.sdk.federation.policy.MetadataPolicy#combine(java.util.List,
- * com.nimbusds.openid.connect.sdk.federation.policy.operations.PolicyOperationCombinationValidator)} and
- * {@link se.swedenconnect.oidf.base.nimbus.policy.ExtendedPolicyOperationCombinationValidator}.
+ * Parse, combine and apply policies with {@link se.swedenconnect.oidf.base.nimbus.policy.MetadataPolicy}.
  * </p>
  */
 package se.swedenconnect.oidf.base.nimbus.policy;

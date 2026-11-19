@@ -21,7 +21,6 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.oauth2.sdk.ParseException;
-import com.nimbusds.openid.connect.sdk.federation.entities.FederationEntityMetadata;
 import net.minidev.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Test cases for {@link FederationEntityMetadataBuilder} and {@link ExtendedFederationEntityMetadata}.
+ * Test cases for {@link FederationEntityMetadataBuilder} and {@link FederationEntityMetadata}.
  *
  * @author Martin Lindström
  */
@@ -74,7 +73,7 @@ class FederationEntityMetadataBuilderTest {
     final Map<String, Object> map = builder.toMap();
     assertThat(map).hasSize(25);
 
-    final ExtendedFederationEntityMetadata metadata = builder.build();
+    final FederationEntityMetadata metadata = builder.build();
     assertThat(metadata.getFederationFetchEndpointURI()).isEqualTo(URI.create(TA + "/fetch"));
     assertThat(metadata.getFederationListEndpointURI()).isEqualTo(URI.create(TA + "/list"));
     assertThat(metadata.getFederationResolveEndpointURI()).isEqualTo(URI.create(TA + "/resolve"));
@@ -103,33 +102,34 @@ class FederationEntityMetadataBuilderTest {
 
     // Round trip
     assertThat(metadata.toMap()).isEqualTo(map);
-    assertThat(ExtendedFederationEntityMetadata.parse(metadata.toMap()).toMap()).isEqualTo(map);
+    assertThat(FederationEntityMetadata.parse(metadata.toMap()).toMap()).isEqualTo(map);
   }
 
   @Test
   void parseHidesNimbusMethods() throws Exception {
     final String json = """
         { "federation_trust_mark_endpoint": "https://ta.example.com/tm", "display_name#en": "TA" }""";
-    final ExtendedFederationEntityMetadata fromString = ExtendedFederationEntityMetadata.parse(json);
+    final FederationEntityMetadata fromString = FederationEntityMetadata.parse(json);
     assertThat(fromString.getFederationTrustMarkEndpointURI()).isEqualTo(URI.create(TA + "/tm"));
-    final ExtendedFederationEntityMetadata fromJson =
-        ExtendedFederationEntityMetadata.parse(new JSONObject(Map.of("display_name#en", "TA")));
+    final FederationEntityMetadata fromJson =
+        FederationEntityMetadata.parse(new JSONObject(Map.of("display_name#en", "TA")));
     assertThat(fromJson.getCustomParameter("display_name#en")).isEqualTo("TA");
   }
 
   @Test
   void isNimbusFederationEntityMetadata() {
-    final FederationEntityMetadata metadata = new FederationEntityMetadataBuilder()
-        .federationFetchEndpoint(URI.create(TA + "/fetch"))
-        .federationTrustMarkEndpoint(URI.create(TA + "/tm"))
-        .build();
+    final com.nimbusds.openid.connect.sdk.federation.entities.FederationEntityMetadata metadata =
+        new FederationEntityMetadataBuilder()
+            .federationFetchEndpoint(URI.create(TA + "/fetch"))
+            .federationTrustMarkEndpoint(URI.create(TA + "/tm"))
+            .build();
     assertThat(metadata.getFederationFetchEndpointURI()).isEqualTo(URI.create(TA + "/fetch"));
     assertThat(metadata.toJSONObject()).containsEntry("federation_trust_mark_endpoint", TA + "/tm");
   }
 
   @Test
   void customParameterWithTypedFieldFails() {
-    final ExtendedFederationEntityMetadata metadata = new ExtendedFederationEntityMetadata();
+    final FederationEntityMetadata metadata = new FederationEntityMetadata();
     assertThatThrownBy(() -> metadata.setCustomParameter("display_name", "x"))
         .isInstanceOf(IllegalArgumentException.class);
     metadata.setCustomParameter("x", "y");
@@ -139,9 +139,9 @@ class FederationEntityMetadataBuilderTest {
 
   @Test
   void invalidMetadataFails() {
-    assertThatThrownBy(() -> ExtendedFederationEntityMetadata.parse(Map.of("keywords", "not a list")))
+    assertThatThrownBy(() -> FederationEntityMetadata.parse(Map.of("keywords", "not a list")))
         .isInstanceOf(ParseException.class);
-    assertThatThrownBy(() -> ExtendedFederationEntityMetadata.parse(Map.of("jwks", Map.of("keys", "x"))))
+    assertThatThrownBy(() -> FederationEntityMetadata.parse(Map.of("jwks", Map.of("keys", "x"))))
         .isInstanceOf(ParseException.class);
     assertThatThrownBy(() -> new FederationEntityMetadataBuilder().parameter("contacts", 1).build())
         .isInstanceOf(IllegalStateException.class);

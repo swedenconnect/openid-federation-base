@@ -27,17 +27,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Test cases for {@link NullableValueOperation}.
+ * Test cases for {@link ValueOperation}.
  *
  * @author Martin Lindström
  */
-class NullableValueOperationTest {
+class ValueOperationTest {
 
   @Test
   void acceptsAllJsonTypes() throws Exception {
     for (final Object config : List.of("x", 17L, 1.5, true, List.of("a", "b"), List.of(1L, 2L),
         Map.of("k", "v"))) {
-      final NullableValueOperation op = operation(config);
+      final ValueOperation op = operation(config);
       assertThat(op.getValue()).isEqualTo(config);
       assertThat(op.apply("other")).isEqualTo(config);
       assertThat(op.toJSONObjectEntry().getKey()).isEqualTo("value");
@@ -47,7 +47,7 @@ class NullableValueOperationTest {
 
   @Test
   void nullRemovesParameter() throws Exception {
-    final NullableValueOperation op = operation(null);
+    final ValueOperation op = operation(null);
     assertThat(op.getValue()).isNull();
     assertThat(op.apply("present")).isNull();
     assertThat(op.apply(null)).isNull();
@@ -57,7 +57,7 @@ class NullableValueOperationTest {
   @Test
   void configuredListCannotBeChangedFromOutside() throws Exception {
     final List<Object> config = new ArrayList<>(List.of("a"));
-    final NullableValueOperation op = operation(config);
+    final ValueOperation op = operation(config);
     config.add("b");
     assertThat(op.getValue()).isEqualTo(List.of("a"));
 
@@ -68,10 +68,10 @@ class NullableValueOperationTest {
 
   @Test
   void mergeOfEqualValues() throws Exception {
-    assertThat(((NullableValueOperation) operation("x").merge(operation("x"))).getValue()).isEqualTo("x");
-    assertThat(((NullableValueOperation) operation(null).merge(operation(null))).getValue()).isNull();
-    assertThat(((NullableValueOperation) operation(1L).merge(operation(1.0))).getValue()).isEqualTo(1L);
-    assertThat(((NullableValueOperation) operation(List.of(1L, 2L)).merge(operation(List.of(1, 2)))).getValue())
+    assertThat(((ValueOperation) operation("x").merge(operation("x"))).getValue()).isEqualTo("x");
+    assertThat(((ValueOperation) operation(null).merge(operation(null))).getValue()).isNull();
+    assertThat(((ValueOperation) operation(1L).merge(operation(1.0))).getValue()).isEqualTo(1L);
+    assertThat(((ValueOperation) operation(List.of(1L, 2L)).merge(operation(List.of(1, 2)))).getValue())
         .isEqualTo(List.of(1L, 2L));
   }
 
@@ -89,8 +89,8 @@ class NullableValueOperationTest {
         .isInstanceOf(PolicyViolationException.class);
   }
 
-  private static NullableValueOperation operation(final Object config) throws Exception {
-    final NullableValueOperation op = new NullableValueOperation();
+  private static ValueOperation operation(final Object config) throws Exception {
+    final ValueOperation op = new ValueOperation();
     op.parseConfiguration(config);
     return op;
   }

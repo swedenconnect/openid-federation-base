@@ -25,13 +25,13 @@ import java.util.List;
 
 /**
  * Builder for federation entity metadata ({@code federation_entity}, OpenID Federation 1.0, Section 5.1.1). It builds
- * an {@link ExtendedFederationEntityMetadata}, since the corresponding class of the Nimbus SDK follows an earlier
+ * an {@link FederationEntityMetadata}, since the corresponding class of the Nimbus SDK follows an earlier
  * draft of the specification.
  *
  * @author Martin Lindström
  */
 public class FederationEntityMetadataBuilder
-    extends AbstractMetadataBuilder<FederationEntityMetadataBuilder, ExtendedFederationEntityMetadata> {
+    extends AbstractMetadataBuilder<FederationEntityMetadataBuilder, FederationEntityMetadata> {
 
   /** {@inheritDoc} */
   @Override
@@ -41,9 +41,9 @@ public class FederationEntityMetadataBuilder
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull ExtendedFederationEntityMetadata build() {
+  public @NonNull FederationEntityMetadata build() {
     try {
-      return ExtendedFederationEntityMetadata.parse(this.toMap());
+      return FederationEntityMetadata.parse(this.toMap());
     }
     catch (final ParseException e) {
       throw new IllegalStateException("Invalid federation entity metadata: " + e.getMessage(), e);

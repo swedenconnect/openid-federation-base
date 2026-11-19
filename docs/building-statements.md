@@ -14,7 +14,7 @@ Entity Configurations and Subordinate Statements carry metadata for each Entity 
 |---|---|---|
 | `RelyingPartyMetadataBuilder` | `openid_relying_party` | Nimbus `OIDCClientMetadata` |
 | `OpenIdProviderMetadataBuilder` | `openid_provider` | Nimbus `OIDCProviderMetadata` |
-| `FederationEntityMetadataBuilder` | `federation_entity` | `ExtendedFederationEntityMetadata` |
+| `FederationEntityMetadataBuilder` | `federation_entity` | `FederationEntityMetadata` |
 
 Each builder has methods for the parameters used in a federation, including the parameters that all Entity Types share, such as `organization_name`, `display_name`, `logo_uri` and `jwks`, and the OIDC Sweden parameters `organization_identifier` and the discovery parameters of the OpenID Provider. Any other parameter is set with `parameter(name, value)`.
 
@@ -32,7 +32,7 @@ Map<String, Object> metadata = new RelyingPartyMetadataBuilder()
 
 `toMap()` gives the metadata as JSON, for use in a statement, and checks nothing. This also works for partial metadata, such as the metadata that a superior adds in a Subordinate Statement. `build()` gives the metadata object and fails with an `IllegalStateException` if the Nimbus SDK finds a required parameter missing or a value invalid. For an OpenID Provider, the SDK requires `subject_types_supported` and one of `jwks`, `jwks_uri` and `signed_jwks_uri`.
 
-The `FederationEntityMetadata` class of the Nimbus SDK follows an earlier draft of the specification. It lacks several endpoints and informational parameters, and drops parameters it does not know. `ExtendedFederationEntityMetadata` extends it with the parameters of the final specification and keeps other parameters as custom parameters.
+The `FederationEntityMetadata` class of the Nimbus SDK follows an earlier draft of the specification. It lacks several endpoints and informational parameters, and drops parameters it does not know. `FederationEntityMetadata` extends it with the parameters of the final specification and keeps other parameters as custom parameters.
 
 -----
 

@@ -30,7 +30,7 @@ import java.util.Objects;
  * An entity identifier must:
  * </p>
  * <ul>
- * <li>use the {@code https} scheme, or {@code http} if that has been explicitly allowed (for local test setups),</li>
+ * <li>use the {@code https} scheme,</li>
  * <li>have a host,</li>
  * <li>have no query, no fragment and no user information.</li>
  * </ul>
@@ -51,11 +51,10 @@ public final class EntityIdentifierUtils {
    * Parses and checks an entity identifier.
    *
    * @param value the entity identifier
-   * @param httpAllowed whether the {@code http} scheme is allowed
    * @return the entity identifier
    * @throws InvalidEntityIdentifierException if the value is not a valid entity identifier
    */
-  public static @NonNull EntityID parse(final @Nullable String value, final boolean httpAllowed)
+  public static @NonNull EntityID parse(final @Nullable String value)
       throws InvalidEntityIdentifierException {
     if (value == null) {
       throw new InvalidEntityIdentifierException("Missing entity identifier");
@@ -68,7 +67,7 @@ public final class EntityIdentifierUtils {
       throw new InvalidEntityIdentifierException("Invalid entity identifier '%s': %s".formatted(value, e.getMessage()),
           e);
     }
-    validate(entityId, httpAllowed);
+    validate(entityId);
     return entityId;
   }
 
@@ -76,10 +75,9 @@ public final class EntityIdentifierUtils {
    * Checks an entity identifier.
    *
    * @param entityId the entity identifier
-   * @param httpAllowed whether the {@code http} scheme is allowed
    * @throws InvalidEntityIdentifierException if the entity identifier is not valid
    */
-  public static void validate(final @NonNull EntityID entityId, final boolean httpAllowed)
+  public static void validate(final @NonNull EntityID entityId)
       throws InvalidEntityIdentifierException {
     Objects.requireNonNull(entityId, "entityId must not be null");
     final String value = entityId.getValue();
@@ -91,10 +89,8 @@ public final class EntityIdentifierUtils {
       throw new InvalidEntityIdentifierException("Invalid entity identifier '%s': %s".formatted(value, e.getMessage()),
           e);
     }
-    if (!"https".equalsIgnoreCase(uri.getScheme()) && !(httpAllowed && "http".equalsIgnoreCase(uri.getScheme()))) {
-      throw new InvalidEntityIdentifierException(httpAllowed
-          ? "Entity identifier '%s' must use the https or http scheme".formatted(value)
-          : "Entity identifier '%s' must use the https scheme".formatted(value));
+    if (!"https".equalsIgnoreCase(uri.getScheme())) {
+      throw new InvalidEntityIdentifierException("Entity identifier '%s' must use the https scheme".formatted(value));
     }
     if (uri.getHost() == null || uri.getHost().isEmpty()) {
       throw new InvalidEntityIdentifierException("Entity identifier '%s' has no host".formatted(value));

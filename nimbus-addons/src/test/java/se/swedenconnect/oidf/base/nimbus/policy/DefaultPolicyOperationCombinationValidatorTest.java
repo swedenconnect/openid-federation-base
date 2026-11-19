@@ -30,15 +30,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Test cases for {@link ExtendedPolicyOperationCombinationValidator}. The allowed combinations are those of OpenID
+ * Test cases for {@link DefaultPolicyOperationCombinationValidator}. The allowed combinations are those of OpenID
  * Federation 1.0, Section 6.1.3.1.
  *
  * @author Martin Lindström
  */
-class ExtendedPolicyOperationCombinationValidatorTest {
+class DefaultPolicyOperationCombinationValidatorTest {
 
-  private final ExtendedPolicyOperationCombinationValidator validator =
-      new ExtendedPolicyOperationCombinationValidator();
+  private final DefaultPolicyOperationCombinationValidator validator =
+      new DefaultPolicyOperationCombinationValidator();
 
   @ParameterizedTest
   @ValueSource(strings = {
@@ -140,11 +140,11 @@ class ExtendedPolicyOperationCombinationValidatorTest {
 
   private MetadataPolicyEntry parse(final String entry) throws Exception {
     return MetadataPolicyEntry.parse("parameter", JSONObjectUtils.parse(entry),
-        new ExtendedPolicyOperationFactory(), this.validator);
+        new DefaultPolicyOperationFactory(), this.validator);
   }
 
   private MetadataPolicy policy(final String json) throws Exception {
-    return MetadataPolicy.parse(JSONObjectUtils.parse(json), new ExtendedPolicyOperationFactory(), this.validator);
+    return MetadataPolicy.parse(JSONObjectUtils.parse(json), new DefaultPolicyOperationFactory(), this.validator);
   }
 
 }

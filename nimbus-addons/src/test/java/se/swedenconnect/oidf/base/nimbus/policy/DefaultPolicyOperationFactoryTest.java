@@ -16,33 +16,32 @@
 package se.swedenconnect.oidf.base.nimbus.policy;
 
 import com.nimbusds.openid.connect.sdk.federation.policy.language.OperationName;
+import com.nimbusds.openid.connect.sdk.federation.policy.language.PolicyOperation;
 import com.nimbusds.openid.connect.sdk.federation.policy.operations.EssentialOperation;
-import com.nimbusds.openid.connect.sdk.federation.policy.operations.PolicyOperationFactory;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Test cases for {@link ExtendedPolicyOperationFactory}.
+ * Test cases for {@link DefaultPolicyOperationFactory}.
  *
  * @author Martin Lindström
  */
-class ExtendedPolicyOperationFactoryTest {
+class DefaultPolicyOperationFactoryTest {
 
-  private final ExtendedPolicyOperationFactory factory = new ExtendedPolicyOperationFactory();
+  private final DefaultPolicyOperationFactory factory = new DefaultPolicyOperationFactory();
 
   @Test
-  void createsExtendedOperations() {
-    assertThat(this.factory.createForName(new OperationName("value"))).isInstanceOf(NullableValueOperation.class);
-    assertThat(this.factory.createForName(new OperationName("add"))).isInstanceOf(ExtendedAddOperation.class);
+  void createsOperationsOfThisPackage() {
+    assertThat(this.factory.createForName(new OperationName("value"))).isInstanceOf(ValueOperation.class);
+    assertThat(this.factory.createForName(new OperationName("add"))).isInstanceOf(AddOperation.class);
     assertThat(this.factory.createForName(new OperationName("default")))
-        .isInstanceOf(ExtendedDefaultOperation.class);
-    assertThat(this.factory.createForName(new OperationName("one_of"))).isInstanceOf(ExtendedOneOfOperation.class);
+        .isInstanceOf(DefaultOperation.class);
+    assertThat(this.factory.createForName(new OperationName("one_of"))).isInstanceOf(OneOfOperation.class);
     assertThat(this.factory.createForName(new OperationName("subset_of")))
-        .isInstanceOf(ExtendedSubsetOfOperation.class);
+        .isInstanceOf(SubsetOfOperation.class);
     assertThat(this.factory.createForName(new OperationName("superset_of")))
-        .isInstanceOf(ExtendedSupersetOfOperation.class);
+        .isInstanceOf(SupersetOfOperation.class);
   }
 
   @Test
@@ -56,14 +55,16 @@ class ExtendedPolicyOperationFactoryTest {
   }
 
   @Test
-  void usesGivenDelegate() {
-    final PolicyOperationFactory delegate = Mockito.mock(PolicyOperationFactory.class);
+  void canBeExtended() {
     final EssentialOperation essential = new EssentialOperation();
-    Mockito.when(delegate.createForName(new OperationName("essential"))).thenReturn(essential);
-
-    final ExtendedPolicyOperationFactory custom = new ExtendedPolicyOperationFactory(delegate);
+    final DefaultPolicyOperationFactory custom = new DefaultPolicyOperationFactory() {
+      @Override
+      public PolicyOperation createForName(final OperationName name) {
+        return "essential".equals(name.getValue()) ? essential : super.createForName(name);
+      }
+    };
     assertThat(custom.createForName(new OperationName("essential"))).isSameAs(essential);
-    assertThat(custom.createForName(new OperationName("value"))).isInstanceOf(NullableValueOperation.class);
+    assertThat(custom.createForName(new OperationName("value"))).isInstanceOf(ValueOperation.class);
   }
 
 }

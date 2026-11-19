@@ -21,18 +21,22 @@ import com.nimbusds.openid.connect.sdk.federation.policy.language.PolicyViolatio
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-
 /**
- * The {@code superset_of} operator of OpenID Federation 1.0, Section 6.1.3.1.6, for arrays of strings, numbers and
- * JSON objects.
+ * The {@code subset_of} operator of OpenID Federation 1.0, Section 6.1.3.1.5, for arrays of strings, numbers and JSON
+ * objects.
+ * <p>
+ * A present metadata parameter is assigned the intersection of its values and the operator values, and the
+ * intersection may be an empty array. The {@code subset_of} operator of the Nimbus SDK instead removes the parameter
+ * when the intersection is empty, which together with {@code essential} set to {@code true} gives a policy error where
+ * the specification gives an empty array (Table 1 in Section 6.1.3.1.8).
+ * </p>
  *
  * @author Martin Lindström
  */
-public class ExtendedSupersetOfOperation extends AbstractArrayOperation {
+public class SubsetOfOperation extends AbstractArrayOperation {
 
   /** The operation name. */
-  public static final OperationName NAME = new OperationName("superset_of");
+  public static final OperationName NAME = new OperationName("subset_of");
 
   /** {@inheritDoc} */
   @Override
@@ -41,31 +45,29 @@ public class ExtendedSupersetOfOperation extends AbstractArrayOperation {
   }
 
   /**
-   * Merges this operation with another {@code superset_of} operation. The result is the union of the values.
+   * Merges this operation with another {@code subset_of} operation. The result is the intersection of the values,
+   * which may be empty.
    */
   @Override
   public @NonNull PolicyOperation merge(final @NonNull PolicyOperation other) throws PolicyViolationException {
-    if (!(other instanceof final ExtendedSupersetOfOperation otherSupersetOf)) {
-      throw new PolicyViolationException("Cannot merge superset_of with " + other.getOperationName().getValue());
+    if (!(other instanceof final SubsetOfOperation otherSubsetOf)) {
+      throw new PolicyViolationException("Cannot merge subset_of with " + other.getOperationName().getValue());
     }
-    final ExtendedSupersetOfOperation merged = new ExtendedSupersetOfOperation();
-    merged.configure(JsonValues.union(this.getValues(), otherSupersetOf.getValues()));
+    final SubsetOfOperation merged = new SubsetOfOperation();
+    merged.configure(JsonValues.intersection(this.getValues(), otherSubsetOf.getValues()));
     return merged;
   }
 
   /**
-   * Checks that a present parameter holds all configured values. An absent parameter stays absent.
+   * Assigns the intersection of the parameter values and the configured values, possibly an empty array. An absent
+   * parameter stays absent.
    */
   @Override
   public @Nullable Object apply(final @Nullable Object value) throws PolicyViolationException {
     if (value == null) {
       return null;
     }
-    final List<?> values = this.requireArray(value);
-    if (!JsonValues.containsAll(values, this.getValues())) {
-      throw new PolicyViolationException("%s is not a superset of %s".formatted(values, this.getValues()));
-    }
-    return value;
+    return JsonValues.intersection(this.requireArray(value), this.getValues());
   }
 
 }

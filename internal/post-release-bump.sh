@@ -8,7 +8,7 @@
 # the bump is made on that branch.
 #
 # It reads the released version from the POMs, suggests the next snapshot version and lets you
-# confirm it or enter another one, sets that version in every pom.xml and in LibraryVersion.java,
+# confirm it or enter another one, sets that version in every pom.xml and in the LibraryVersion.java files,
 # adds a section for the coming version to docs/release-notes.md, commits and pushes the branch.
 #
 # See internal/release.md.
@@ -20,7 +20,11 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release.sh"
 
 RELEASE_NOTES="docs/release-notes.md"
 
-LIBRARY_VERSION="oidf-core/src/main/java/se/swedenconnect/oidf/base/LibraryVersion.java"
+# The LibraryVersion.java files, one in oidf-core and one in nimbus-addons.
+LIBRARY_VERSIONS=(
+  "oidf-core/src/main/java/se/swedenconnect/oidf/base/LibraryVersion.java"
+  "nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/LibraryVersion.java"
+)
 
 # Prints the snapshot version that development continues on after the given release version.
 next_snapshot_version() {
@@ -138,10 +142,13 @@ main() {
     exit 1
   fi
 
-  if ! has_library_version_constants "$LIBRARY_VERSION"; then
-    echo "$LIBRARY_VERSION is missing, or does not declare the MAJOR, MINOR and PATCH constants." >&2
-    exit 1
-  fi
+  local library_version
+  for library_version in "${LIBRARY_VERSIONS[@]}"; do
+    if ! has_library_version_constants "$library_version"; then
+      echo "$library_version is missing, or does not declare the MAJOR, MINOR and PATCH constants." >&2
+      exit 1
+    fi
+  done
 
   local released_version
   if ! released_version="$(pom_version)" || [ -z "$released_version" ]; then
@@ -204,13 +211,15 @@ main() {
   echo "Setting the version to $snapshot_version in every pom.xml ..."
   mvn versions:set -DnewVersion="$snapshot_version" -DprocessAllModules=true -DgenerateBackupPoms=false
 
-  echo "Setting the version to $version in $LIBRARY_VERSION ..."
-  set_library_version "$version" "$LIBRARY_VERSION"
+  for library_version in "${LIBRARY_VERSIONS[@]}"; do
+    echo "Setting the version to $version in $library_version ..."
+    set_library_version "$version" "$library_version"
+  done
 
   echo "Adding version $version to $RELEASE_NOTES ..."
   add_release_notes_section "$version" "$RELEASE_NOTES"
 
-  git add -- '**/pom.xml' pom.xml "$LIBRARY_VERSION" "$RELEASE_NOTES"
+  git add -- '**/pom.xml' pom.xml "${LIBRARY_VERSIONS[@]}" "$RELEASE_NOTES"
   git commit -m "$(bump_commit_message "$released_version")"
 
   echo "Pushing '$branch' to $REMOTE ..."
