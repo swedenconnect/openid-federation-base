@@ -26,6 +26,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - [Trust Chains and Local Resolution](trust-chains-and-resolution.html) - Building and validating trust chains, metadata policy, trust marks and resolving an entity locally.
 
+- [Building Statements](building-statements.html) - Entity Configurations, Subordinate Statements, trust marks and the metadata builders.
+
 - [Release Notes](release-notes.html)
 
 -----

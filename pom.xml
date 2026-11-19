@@ -66,6 +66,7 @@
     <credentials-support.version>2.3.0</credentials-support.version>
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <oauth2-oidc-sdk.version>11.39</oauth2-oidc-sdk.version>
+    <oidc-sweden-nimbus.version>1.1.0</oidc-sweden-nimbus.version>
     <jspecify.version>1.0.1</jspecify.version>
     <bc.version>1.87</bc.version>
   </properties>
@@ -176,6 +177,12 @@
         <groupId>com.nimbusds</groupId>
         <artifactId>oauth2-oidc-sdk</artifactId>
         <version>${oauth2-oidc-sdk.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>se.oidc.nimbus</groupId>
+        <artifactId>oidc-sweden-nimbus</artifactId>
+        <version>${oidc-sweden-nimbus.version}</version>
       </dependency>
 
       <!-- Null annotations -->

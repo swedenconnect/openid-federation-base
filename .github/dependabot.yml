@@ -4,10 +4,10 @@
 # Security updates are enabled in the repository settings and are not affected by this file. They
 # are opened as soon as an advisory is published, whatever the schedule below says.
 #
-# Spring, Nimbus, Bouncy Castle and the Sweden Connect libraries get a pull request of their own
-# each. Other minor and patch updates are grouped into one pull request per ecosystem, to keep the
-# number of pull requests down. Other major updates get a pull request each, since they may need
-# code changes. A dependency goes to the first group it matches.
+# Spring, Nimbus, Bouncy Castle and the Sweden Connect and OIDC Sweden libraries get a pull request
+# of their own each. Other minor and patch updates are grouped into one pull request per ecosystem,
+# to keep the number of pull requests down. Other major updates get a pull request each, since they
+# may need code changes. A dependency goes to the first group it matches.
 version: 2
 
 updates:
@@ -33,11 +33,12 @@ updates:
       bouncycastle:
         patterns:
           - "org.bouncycastle:*"
-      # The Sweden Connect libraries are updated in a pull request of their own, major updates
-      # included.
+      # The Sweden Connect and OIDC Sweden libraries are updated in a pull request of their own,
+      # major updates included.
       sweden-connect:
         patterns:
           - "se.swedenconnect.*"
+          - "se.oidc.*"
       maven-minor-and-patch:
         update-types:
           - "minor"
