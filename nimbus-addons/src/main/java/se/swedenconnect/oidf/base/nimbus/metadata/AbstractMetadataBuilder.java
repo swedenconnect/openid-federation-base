@@ -320,6 +320,12 @@ public abstract class AbstractMetadataBuilder<B extends AbstractMetadataBuilder<
     return values == null ? null : new ArrayList<>(values.stream().map(mapper).toList());
   }
 
+  /**
+   * Copies a list.
+   *
+   * @param values the list, may be {@code null}
+   * @return a modifiable copy, or {@code null}
+   */
   private static @Nullable List<Object> copy(final @Nullable List<?> values) {
     return values == null ? null : new ArrayList<>(values);
   }

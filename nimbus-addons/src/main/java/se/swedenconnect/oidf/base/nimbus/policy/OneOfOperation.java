@@ -40,7 +40,7 @@ import java.util.Map;
  * @author Martin Lindström
  * @author Felix Hellman
  */
-public class ExtendedOneOfOperation implements UntypedOperation {
+public class OneOfOperation implements UntypedOperation {
 
   /** The operation name. */
   public static final OperationName NAME = new OperationName("one_of");
@@ -100,7 +100,7 @@ public class ExtendedOneOfOperation implements UntypedOperation {
    */
   @Override
   public @NonNull PolicyOperation merge(final @NonNull PolicyOperation other) throws PolicyViolationException {
-    if (!(other instanceof final ExtendedOneOfOperation otherOneOf)) {
+    if (!(other instanceof final OneOfOperation otherOneOf)) {
       throw new PolicyViolationException("Cannot merge one_of with " + other.getOperationName().getValue());
     }
     final List<Object> intersection = this.values.stream()
@@ -110,7 +110,7 @@ public class ExtendedOneOfOperation implements UntypedOperation {
       throw new PolicyViolationException("Merging one_of values %s and %s gives an empty set"
           .formatted(this.values, otherOneOf.values));
     }
-    final ExtendedOneOfOperation merged = new ExtendedOneOfOperation();
+    final OneOfOperation merged = new OneOfOperation();
     merged.configure(intersection);
     return merged;
   }

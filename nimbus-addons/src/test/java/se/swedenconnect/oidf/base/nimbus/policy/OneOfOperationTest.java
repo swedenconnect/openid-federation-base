@@ -27,15 +27,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Test cases for {@link ExtendedOneOfOperation}.
+ * Test cases for {@link OneOfOperation}.
  *
  * @author Martin Lindström
  */
-class ExtendedOneOfOperationTest {
+class OneOfOperationTest {
 
   @Test
   void acceptsStrings() throws Exception {
-    final ExtendedOneOfOperation op = operation(List.of("public", "pairwise"));
+    final OneOfOperation op = operation(List.of("public", "pairwise"));
     assertThat(op.getValues()).containsExactly("public", "pairwise");
     assertThat(op.apply("pairwise")).isEqualTo("pairwise");
     assertThatThrownBy(() -> op.apply("other")).isInstanceOf(PolicyViolationException.class);
@@ -43,7 +43,7 @@ class ExtendedOneOfOperationTest {
 
   @Test
   void acceptsBooleans() throws Exception {
-    final ExtendedOneOfOperation op = operation(List.of(true));
+    final OneOfOperation op = operation(List.of(true));
     assertThat(op.apply(true)).isEqualTo(true);
     assertThatThrownBy(() -> op.apply(false)).isInstanceOf(PolicyViolationException.class);
     assertThatThrownBy(() -> op.apply("true")).isInstanceOf(PolicyViolationException.class);
@@ -51,7 +51,7 @@ class ExtendedOneOfOperationTest {
 
   @Test
   void acceptsNumbersOfAnyJavaType() throws Exception {
-    final ExtendedOneOfOperation op = operation(List.of(1L, 2.5));
+    final OneOfOperation op = operation(List.of(1L, 2.5));
     assertThat(op.apply(1)).isEqualTo(1);
     assertThat(op.apply(1.0)).isEqualTo(1.0);
     assertThat(op.apply(2.5)).isEqualTo(2.5);
@@ -66,7 +66,7 @@ class ExtendedOneOfOperationTest {
 
   @Test
   void arrayOrObjectParameterFails() throws Exception {
-    final ExtendedOneOfOperation op = operation(List.of("a"));
+    final OneOfOperation op = operation(List.of("a"));
     assertThatThrownBy(() -> op.apply(List.of("a"))).isInstanceOf(PolicyViolationException.class);
     assertThatThrownBy(() -> op.apply(Map.of("a", "b"))).isInstanceOf(PolicyViolationException.class);
   }
@@ -81,14 +81,14 @@ class ExtendedOneOfOperationTest {
 
   @Test
   void toJsonObjectEntry() throws Exception {
-    final ExtendedOneOfOperation op = operation(List.of("a", true, 1L));
+    final OneOfOperation op = operation(List.of("a", true, 1L));
     assertThat(op.toJSONObjectEntry().getKey()).isEqualTo("one_of");
     assertThat(op.toJSONObjectEntry().getValue()).isEqualTo(List.of("a", true, 1L));
   }
 
   @Test
   void mergeGivesIntersection() throws Exception {
-    final ExtendedOneOfOperation merged = (ExtendedOneOfOperation) operation(List.of(true, false, 1L, "x"))
+    final OneOfOperation merged = (OneOfOperation) operation(List.of(true, false, 1L, "x"))
         .merge(operation(List.of(1.0, true, "y")));
     assertThat(merged.getValues()).containsExactly(true, 1L);
   }
@@ -105,8 +105,8 @@ class ExtendedOneOfOperationTest {
         .isInstanceOf(PolicyViolationException.class);
   }
 
-  private static ExtendedOneOfOperation operation(final Object config) throws Exception {
-    final ExtendedOneOfOperation op = new ExtendedOneOfOperation();
+  private static OneOfOperation operation(final Object config) throws Exception {
+    final OneOfOperation op = new OneOfOperation();
     op.parseConfiguration(config);
     return op;
   }

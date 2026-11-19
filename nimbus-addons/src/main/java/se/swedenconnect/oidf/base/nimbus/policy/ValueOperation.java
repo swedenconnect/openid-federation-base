@@ -37,7 +37,7 @@ import java.util.Map;
  * @author Martin Lindström
  * @author Felix Hellman
  */
-public class NullableValueOperation implements UntypedOperation {
+public class ValueOperation implements UntypedOperation {
 
   /** The operation name. */
   public static final OperationName NAME = new OperationName("value");
@@ -87,13 +87,13 @@ public class NullableValueOperation implements UntypedOperation {
    */
   @Override
   public @NonNull PolicyOperation merge(final @NonNull PolicyOperation other) throws PolicyViolationException {
-    if (!(other instanceof final NullableValueOperation otherValue)) {
+    if (!(other instanceof final ValueOperation otherValue)) {
       throw new PolicyViolationException("Cannot merge value with " + other.getOperationName().getValue());
     }
     if (!JsonValues.equal(this.value, otherValue.value)) {
       throw new PolicyViolationException("Cannot merge value %s with %s".formatted(this.value, otherValue.value));
     }
-    final NullableValueOperation merged = new NullableValueOperation();
+    final ValueOperation merged = new ValueOperation();
     merged.configure(this.value);
     return merged;
   }

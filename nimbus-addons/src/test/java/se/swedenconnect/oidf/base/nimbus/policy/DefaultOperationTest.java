@@ -26,16 +26,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Test cases for {@link ExtendedDefaultOperation}.
+ * Test cases for {@link DefaultOperation}.
  *
  * @author Martin Lindström
  */
-class ExtendedDefaultOperationTest {
+class DefaultOperationTest {
 
   @Test
   void acceptsStringsNumbersBooleansAndArrays() throws Exception {
     for (final Object config : List.of("x", 17L, 1.5, false, List.of("a"), List.of(1L, 2L))) {
-      final ExtendedDefaultOperation op = operation(config);
+      final DefaultOperation op = operation(config);
       assertThat(op.getValue()).isEqualTo(config);
       assertThat(op.apply(null)).isEqualTo(config);
       assertThat(op.apply("present")).isEqualTo("present");
@@ -52,8 +52,8 @@ class ExtendedDefaultOperationTest {
 
   @Test
   void mergeOfEqualValues() throws Exception {
-    assertThat(((ExtendedDefaultOperation) operation(1L).merge(operation(1.0))).getValue()).isEqualTo(1L);
-    assertThat(((ExtendedDefaultOperation) operation(List.of("a")).merge(operation(List.of("a")))).getValue())
+    assertThat(((DefaultOperation) operation(1L).merge(operation(1.0))).getValue()).isEqualTo(1L);
+    assertThat(((DefaultOperation) operation(List.of("a")).merge(operation(List.of("a")))).getValue())
         .isEqualTo(List.of("a"));
   }
 
@@ -64,8 +64,8 @@ class ExtendedDefaultOperationTest {
         .isInstanceOf(PolicyViolationException.class);
   }
 
-  private static ExtendedDefaultOperation operation(final Object config) throws Exception {
-    final ExtendedDefaultOperation op = new ExtendedDefaultOperation();
+  private static DefaultOperation operation(final Object config) throws Exception {
+    final DefaultOperation op = new DefaultOperation();
     op.parseConfiguration(config);
     return op;
   }

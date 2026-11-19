@@ -24,6 +24,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 ## Documentation
 
+- [Reading and Verifying Statements](reading-and-verifying-statements.html) - The statement types, parsing, and verifying signatures and time with a clock and clock skew.
+
 - [Trust Chains and Local Resolution](trust-chains-and-resolution.html) - Building and validating trust chains, metadata policy, trust marks and resolving an entity locally.
 
 - [Building Statements](building-statements.html) - Entity Configurations, Subordinate Statements, trust marks and the metadata builders.

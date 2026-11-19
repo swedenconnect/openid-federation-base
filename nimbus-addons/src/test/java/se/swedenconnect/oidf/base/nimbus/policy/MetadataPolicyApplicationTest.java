@@ -16,7 +16,6 @@
 package se.swedenconnect.oidf.base.nimbus.policy;
 
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
-import com.nimbusds.openid.connect.sdk.federation.policy.MetadataPolicy;
 import com.nimbusds.openid.connect.sdk.federation.policy.language.PolicyViolationException;
 import net.minidev.json.JSONObject;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Tests that metadata policies with the extended operators are parsed, combined and applied by the Nimbus SDK
+ * Tests that metadata policies with the operators of this package are parsed, combined and applied
  * ({@link MetadataPolicy#apply(JSONObject)}).
  *
  * @author Martin Lindström
@@ -163,8 +162,7 @@ class MetadataPolicyApplicationTest {
           "client_registration_types": { "value": null },
           "https://id.oidc.se/param/userMessageSupported": { "one_of": [true] }
         }""");
-    final MetadataPolicy combined = MetadataPolicy.combine(List.of(superior, subordinate),
-        new ExtendedPolicyOperationCombinationValidator());
+    final MetadataPolicy combined = MetadataPolicy.combine(List.of(superior, subordinate));
 
     assertThat(combined.apply(json("""
         { "subject_type": "pairwise", "client_registration_types": ["explicit"] }""")))
@@ -183,8 +181,8 @@ class MetadataPolicyApplicationTest {
         { "https://id.oidc.se/param/userMessageSupported": { "one_of": [true] } }""");
     final MetadataPolicy subordinate = policy("""
         { "https://id.oidc.se/param/userMessageSupported": { "one_of": [false] } }""");
-    assertThatThrownBy(() -> MetadataPolicy.combine(List.of(superior, subordinate),
-        new ExtendedPolicyOperationCombinationValidator())).isInstanceOf(PolicyViolationException.class);
+    assertThatThrownBy(() -> MetadataPolicy.combine(List.of(superior, subordinate)))
+        .isInstanceOf(PolicyViolationException.class);
   }
 
   /**
@@ -225,7 +223,7 @@ class MetadataPolicyApplicationTest {
   }
 
   private static MetadataPolicy policy(final String json) throws Exception {
-    return ExtendedMetadataPolicy.parse(json(json));
+    return MetadataPolicy.parse(json(json));
   }
 
   private static JSONObject json(final String json) throws Exception {

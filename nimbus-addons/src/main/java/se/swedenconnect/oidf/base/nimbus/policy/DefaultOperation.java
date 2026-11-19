@@ -34,7 +34,7 @@ import java.util.Map;
  *
  * @author Martin Lindström
  */
-public class ExtendedDefaultOperation implements UntypedOperation {
+public class DefaultOperation implements UntypedOperation {
 
   /** The operation name. */
   public static final OperationName NAME = new OperationName("default");
@@ -90,14 +90,14 @@ public class ExtendedDefaultOperation implements UntypedOperation {
    */
   @Override
   public @NonNull PolicyOperation merge(final @NonNull PolicyOperation other) throws PolicyViolationException {
-    if (!(other instanceof final ExtendedDefaultOperation otherDefault)) {
+    if (!(other instanceof final DefaultOperation otherDefault)) {
       throw new PolicyViolationException("Cannot merge default with " + other.getOperationName().getValue());
     }
     if (!JsonValues.equal(this.value, otherDefault.value)) {
       throw new PolicyViolationException(
           "Cannot merge default %s with %s".formatted(this.value, otherDefault.value));
     }
-    final ExtendedDefaultOperation merged = new ExtendedDefaultOperation();
+    final DefaultOperation merged = new DefaultOperation();
     merged.value = JsonValues.copy(this.value);
     return merged;
   }

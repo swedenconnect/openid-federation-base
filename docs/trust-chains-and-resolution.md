@@ -24,7 +24,7 @@ The operators of the Nimbus SDK differ from the specification in several ways:
 | `add`, `subset_of`, `superset_of` | Accept arrays of strings only. | Accept arrays of strings, numbers and JSON objects. |
 | `default` | Does not accept numbers or arrays of other values than strings. | Accepts strings, numbers, booleans and arrays. |
 
-The SDK also checks the combinations of operators in a policy against an earlier draft of the specification, where for example `value` could only be combined with `essential`. `ExtendedPolicyOperationCombinationValidator` checks the combinations of the final specification instead.
+The SDK also checks the combinations of operators in a policy against an earlier draft of the specification, where for example `value` could only be combined with `essential`. The libraries check the combinations of the final specification instead.
 
 The SDK fails on every operator it does not understand. The specification says that such operators are ignored, unless they are listed in the `metadata_policy_crit` claim of the Subordinate Statement.
 
@@ -32,17 +32,17 @@ Finally, the SDK does not handle the `scope` parameter, a string of space-separa
 
 ### Parsing, combining and applying a policy
 
-Parse the policy for one entity type with `ExtendedMetadataPolicy`, passing the `metadata_policy_crit` claim of the statement. Operators that are not understood are ignored, unless they are listed there.
+Parse the policy for one entity type with `MetadataPolicy` from `nimbus-addons`, passing the `metadata_policy_crit` claim of the statement. Operators that are not understood are ignored, unless they are listed there.
 
 ```java
-MetadataPolicy policy = ExtendedMetadataPolicy.parse(rpPolicy, metadataPolicyCrit);
+MetadataPolicy policy = MetadataPolicy.parse(rpPolicy, metadataPolicyCrit);
 ```
 
-Combine the policies of a trust chain with the SDK, using `ExtendedPolicyOperationCombinationValidator`, and apply the result with `ExtendedMetadataPolicy`, which handles `scope` as an array of strings:
+The class extends the SDK's `MetadataPolicy`. Combine the policies of a trust chain with it, and apply the result, which handles `scope` as an array of strings:
 
 ```java
-MetadataPolicy combined = MetadataPolicy.combine(policies, new ExtendedPolicyOperationCombinationValidator());
-Map<String, Object> metadata = ExtendedMetadataPolicy.apply(combined, rpMetadata);
+MetadataPolicy combined = MetadataPolicy.combine(policies);
+Map<String, Object> metadata = combined.apply(rpMetadata);
 ```
 
 A policy that cannot be parsed gives a `ParseException`. Operators that cannot be combined or merged, or metadata that does not comply with the policy, give a `PolicyViolationException`.

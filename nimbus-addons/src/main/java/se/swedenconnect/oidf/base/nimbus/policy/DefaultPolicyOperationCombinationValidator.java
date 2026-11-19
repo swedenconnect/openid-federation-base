@@ -17,7 +17,6 @@ package se.swedenconnect.oidf.base.nimbus.policy;
 
 import com.nimbusds.openid.connect.sdk.federation.policy.language.PolicyOperation;
 import com.nimbusds.openid.connect.sdk.federation.policy.language.PolicyViolationException;
-import com.nimbusds.openid.connect.sdk.federation.policy.operations.PolicyOperationCombinationValidator;
 import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
@@ -27,12 +26,13 @@ import java.util.Map;
 
 /**
  * Validates the combinations of the standard operators in a metadata parameter policy according to OpenID Federation
- * 1.0, Section 6.1.3.1. The checks are made on the configured JSON values, so they work for both the extended
+ * 1.0, Section 6.1.3.1. The checks are made on the configured JSON values, so they work for both the
  * operators of this package and the operators of the Nimbus SDK.
  * <p>
- * The {@code DefaultPolicyOperationCombinationValidator} of the Nimbus SDK follows an earlier draft of the
- * specification, where for example {@code value} could only be combined with {@code essential}, and is therefore not
- * used.
+ * It replaces the Nimbus SDK's
+ * {@link com.nimbusds.openid.connect.sdk.federation.policy.operations.DefaultPolicyOperationCombinationValidator},
+ * which follows an earlier draft of the specification, where for example {@code value} could only be combined with
+ * {@code essential}.
  * </p>
  * <p>
  * Operators that are not defined by the specification are not checked. The operations are returned in the order they
@@ -42,7 +42,8 @@ import java.util.Map;
  * @author Martin Lindström
  * @author Felix Hellman
  */
-public class ExtendedPolicyOperationCombinationValidator implements PolicyOperationCombinationValidator {
+public class DefaultPolicyOperationCombinationValidator
+    extends com.nimbusds.openid.connect.sdk.federation.policy.operations.DefaultPolicyOperationCombinationValidator {
 
   private static final String VALUE = "value";
   private static final String ADD = "add";
@@ -122,6 +123,12 @@ public class ExtendedPolicyOperationCombinationValidator implements PolicyOperat
     }
   }
 
+  /**
+   * Creates the exception for an invalid combination of operators.
+   *
+   * @param message what is wrong
+   * @return the exception
+   */
   private static @NonNull PolicyViolationException combinationError(final @NonNull String message) {
     return new PolicyViolationException("Invalid policy operation combination: " + message);
   }

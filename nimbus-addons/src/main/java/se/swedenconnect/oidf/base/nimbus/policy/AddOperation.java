@@ -27,7 +27,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Martin Lindström
  */
-public class ExtendedAddOperation extends AbstractArrayOperation {
+public class AddOperation extends AbstractArrayOperation {
 
   /** The operation name. */
   public static final OperationName NAME = new OperationName("add");
@@ -43,10 +43,10 @@ public class ExtendedAddOperation extends AbstractArrayOperation {
    */
   @Override
   public @NonNull PolicyOperation merge(final @NonNull PolicyOperation other) throws PolicyViolationException {
-    if (!(other instanceof final ExtendedAddOperation otherAdd)) {
+    if (!(other instanceof final AddOperation otherAdd)) {
       throw new PolicyViolationException("Cannot merge add with " + other.getOperationName().getValue());
     }
-    final ExtendedAddOperation merged = new ExtendedAddOperation();
+    final AddOperation merged = new AddOperation();
     merged.configure(JsonValues.union(this.getValues(), otherAdd.getValues()));
     return merged;
   }

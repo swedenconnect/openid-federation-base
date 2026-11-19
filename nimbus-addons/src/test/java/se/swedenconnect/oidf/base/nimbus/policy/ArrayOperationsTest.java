@@ -26,8 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Test cases for {@link ExtendedAddOperation}, {@link ExtendedSubsetOfOperation} and
- * {@link ExtendedSupersetOfOperation}.
+ * Test cases for {@link AddOperation}, {@link SubsetOfOperation} and
+ * {@link SupersetOfOperation}.
  *
  * @author Martin Lindström
  */
@@ -37,7 +37,7 @@ class ArrayOperationsTest {
   void configurationOfStringsNumbersAndObjects() throws Exception {
     final List<Object> config = List.of("a", 1L, Map.of("k", "v"));
     for (final AbstractArrayOperation op : List.of(
-        new ExtendedAddOperation(), new ExtendedSubsetOfOperation(), new ExtendedSupersetOfOperation())) {
+        new AddOperation(), new SubsetOfOperation(), new SupersetOfOperation())) {
       op.parseConfiguration(config);
       assertThat(op.getValues()).isEqualTo(config);
       assertThat(op.toJSONObjectEntry().getKey()).isEqualTo(op.getOperationName().getValue());
@@ -48,7 +48,7 @@ class ArrayOperationsTest {
   @Test
   void invalidConfiguration() {
     for (final AbstractArrayOperation op : List.of(
-        new ExtendedAddOperation(), new ExtendedSubsetOfOperation(), new ExtendedSupersetOfOperation())) {
+        new AddOperation(), new SubsetOfOperation(), new SupersetOfOperation())) {
       assertThatThrownBy(() -> op.parseConfiguration("a")).isInstanceOf(ParseException.class);
       assertThatThrownBy(() -> op.parseConfiguration(null)).isInstanceOf(ParseException.class);
       assertThatThrownBy(() -> op.parseConfiguration(List.of(true))).isInstanceOf(ParseException.class);
@@ -59,16 +59,16 @@ class ArrayOperationsTest {
   @Test
   void nonArrayParameterFails() throws Exception {
     for (final AbstractArrayOperation op : List.of(
-        operation(new ExtendedAddOperation(), List.of("a")),
-        operation(new ExtendedSubsetOfOperation(), List.of("a")),
-        operation(new ExtendedSupersetOfOperation(), List.of("a")))) {
+        operation(new AddOperation(), List.of("a")),
+        operation(new SubsetOfOperation(), List.of("a")),
+        operation(new SupersetOfOperation(), List.of("a")))) {
       assertThatThrownBy(() -> op.apply("a")).isInstanceOf(PolicyViolationException.class);
     }
   }
 
   @Test
   void add() throws Exception {
-    final ExtendedAddOperation op = operation(new ExtendedAddOperation(), List.of("b", 2L, Map.of("k", 1L)));
+    final AddOperation op = operation(new AddOperation(), List.of("b", 2L, Map.of("k", 1L)));
     assertThat(op.apply(List.of("a", "b", 2.0))).isEqualTo(List.of("a", "b", 2.0, Map.of("k", 1L)));
     assertThat(op.apply(List.of(Map.of("k", 1)))).isEqualTo(List.of(Map.of("k", 1), "b", 2L));
     assertThat(op.apply(null)).isEqualTo(List.of("b", 2L, Map.of("k", 1L)));
@@ -76,14 +76,14 @@ class ArrayOperationsTest {
 
   @Test
   void addMergeGivesUnion() throws Exception {
-    final ExtendedAddOperation merged = (ExtendedAddOperation) operation(new ExtendedAddOperation(), List.of("a", 1L))
-        .merge(operation(new ExtendedAddOperation(), List.of(1.0, "b")));
+    final AddOperation merged = (AddOperation) operation(new AddOperation(), List.of("a", 1L))
+        .merge(operation(new AddOperation(), List.of(1.0, "b")));
     assertThat(merged.getValues()).containsExactly("a", 1L, "b");
   }
 
   @Test
   void subsetOf() throws Exception {
-    final ExtendedSubsetOfOperation op = operation(new ExtendedSubsetOfOperation(), List.of("a", "b", "c", 1L));
+    final SubsetOfOperation op = operation(new SubsetOfOperation(), List.of("a", "b", "c", 1L));
     assertThat(op.apply(List.of("c", "x", "a", 1.0))).isEqualTo(List.of("c", "a", 1.0));
     assertThat(op.apply(List.of("d", "e"))).isEqualTo(List.of());
     assertThat(op.apply(null)).isNull();
@@ -91,16 +91,16 @@ class ArrayOperationsTest {
 
   @Test
   void subsetOfMergeGivesIntersection() throws Exception {
-    final ExtendedSubsetOfOperation op = operation(new ExtendedSubsetOfOperation(), List.of("a", "b", 1L));
-    assertThat(((ExtendedSubsetOfOperation) op.merge(operation(new ExtendedSubsetOfOperation(), List.of("b", 1))))
+    final SubsetOfOperation op = operation(new SubsetOfOperation(), List.of("a", "b", 1L));
+    assertThat(((SubsetOfOperation) op.merge(operation(new SubsetOfOperation(), List.of("b", 1))))
         .getValues()).containsExactly("b", 1L);
-    assertThat(((ExtendedSubsetOfOperation) op.merge(operation(new ExtendedSubsetOfOperation(), List.of("x"))))
+    assertThat(((SubsetOfOperation) op.merge(operation(new SubsetOfOperation(), List.of("x"))))
         .getValues()).isEmpty();
   }
 
   @Test
   void supersetOf() throws Exception {
-    final ExtendedSupersetOfOperation op = operation(new ExtendedSupersetOfOperation(), List.of("a", 1L));
+    final SupersetOfOperation op = operation(new SupersetOfOperation(), List.of("a", 1L));
     assertThat(op.apply(List.of("b", 1, "a"))).isEqualTo(List.of("b", 1, "a"));
     assertThatThrownBy(() -> op.apply(List.of("a"))).isInstanceOf(PolicyViolationException.class);
     assertThat(op.apply(null)).isNull();
@@ -108,23 +108,23 @@ class ArrayOperationsTest {
 
   @Test
   void supersetOfMergeGivesUnion() throws Exception {
-    final ExtendedSupersetOfOperation merged = (ExtendedSupersetOfOperation) operation(
-        new ExtendedSupersetOfOperation(), List.of("a")).merge(
-        operation(new ExtendedSupersetOfOperation(), List.of("b", "a")));
+    final SupersetOfOperation merged = (SupersetOfOperation) operation(
+        new SupersetOfOperation(), List.of("a")).merge(
+        operation(new SupersetOfOperation(), List.of("b", "a")));
     assertThat(merged.getValues()).containsExactly("a", "b");
   }
 
   @Test
   void mergeWithOtherOperationFails() throws Exception {
     final EssentialOperation essential = new EssentialOperation();
-    assertThatThrownBy(() -> operation(new ExtendedAddOperation(), List.of("a")).merge(essential))
+    assertThatThrownBy(() -> operation(new AddOperation(), List.of("a")).merge(essential))
         .isInstanceOf(PolicyViolationException.class);
-    assertThatThrownBy(() -> operation(new ExtendedSubsetOfOperation(), List.of("a")).merge(essential))
+    assertThatThrownBy(() -> operation(new SubsetOfOperation(), List.of("a")).merge(essential))
         .isInstanceOf(PolicyViolationException.class);
-    assertThatThrownBy(() -> operation(new ExtendedSupersetOfOperation(), List.of("a")).merge(essential))
+    assertThatThrownBy(() -> operation(new SupersetOfOperation(), List.of("a")).merge(essential))
         .isInstanceOf(PolicyViolationException.class);
-    assertThatThrownBy(() -> operation(new ExtendedAddOperation(), List.of("a"))
-        .merge(operation(new ExtendedSupersetOfOperation(), List.of("a"))))
+    assertThatThrownBy(() -> operation(new AddOperation(), List.of("a"))
+        .merge(operation(new SupersetOfOperation(), List.of("a"))))
         .isInstanceOf(PolicyViolationException.class);
   }
 

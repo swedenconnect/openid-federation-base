@@ -94,13 +94,15 @@ printf 'class X {\n  private static final int MAJOR = 1;\n  private static final
 equals "a file without PATCH has no constants" "1" "$(has_library_version_constants "$lib"; echo $?)"
 
 real_lib="${WORK}/RealLibraryVersion.java"
-cp "${HERE}/../../${LIBRARY_VERSION}" "$real_lib"
-equals "the real LibraryVersion.java has the constants" "0" "$(has_library_version_constants "$real_lib"; echo $?)"
-set_library_version 99.98.97 "$real_lib"
-equals "in the real LibraryVersion.java the version is set" "99.98.97" \
-  "$(sed -nE 's/^ *private static final int (MAJOR|MINOR|PATCH) = ([0-9]+);/\2/p' "$real_lib" | paste -sd. -)"
-equals "in the real LibraryVersion.java nothing else changes" "3" \
-  "$(diff "${HERE}/../../${LIBRARY_VERSION}" "$real_lib" | grep -c '^>')"
+for library_version in "${LIBRARY_VERSIONS[@]}"; do
+  cp "${HERE}/../../${library_version}" "$real_lib"
+  equals "the real ${library_version} has the constants" "0" "$(has_library_version_constants "$real_lib"; echo $?)"
+  set_library_version 99.98.97 "$real_lib"
+  equals "in the real ${library_version} the version is set" "99.98.97" \
+    "$(sed -nE 's/^ *private static final int (MAJOR|MINOR|PATCH) = ([0-9]+);/\2/p' "$real_lib" | paste -sd. -)"
+  equals "in the real ${library_version} nothing else changes" "3" \
+    "$(diff "${HERE}/../../${library_version}" "$real_lib" | grep -c '^>')"
+done
 
 echo
 echo "== Running the script =="
@@ -160,9 +162,11 @@ equals "a bump: the module poms are committed too" \
 equals "a bump: the commit names the released version" "build: bump version after 0.1.1" \
   "$(in_work "$dir" git log -1 --format=%s)"
 equals "a bump: one commit is added" "First commit" "$(in_work "$dir" git log -1 --format=%s HEAD~1)"
-equals "a bump: LibraryVersion.java is on the coming version" \
-  $'  private static final int MAJOR = 0;\n  private static final int MINOR = 1;\n  private static final int PATCH = 2;' \
-  "$(in_work "$dir" git show "HEAD:${SANDBOX_LIBRARY_VERSION_PATH}" | grep 'private static final int')"
+for path in "${SANDBOX_LIBRARY_VERSION_PATHS[@]}"; do
+  equals "a bump: ${path} is on the coming version" \
+    $'  private static final int MAJOR = 0;\n  private static final int MINOR = 1;\n  private static final int PATCH = 2;' \
+    "$(in_work "$dir" git show "HEAD:${path}" | grep 'private static final int')"
+done
 equals "a bump: the coming version is added to the release notes" \
   $'### Version 0.1.2\n\n**Date:** _Not yet released_\n\n-\n\n-----\n\n### Version 0.1.0' \
   "$(in_work "$dir" git show HEAD:docs/release-notes.md | sed -n '5,13p')"
@@ -191,8 +195,10 @@ answered "no and then a version" $'n\n1.0.0\n' "1.0.0-SNAPSHOT"
 
 dir="$(new_sandbox 0.1.1 v0.1.0)"
 run_in_sandbox "$dir" "$BUMP" $'0.2.0\n'
-equals "a typed version: LibraryVersion.java gets that version" "  private static final int MINOR = 2;" \
-  "$(in_work "$dir" git show "HEAD:${SANDBOX_LIBRARY_VERSION_PATH}" | grep 'MINOR')"
+for path in "${SANDBOX_LIBRARY_VERSION_PATHS[@]}"; do
+  equals "a typed version: ${path} gets that version" "  private static final int MINOR = 2;" \
+    "$(in_work "$dir" git show "HEAD:${path}" | grep 'MINOR')"
+done
 equals "a typed version: the release notes get that version" "### Version 0.2.0" \
   "$(in_work "$dir" git show HEAD:docs/release-notes.md | grep -m1 '^### Version')"
 
@@ -239,9 +245,11 @@ stops_early "a changed tracked file" "$BUMP" "The working tree has changed or un
   $'\n' 0.1.1 \
   bash -c 'echo more >> docs/release-notes.md'
 
-stops_early "LibraryVersion.java is missing" "$BUMP" "is missing, or does not declare the MAJOR, MINOR and PATCH" \
-  $'\n' 0.1.1 \
-  bash -c "git rm -q '${SANDBOX_LIBRARY_VERSION_PATH}' && git commit -q -m 'Gone'"
+for path in "${SANDBOX_LIBRARY_VERSION_PATHS[@]}"; do
+  stops_early "${path} is missing" "$BUMP" "${path} is missing, or does not declare the MAJOR, MINOR and PATCH" \
+    $'\n' 0.1.1 \
+    bash -c "git rm -q '${path}' && git commit -q -m 'Gone'"
+done
 
 stops_early "no branch checked out" "$BUMP" "No branch is checked out" \
   $'\n' 0.1.1 \
