@@ -1,0 +1,82 @@
+![Logo](images/sweden-connect.png)
+
+# Fetching Federation Data
+
+![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
+
+-----
+
+## The Federation Client
+
+[FederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/FederationClient.java) has one method for each endpoint of OpenID Federation 1.0: the Entity Configuration, fetch, subordinate listing, trust mark, trust marked entities listing, trust mark status and resolve. The responses are parsed into the [statement types](reading-and-verifying-statements.html), and the listings into lists of entity identifiers.
+
+The Entity Configuration is fetched from `/.well-known/openid-federation` under the entity identifier. The other methods take the URL of the endpoint, which is normally read from the federation entity metadata of the entity that publishes it, for example `federation_fetch_endpoint`. An endpoint must use `https`.
+
+```java
+FederationClient client = new HttpClientFederationClient();
+
+EntityConfigurationJwt superior = client.entityConfiguration(new EntityID("https://im.example.com"));
+Map<String, Object> metadata = superior.getClaimsSet().getMetadata("federation_entity");
+URI fetchEndpoint = URI.create((String) metadata.get("federation_fetch_endpoint"));
+SubordinateStatementJwt statement = client.fetch(fetchEndpoint, new EntityID("https://rp.example.com"));
+```
+
+The client checks that a response is what was asked for: that it can be parsed and that a statement has the right `typ`. It does not validate the statements. Signatures and time claims are checked with `FederationJwtVerifier`, see [Reading and Verifying Statements](reading-and-verifying-statements.html).
+
+## Entity Configurations Hosted Elsewhere
+
+A superior can put an `ec_location` in its Subordinate Statement about an entity that does not publish its Entity Configuration at `/.well-known/openid-federation` ([OpenID Federation Entity Configuration Hosting 1.0](https://www.oidc.se/specifications/openid-federation-hosting-1_0.html)). Give it to the client, and the Entity Configuration is fetched from that `https` URL, or read from the data URL:
+
+```java
+EntityConfigurationJwt ec = client.entityConfiguration(subject, ecLocation);
+```
+
+Whether it is fetched from `/.well-known/openid-federation` or from an `ec_location`, the `iss` and `sub` of the Entity Configuration must be the entity identifier that was asked for.
+
+## Errors
+
+A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
+
+- `HTTP_STATUS` – the endpoint answered with another status than 200. The `error` and `error_description` of an error response are in the message.
+- `TIMEOUT` and `CONNECTION_ERROR` – the endpoint could not be reached in time, or not at all.
+- `INVALID_RESPONSE` – the response could not be parsed, had the wrong type, was an Entity Configuration of another entity, or the `ec_location` was not an `https` URL or a data URL.
+
+A response with another `Content-Type` than the one given by the specification is used anyway, and a warning is logged.
+
+## The java.net.http Implementation
+
+[HttpClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/HttpClientFederationClient.java) uses the `HttpClient` of `java.net.http`. By default, it has a connect timeout of 5 seconds and a read timeout of 10 seconds, and follows redirects except from `https` to `http`. Other settings are made with its builder:
+
+```java
+FederationClient client = HttpClientFederationClient.builder()
+    .connectTimeout(Duration.ofSeconds(3))
+    .readTimeout(Duration.ofSeconds(5))
+    .trustStore(trustStore)
+    .proxy("proxy.example.com", 8080)
+    .build();
+```
+
+The builder sets the timeouts, the trust store or an `SSLContext`, and a proxy. For tests, it can also turn off the check of host names, or trust any server with `trustAll()`. A warning is logged when either is used.
+
+You can also give your own `HttpClient` to the builder. It is used as it is configured, and only the read timeout is set on each request.
+
+## The Apache HttpClient Implementation
+
+[ApacheHttpClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/ApacheHttpClientFederationClient.java) uses Apache HttpClient 5. It is an optional dependency of `oidf-core`, so add it to your application:
+
+```xml
+<dependency>
+  <groupId>org.apache.httpcomponents.client5</groupId>
+  <artifactId>httpclient5</artifactId>
+</dependency>
+```
+
+It has the same defaults and the same builder settings as the `java.net.http` implementation. You can also give your own `CloseableHttpClient`; it is then used as it is configured, and no other settings can be given. The client is closed with `close()`, which closes the `CloseableHttpClient` that the builder created, but not one you gave.
+
+## Another HTTP Stack
+
+To use another HTTP library, extend [AbstractFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClient.java) and implement `get` and `postForm`. They make the HTTP call and return the status, the `Content-Type` and the body. A failed call throws an `IOException`; a timeout is told by a `HttpTimeoutException` or `SocketTimeoutException`, also as a cause. The base class does the rest. For a builder with the same settings as the other implementations, extend [AbstractFederationClientBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClientBuilder.java) and create the HTTP client from its settings.
+
+-----
+
+Copyright &copy; 2026, [Sweden Connect](https://www.swedenconnect.se). Licensed under version 2.0 of the [Apache License](http://www.apache.org/licenses/LICENSE-2.0).

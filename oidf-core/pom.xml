@@ -56,6 +56,12 @@
       <groupId>se.swedenconnect.security</groupId>
       <artifactId>credentials-support-nimbus</artifactId>
     </dependency>
+
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+      <optional>true</optional>
+    </dependency>
   </dependencies>
 
   <build>

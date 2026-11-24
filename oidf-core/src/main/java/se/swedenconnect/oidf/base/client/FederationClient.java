@@ -1,0 +1,162 @@
+/*
+ * Copyright 2026 Sweden Connect
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package se.swedenconnect.oidf.base.client;
+
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
+import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
+import se.swedenconnect.oidf.base.model.TrustMarkJwt;
+import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
+
+import java.net.URI;
+import java.util.List;
+
+/**
+ * A client for the endpoints of OpenID Federation 1.0, Sections 8 and 9.
+ * <p>
+ * Each method calls one endpoint. Except for the Entity Configuration, the endpoint is given as a URL, which is
+ * normally read from the federation entity metadata of the entity that publishes it. The endpoint must use the
+ * {@code https} scheme and must not have a fragment.
+ * </p>
+ * <p>
+ * The responses are parsed into the statement types. They are not validated: signatures and time claims are checked
+ * with {@link se.swedenconnect.oidf.base.FederationJwtVerifier FederationJwtVerifier}.
+ * </p>
+ *
+ * @author Martin Lindström
+ */
+public interface FederationClient {
+
+  /**
+   * Gets the Entity Configuration of an entity from {@code /.well-known/openid-federation} under its entity
+   * identifier (OpenID Federation 1.0, Section 9).
+   *
+   * @param entityId the entity identifier
+   * @return the Entity Configuration
+   * @throws FederationFetchException if the Entity Configuration cannot be obtained
+   */
+  default @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId)
+      throws FederationFetchException {
+    return this.entityConfiguration(entityId, null);
+  }
+
+  /**
+   * Gets the Entity Configuration of an entity. If an {@code ec_location} is given, the Entity Configuration is
+   * obtained from that location (OpenID Federation Entity Configuration Hosting 1.0, Section 2), which is an
+   * {@code https} URL or a data URL. Otherwise it is fetched from {@code /.well-known/openid-federation} under the
+   * entity identifier.
+   * <p>
+   * The {@code iss} and {@code sub} of the Entity Configuration must be the given entity identifier.
+   * </p>
+   *
+   * @param entityId the entity identifier
+   * @param ecLocation the {@code ec_location} from a Subordinate Statement about the entity, or {@code null}
+   * @return the Entity Configuration
+   * @throws FederationFetchException if the Entity Configuration cannot be obtained
+   */
+  @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId,
+      final @Nullable String ecLocation) throws FederationFetchException;
+
+  /**
+   * Fetches a Subordinate Statement from a {@code federation_fetch_endpoint} (OpenID Federation 1.0, Section 8.1).
+   *
+   * @param endpoint the fetch endpoint
+   * @param subject the entity the statement is about
+   * @return the Subordinate Statement
+   * @throws FederationFetchException if the statement cannot be fetched
+   */
+  @NonNull SubordinateStatementJwt fetch(final @NonNull URI endpoint, final @NonNull EntityID subject)
+      throws FederationFetchException;
+
+  /**
+   * Lists the immediate subordinates from a {@code federation_list_endpoint} (OpenID Federation 1.0, Section 8.2).
+   *
+   * @param endpoint the subordinate listing endpoint
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint) throws FederationFetchException {
+    return this.subordinateListing(endpoint, SubordinateListingFilter.NONE);
+  }
+
+  /**
+   * Lists the immediate subordinates from a {@code federation_list_endpoint} (OpenID Federation 1.0, Section 8.2).
+   *
+   * @param endpoint the subordinate listing endpoint
+   * @param filter the filter parameters
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
+      final @NonNull SubordinateListingFilter filter) throws FederationFetchException;
+
+  /**
+   * Gets a trust mark from a {@code federation_trust_mark_endpoint} (OpenID Federation 1.0, Section 8.6).
+   *
+   * @param endpoint the trust mark endpoint
+   * @param trustMarkType the trust mark type
+   * @param subject the entity the trust mark is issued to
+   * @return the trust mark
+   * @throws FederationFetchException if the trust mark cannot be fetched
+   */
+  @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+      final @NonNull EntityID subject) throws FederationFetchException;
+
+  /**
+   * Lists the entities that hold a trust mark, from a {@code federation_trust_mark_list_endpoint} (OpenID Federation
+   * 1.0, Section 8.5).
+   *
+   * @param endpoint the trust marked entities listing endpoint
+   * @param trustMarkType the trust mark type
+   * @param subject an entity to limit the listing to, or {@code null}
+   * @return the entity identifiers of the entities holding the trust mark
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+      final @Nullable EntityID subject) throws FederationFetchException;
+
+  /**
+   * Gets the status of a trust mark from a {@code federation_trust_mark_status_endpoint} (OpenID Federation 1.0,
+   * Section 8.4). The request is a form POST.
+   *
+   * @param endpoint the trust mark status endpoint
+   * @param trustMark the trust mark
+   * @return the trust mark status response
+   * @throws FederationFetchException if the status cannot be fetched
+   */
+  @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
+      final @NonNull TrustMarkJwt trustMark) throws FederationFetchException;
+
+  /**
+   * Resolves an entity at a {@code federation_resolve_endpoint} (OpenID Federation 1.0, Section 8.3).
+   *
+   * @param endpoint the resolve endpoint
+   * @param subject the entity to resolve
+   * @param trustAnchors the Trust Anchors to resolve against, at least one
+   * @param entityTypes the Entity Types to resolve metadata for, empty for all
+   * @return the resolve response
+   * @throws FederationFetchException if the entity cannot be resolved
+   */
+  @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
+      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+      throws FederationFetchException;
+
+}

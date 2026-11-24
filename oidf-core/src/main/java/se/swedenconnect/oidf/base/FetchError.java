@@ -51,10 +51,7 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
     CONNECTION_ERROR,
 
     /** The response could not be used, for example a statement that could not be parsed or had the wrong type. */
-    INVALID_RESPONSE,
-
-    /** The response had expired. */
-    EXPIRED
+    INVALID_RESPONSE
   }
 
   /**
@@ -112,16 +109,6 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    */
   public static @NonNull FetchError invalidResponse(final @NonNull String message) {
     return new FetchError(Type.INVALID_RESPONSE, null, message);
-  }
-
-  /**
-   * Creates an error for a response that had expired.
-   *
-   * @param message a description of the failure
-   * @return the error
-   */
-  public static @NonNull FetchError expired(final @NonNull String message) {
-    return new FetchError(Type.EXPIRED, null, message);
   }
 
   /**
