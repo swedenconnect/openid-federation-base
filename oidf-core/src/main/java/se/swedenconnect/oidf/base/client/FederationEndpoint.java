@@ -15,32 +15,113 @@
  */
 package se.swedenconnect.oidf.base.client;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Map;
+import java.util.Objects;
+
 /**
- * The endpoints of a {@link FederationClient}, used to set the cache mode and cache times per endpoint.
+ * The endpoints of a {@link FederationClient}, used to set the cache mode per endpoint and to find an endpoint in the
+ * federation entity metadata of an Entity Configuration.
  *
  * @author Martin Lindström
  */
 public enum FederationEndpoint {
 
   /** The Entity Configuration at {@code /.well-known/openid-federation}, or at an {@code ec_location}. */
-  ENTITY_CONFIGURATION,
+  ENTITY_CONFIGURATION(null),
 
   /** The fetch endpoint, giving Subordinate Statements. */
-  FETCH,
+  FETCH("federation_fetch_endpoint"),
 
   /** The subordinate listing endpoint. */
-  SUBORDINATE_LISTING,
+  SUBORDINATE_LISTING("federation_list_endpoint"),
 
   /** The trust mark endpoint. */
-  TRUST_MARK,
+  TRUST_MARK("federation_trust_mark_endpoint"),
 
   /** The trust marked entities listing endpoint. */
-  TRUST_MARKED_LISTING,
+  TRUST_MARKED_LISTING("federation_trust_mark_list_endpoint"),
 
   /** The trust mark status endpoint. */
-  TRUST_MARK_STATUS,
+  TRUST_MARK_STATUS("federation_trust_mark_status_endpoint"),
 
   /** The resolve endpoint. */
-  RESOLVE
+  RESOLVE("federation_resolve_endpoint");
+
+  /** The entity type of the metadata holding the endpoints. */
+  private static final String FEDERATION_ENTITY = "federation_entity";
+
+  /** The name of the endpoint in the federation entity metadata, or {@code null} for the Entity Configuration. */
+  private final @Nullable String metadataParameter;
+
+  /**
+   * Constructor.
+   *
+   * @param metadataParameter the name of the endpoint in the federation entity metadata, or {@code null}
+   */
+  FederationEndpoint(final @Nullable String metadataParameter) {
+    this.metadataParameter = metadataParameter;
+  }
+
+  /**
+   * Gives the name of the endpoint in the federation entity metadata (OpenID Federation 1.0, Section 5.1.1).
+   *
+   * @return the name, or {@code null} for the Entity Configuration, which is not published in metadata
+   */
+  public @Nullable String getMetadataParameter() {
+    return this.metadataParameter;
+  }
+
+  /**
+   * Gives the URL of this endpoint from the federation entity metadata of an Entity Configuration. The URL must use
+   * the {@code https} scheme, have a host and have no fragment.
+   * <p>
+   * The Entity Configuration is used as it is given. If it has not been validated, the endpoint can be anything the
+   * entity, or anyone who could change the statement on its way, chose; the response must then be validated through a
+   * trust chain before it is trusted.
+   * </p>
+   *
+   * @param entityConfiguration the Entity Configuration of the entity that publishes the endpoint
+   * @return the URL of the endpoint
+   * @throws FederationFetchException with {@link FetchError.Type#NO_ENDPOINT} if the entity publishes no usable
+   *     endpoint
+   * @throws IllegalStateException for {@link #ENTITY_CONFIGURATION}, which is not published in metadata
+   */
+  public @NonNull URI getEndpointUri(final @NonNull EntityConfigurationJwt entityConfiguration)
+      throws FederationFetchException {
+    Objects.requireNonNull(entityConfiguration, "entityConfiguration must not be null");
+    if (this.metadataParameter == null) {
+      throw new IllegalStateException("The Entity Configuration is not an endpoint in metadata");
+    }
+    final Map<String, Object> metadata = entityConfiguration.getClaimsSet().getMetadata(FEDERATION_ENTITY);
+    final Object value = metadata != null ? metadata.get(this.metadataParameter) : null;
+    if (value == null) {
+      throw new FederationFetchException(FetchError.noEndpoint("%s publishes no %s"
+          .formatted(entityConfiguration.getSubject(), this.metadataParameter)));
+    }
+    final String message = "%s publishes an invalid %s: %s"
+        .formatted(entityConfiguration.getSubject(), this.metadataParameter, value);
+    if (!(value instanceof final String uriValue)) {
+      throw new FederationFetchException(FetchError.noEndpoint(message));
+    }
+    final URI uri;
+    try {
+      uri = new URI(uriValue);
+    }
+    catch (final URISyntaxException e) {
+      throw new FederationFetchException(FetchError.noEndpoint(message), e);
+    }
+    if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getRawFragment() != null) {
+      throw new FederationFetchException(FetchError.noEndpoint(message));
+    }
+    return uri;
+  }
 
 }

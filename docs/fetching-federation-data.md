@@ -21,7 +21,41 @@ URI fetchEndpoint = URI.create((String) metadata.get("federation_fetch_endpoint"
 SubordinateStatementJwt statement = client.fetch(fetchEndpoint, new EntityID("https://rp.example.com"));
 ```
 
+The shortcut methods below do the lookup of the endpoint for you.
+
 The client checks that a response is what was asked for: that it can be parsed and that a statement has the right `typ`. It does not validate the statements. Signatures and time claims are checked with `FederationJwtVerifier`, see [Reading and Verifying Statements](reading-and-verifying-statements.html).
+
+## Shortcut Methods
+
+The shortcut methods find the endpoint themselves. They have the same names as the methods above, but take the entity that publishes the endpoint instead of a URL:
+
+| Shortcut | The endpoint is read from the Entity Configuration of |
+|---|---|
+| `fetch(superior, subject)` | the superior |
+| `subordinateListing(entity)` and `subordinateListing(entity, filter)` | the intermediate or Trust Anchor |
+| `trustMark(issuer, trustMarkType, subject)` | the trust mark issuer |
+| `trustMarkedListing(issuer, trustMarkType, subject)` | the trust mark issuer |
+| `trustMarkStatus(trustMark)` | the issuer of the trust mark, its `iss` |
+| `resolve(resolver, subject, trustAnchors, entityTypes)` | the resolver |
+
+```java
+SubordinateStatementJwt statement =
+    client.fetch(new EntityID("https://im.example.com"), new EntityID("https://rp.example.com"));
+```
+
+Each shortcut comes in two forms:
+
+- With the `EntityID` of the entity, as above. Its Entity Configuration is fetched, and the endpoint is read from it before it has been validated. That is fine for finding an endpoint, since what comes back is a signed statement that must be validated through a trust chain before it is trusted. But it means that the URL that is called comes from data that has not been checked.
+- With the `EntityConfigurationJwt` of the entity. The endpoint is read from the statement you give. Use this form when you have validated the Entity Configuration, for example when building a trust chain from a Trust Anchor, so that the endpoint comes from metadata you trust.
+
+```java
+EntityConfigurationJwt superior = ...; // validated through its trust chain
+SubordinateStatementJwt statement = client.fetch(superior, new EntityID("https://rp.example.com"));
+```
+
+When the client has a cache store, the Entity Configuration that a shortcut looks up is taken from the cache, whatever the cache mode of the call; the mode applies to the request to the endpoint. Without a store, it is fetched every time.
+
+If the entity publishes no usable endpoint, that is, the member is missing from its `federation_entity` metadata or is not an `https` URL, the call fails with the error `NO_ENDPOINT`.
 
 ## Entity Configurations Hosted Elsewhere
 
@@ -43,6 +77,7 @@ A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 
 - `HTTP_STATUS` – the endpoint answered with another status than 200. The `error` and `error_description` of an error response are in the message.
 - `TIMEOUT` and `CONNECTION_ERROR` – the endpoint could not be reached in time, or not at all.
+- `NO_ENDPOINT` – a shortcut method found no usable endpoint in the Entity Configuration of the entity.
 - `INVALID_RESPONSE` – the response could not be parsed, had the wrong type, was an Entity Configuration of another entity, or the `ec_location` was not an `https` URL or a data URL.
 
 A response with another `Content-Type` than the one given by the specification is used anyway, and a warning is logged.

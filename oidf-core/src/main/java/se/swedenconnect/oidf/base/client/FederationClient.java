@@ -37,6 +37,21 @@ import java.util.List;
  * {@code https} scheme and must not have a fragment.
  * </p>
  * <p>
+ * The shortcut methods find the endpoint themselves. Each comes in two forms:
+ * </p>
+ * <ul>
+ * <li>With the {@link EntityID} of the entity that publishes the endpoint. Its Entity Configuration is fetched, and
+ * the endpoint is read from it, before the Entity Configuration has been validated. Whatever the endpoint returns must
+ * be validated through a trust chain before it is trusted.</li>
+ * <li>With the {@link EntityConfigurationJwt} of that entity. The endpoint is read from the given statement, so a
+ * caller that has validated it, for example while building a trust chain from a Trust Anchor, controls which metadata
+ * is used.</li>
+ * </ul>
+ * <p>
+ * An entity that publishes no usable endpoint gives a {@link FederationFetchException} with
+ * {@link se.swedenconnect.oidf.base.FetchError.Type#NO_ENDPOINT}.
+ * </p>
+ * <p>
  * The responses are parsed into the statement types. They are not validated: signatures and time claims are checked
  * with {@link se.swedenconnect.oidf.base.FederationJwtVerifier FederationJwtVerifier}.
  * </p>
@@ -94,6 +109,35 @@ public interface FederationClient {
       throws FederationFetchException;
 
   /**
+   * Fetches the Subordinate Statement about an entity from its superior. The {@code federation_fetch_endpoint} is read
+   * from the superior's Entity Configuration, which is fetched and not validated. The default implementation fetches
+   * it in the same cache mode as the call.
+   *
+   * @param superior the entity identifier of the superior
+   * @param subject the entity the statement is about
+   * @return the Subordinate Statement
+   * @throws FederationFetchException if the statement cannot be fetched
+   */
+  default @NonNull SubordinateStatementJwt fetch(final @NonNull EntityID superior, final @NonNull EntityID subject)
+      throws FederationFetchException {
+    return this.fetch(this.entityConfiguration(superior), subject);
+  }
+
+  /**
+   * Fetches the Subordinate Statement about an entity from its superior, at the {@code federation_fetch_endpoint} of
+   * the given Entity Configuration.
+   *
+   * @param superior the Entity Configuration of the superior
+   * @param subject the entity the statement is about
+   * @return the Subordinate Statement
+   * @throws FederationFetchException if the statement cannot be fetched
+   */
+  default @NonNull SubordinateStatementJwt fetch(final @NonNull EntityConfigurationJwt superior,
+      final @NonNull EntityID subject) throws FederationFetchException {
+    return this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject);
+  }
+
+  /**
    * Lists the immediate subordinates from a {@code federation_list_endpoint} (OpenID Federation 1.0, Section 8.2).
    *
    * @param endpoint the subordinate listing endpoint
@@ -116,6 +160,61 @@ public interface FederationClient {
       final @NonNull SubordinateListingFilter filter) throws FederationFetchException;
 
   /**
+   * Lists all immediate subordinates of an entity. The {@code federation_list_endpoint} is read from its Entity
+   * Configuration, which is fetched and not validated.
+   *
+   * @param entityId the entity identifier of the intermediate or Trust Anchor
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> subordinateListing(final @NonNull EntityID entityId)
+      throws FederationFetchException {
+    return this.subordinateListing(entityId, SubordinateListingFilter.NONE);
+  }
+
+  /**
+   * Lists the immediate subordinates of an entity. The {@code federation_list_endpoint} is read from its Entity
+   * Configuration, which is fetched and not validated. The default implementation fetches it in the same cache mode as
+   * the call.
+   *
+   * @param entityId the entity identifier of the intermediate or Trust Anchor
+   * @param filter the filter parameters
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> subordinateListing(final @NonNull EntityID entityId,
+      final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
+    return this.subordinateListing(this.entityConfiguration(entityId), filter);
+  }
+
+  /**
+   * Lists all immediate subordinates of an entity, at the {@code federation_list_endpoint} of the given Entity
+   * Configuration.
+   *
+   * @param entityConfiguration the Entity Configuration of the intermediate or Trust Anchor
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> subordinateListing(final @NonNull EntityConfigurationJwt entityConfiguration)
+      throws FederationFetchException {
+    return this.subordinateListing(entityConfiguration, SubordinateListingFilter.NONE);
+  }
+
+  /**
+   * Lists the immediate subordinates of an entity, at the {@code federation_list_endpoint} of the given Entity
+   * Configuration.
+   *
+   * @param entityConfiguration the Entity Configuration of the intermediate or Trust Anchor
+   * @param filter the filter parameters
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> subordinateListing(final @NonNull EntityConfigurationJwt entityConfiguration,
+      final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
+    return this.subordinateListing(FederationEndpoint.SUBORDINATE_LISTING.getEndpointUri(entityConfiguration), filter);
+  }
+
+  /**
    * Gets a trust mark from a {@code federation_trust_mark_endpoint} (OpenID Federation 1.0, Section 8.6).
    *
    * @param endpoint the trust mark endpoint
@@ -126,6 +225,37 @@ public interface FederationClient {
    */
   @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
       final @NonNull EntityID subject) throws FederationFetchException;
+
+  /**
+   * Gets a trust mark from its issuer. The {@code federation_trust_mark_endpoint} is read from the issuer's Entity
+   * Configuration, which is fetched and not validated. The default implementation fetches it in the same cache mode
+   * as the call.
+   *
+   * @param issuer the entity identifier of the trust mark issuer
+   * @param trustMarkType the trust mark type
+   * @param subject the entity the trust mark is issued to
+   * @return the trust mark
+   * @throws FederationFetchException if the trust mark cannot be fetched
+   */
+  default @NonNull TrustMarkJwt trustMark(final @NonNull EntityID issuer, final @NonNull String trustMarkType,
+      final @NonNull EntityID subject) throws FederationFetchException {
+    return this.trustMark(this.entityConfiguration(issuer), trustMarkType, subject);
+  }
+
+  /**
+   * Gets a trust mark from its issuer, at the {@code federation_trust_mark_endpoint} of the given Entity
+   * Configuration.
+   *
+   * @param issuer the Entity Configuration of the trust mark issuer
+   * @param trustMarkType the trust mark type
+   * @param subject the entity the trust mark is issued to
+   * @return the trust mark
+   * @throws FederationFetchException if the trust mark cannot be fetched
+   */
+  default @NonNull TrustMarkJwt trustMark(final @NonNull EntityConfigurationJwt issuer,
+      final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
+    return this.trustMark(FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject);
+  }
 
   /**
    * Lists the entities that hold a trust mark, from a {@code federation_trust_mark_list_endpoint} (OpenID Federation
@@ -141,6 +271,38 @@ public interface FederationClient {
       final @Nullable EntityID subject) throws FederationFetchException;
 
   /**
+   * Lists the entities that hold a trust mark of an issuer. The {@code federation_trust_mark_list_endpoint} is read
+   * from the issuer's Entity Configuration, which is fetched and not validated. The default implementation fetches it
+   * in the same cache mode as the call.
+   *
+   * @param issuer the entity identifier of the trust mark issuer
+   * @param trustMarkType the trust mark type
+   * @param subject an entity to limit the listing to, or {@code null}
+   * @return the entity identifiers of the entities holding the trust mark
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> trustMarkedListing(final @NonNull EntityID issuer,
+      final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
+    return this.trustMarkedListing(this.entityConfiguration(issuer), trustMarkType, subject);
+  }
+
+  /**
+   * Lists the entities that hold a trust mark of an issuer, at the {@code federation_trust_mark_list_endpoint} of the
+   * given Entity Configuration.
+   *
+   * @param issuer the Entity Configuration of the trust mark issuer
+   * @param trustMarkType the trust mark type
+   * @param subject an entity to limit the listing to, or {@code null}
+   * @return the entity identifiers of the entities holding the trust mark
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  default @NonNull List<EntityID> trustMarkedListing(final @NonNull EntityConfigurationJwt issuer,
+      final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
+    return this.trustMarkedListing(FederationEndpoint.TRUST_MARKED_LISTING.getEndpointUri(issuer), trustMarkType,
+        subject);
+  }
+
+  /**
    * Gets the status of a trust mark from a {@code federation_trust_mark_status_endpoint} (OpenID Federation 1.0,
    * Section 8.4). The request is a form POST.
    *
@@ -151,6 +313,39 @@ public interface FederationClient {
    */
   @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
       final @NonNull TrustMarkJwt trustMark) throws FederationFetchException;
+
+  /**
+   * Gets the status of a trust mark from its issuer, the {@code iss} of the trust mark. The
+   * {@code federation_trust_mark_status_endpoint} is read from the issuer's Entity Configuration, which is fetched and
+   * not validated. The default implementation fetches it in the same cache mode as the call.
+   *
+   * @param trustMark the trust mark
+   * @return the trust mark status response
+   * @throws FederationFetchException if the status cannot be fetched
+   */
+  default @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull TrustMarkJwt trustMark)
+      throws FederationFetchException {
+    return this.trustMarkStatus(this.entityConfiguration(trustMark.getIssuer()), trustMark);
+  }
+
+  /**
+   * Gets the status of a trust mark at the {@code federation_trust_mark_status_endpoint} of the given Entity
+   * Configuration, which must be that of the issuer of the trust mark.
+   *
+   * @param issuer the Entity Configuration of the trust mark issuer
+   * @param trustMark the trust mark
+   * @return the trust mark status response
+   * @throws FederationFetchException if the status cannot be fetched
+   * @throws IllegalArgumentException if the Entity Configuration is not that of the issuer of the trust mark
+   */
+  default @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull EntityConfigurationJwt issuer,
+      final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+    if (!issuer.getSubject().equals(trustMark.getIssuer())) {
+      throw new IllegalArgumentException("The Entity Configuration of %s is not that of the trust mark issuer %s"
+          .formatted(issuer.getSubject(), trustMark.getIssuer()));
+    }
+    return this.trustMarkStatus(FederationEndpoint.TRUST_MARK_STATUS.getEndpointUri(issuer), trustMark);
+  }
 
   /**
    * Resolves an entity at a {@code federation_resolve_endpoint} (OpenID Federation 1.0, Section 8.3).
@@ -165,6 +360,40 @@ public interface FederationClient {
   @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
       final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
       throws FederationFetchException;
+
+  /**
+   * Resolves an entity at a resolver. The {@code federation_resolve_endpoint} is read from the resolver's Entity
+   * Configuration, which is fetched and not validated. The default implementation fetches it in the same cache mode
+   * as the call.
+   *
+   * @param resolver the entity identifier of the resolver
+   * @param subject the entity to resolve
+   * @param trustAnchors the Trust Anchors to resolve against, at least one
+   * @param entityTypes the Entity Types to resolve metadata for, empty for all
+   * @return the resolve response
+   * @throws FederationFetchException if the entity cannot be resolved
+   */
+  default @NonNull ResolveResponseJwt resolve(final @NonNull EntityID resolver, final @NonNull EntityID subject,
+      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+      throws FederationFetchException {
+    return this.resolve(this.entityConfiguration(resolver), subject, trustAnchors, entityTypes);
+  }
+
+  /**
+   * Resolves an entity at the {@code federation_resolve_endpoint} of the given Entity Configuration.
+   *
+   * @param resolver the Entity Configuration of the resolver
+   * @param subject the entity to resolve
+   * @param trustAnchors the Trust Anchors to resolve against, at least one
+   * @param entityTypes the Entity Types to resolve metadata for, empty for all
+   * @return the resolve response
+   * @throws FederationFetchException if the entity cannot be resolved
+   */
+  default @NonNull ResolveResponseJwt resolve(final @NonNull EntityConfigurationJwt resolver,
+      final @NonNull EntityID subject, final @NonNull List<EntityID> trustAnchors,
+      final @NonNull List<EntityType> entityTypes) throws FederationFetchException {
+    return this.resolve(FederationEndpoint.RESOLVE.getEndpointUri(resolver), subject, trustAnchors, entityTypes);
+  }
 
   /**
    * Gives a client that makes the same calls, with the same cache and HTTP client, but where every call uses the given
