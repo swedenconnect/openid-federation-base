@@ -20,7 +20,9 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -393,6 +395,49 @@ public interface FederationClient {
       final @NonNull EntityID subject, final @NonNull List<EntityID> trustAnchors,
       final @NonNull List<EntityType> entityTypes) throws FederationFetchException {
     return this.resolve(FederationEndpoint.RESOLVE.getEndpointUri(resolver), subject, trustAnchors, entityTypes);
+  }
+
+  /**
+   * Gets the historical keys of an entity from a {@code federation_historical_keys_endpoint} (OpenID Federation 1.0,
+   * Section 8.7). The response is not checked against an entity, since only the endpoint is given; compare its
+   * {@code iss} with the entity that publishes the endpoint.
+   *
+   * @param endpoint the historical keys endpoint
+   * @return the historical keys response
+   * @throws FederationFetchException if the keys cannot be fetched
+   */
+  @NonNull HistoricalKeysJwt historicalKeys(final @NonNull URI endpoint) throws FederationFetchException;
+
+  /**
+   * Gets the historical keys of an entity. The {@code federation_historical_keys_endpoint} is read from the entity's
+   * Entity Configuration, which is fetched and not validated. The default implementation fetches it in the same cache
+   * mode as the call. The {@code iss} of the response must be the entity.
+   *
+   * @param entityId the entity identifier
+   * @return the historical keys response
+   * @throws FederationFetchException if the keys cannot be fetched, or the response is from another entity
+   */
+  default @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityID entityId) throws FederationFetchException {
+    return this.historicalKeys(this.entityConfiguration(entityId));
+  }
+
+  /**
+   * Gets the historical keys of an entity, at the {@code federation_historical_keys_endpoint} of the given Entity
+   * Configuration. The {@code iss} of the response must be the subject of the Entity Configuration.
+   *
+   * @param entityConfiguration the Entity Configuration of the entity
+   * @return the historical keys response
+   * @throws FederationFetchException if the keys cannot be fetched, or the response is from another entity
+   */
+  default @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityConfigurationJwt entityConfiguration)
+      throws FederationFetchException {
+    final HistoricalKeysJwt historicalKeys =
+        this.historicalKeys(FederationEndpoint.HISTORICAL_KEYS.getEndpointUri(entityConfiguration));
+    if (!entityConfiguration.getSubject().equals(historicalKeys.getIssuer())) {
+      throw new FederationFetchException(FetchError.invalidResponse("Expected the historical keys of %s but got %s"
+          .formatted(entityConfiguration.getSubject(), historicalKeys.getIssuer())));
+    }
+    return historicalKeys;
   }
 
   /**

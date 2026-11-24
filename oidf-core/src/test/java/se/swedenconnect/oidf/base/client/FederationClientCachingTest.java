@@ -217,7 +217,7 @@ class FederationClientCachingTest {
     final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
     modes.put(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE);
     final StubFederationClient partly = new StubFederationClient(new CacheSettings(this.store, this.clockSettings,
-        modes, CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
+        modes, CacheSettings.DEFAULT_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
         CacheSettings.DEFAULT_RETRY_DELAY));
     partly.respond(LEAF_EC, this.entityConfiguration(NOW));
     partly.respond(LIST, "[]");
@@ -241,6 +241,24 @@ class FederationClientCachingTest {
     assertThat(this.client.calls(LIST)).isEqualTo(2);
     assertThat(Objects.requireNonNull(this.store.get(LIST.toString())).metadata().valueExpirationTime())
         .isEqualTo(NOW.plus(Duration.ofMinutes(15)));
+  }
+
+  @Test
+  void historicalKeysAreKeptForDefaultTime() throws Exception {
+    final URI endpoint = URI.create(IM + "/historical");
+    this.client.respond(endpoint, "application/jwk-set+jwt",
+        TestJwts.sign("jwk-set+jwt", this.key, TestJwts.historicalKeys(IM)));
+    this.client.historicalKeys(endpoint);
+    this.clock.advance(Duration.ofMinutes(4));
+    this.client.historicalKeys(endpoint);
+    assertThat(this.client.calls(endpoint)).isEqualTo(1);
+    this.clock.advance(Duration.ofMinutes(1));
+    this.client.historicalKeys(endpoint);
+    assertThat(this.client.calls(endpoint)).isEqualTo(2);
+    assertThat(Objects.requireNonNull(this.store.get(endpoint.toString())).metadata().valueExpirationTime())
+        .isEqualTo(NOW.plus(Duration.ofMinutes(15)));
+    this.client.withCacheMode(CacheMode.REFRESH).historicalKeys(endpoint);
+    assertThat(this.client.calls(endpoint)).isEqualTo(3);
   }
 
   @Test
@@ -272,7 +290,7 @@ class FederationClientCachingTest {
     final String key = TMI + "/status?sub=https%3A%2F%2Frp.example.com"
         + "&trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified";
     assertThat(Objects.requireNonNull(this.store.get(key)).metadata().valueExpirationTime())
-        .isEqualTo(NOW.plus(CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE));
+        .isEqualTo(NOW.plus(CacheSettings.DEFAULT_TIME_TO_LIVE));
 
     // A new trust mark of the same type replaces the entry
     this.clock.advance(Duration.ofSeconds(10));
@@ -346,7 +364,7 @@ class FederationClientCachingTest {
         .cacheStore(this.store)
         .clockSettings(this.clockSettings)
         .cacheMode(FederationEndpoint.RESOLVE, CacheMode.NO_CACHE)
-        .listingTimeToLive(Duration.ofMinutes(5))
+        .defaultTimeToLive(Duration.ofMinutes(5))
         .refreshFactor(0.75)
         .refreshPeriod(Duration.ofHours(12))
         .retryDelay(Duration.ofSeconds(30))
@@ -359,7 +377,7 @@ class FederationClientCachingTest {
     for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
       modes.put(endpoint, CacheMode.USE_CACHE);
     }
-    return new CacheSettings(this.store, this.clockSettings, modes, CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE,
+    return new CacheSettings(this.store, this.clockSettings, modes, CacheSettings.DEFAULT_TIME_TO_LIVE,
         CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY);
   }
 

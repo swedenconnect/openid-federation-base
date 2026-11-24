@@ -27,6 +27,7 @@ import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -166,6 +167,18 @@ public class FederationFetchCache<T> {
       final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
     return new FederationFetchCache<>(store, clockSettings, ResolveResponseJwt::parse,
         AbstractFederationJwt::serialize);
+  }
+
+  /**
+   * Creates a cache for historical keys responses.
+   *
+   * @param store the store
+   * @param clockSettings the clock settings
+   * @return the cache
+   */
+  public static @NonNull FederationFetchCache<HistoricalKeysJwt> historicalKeys(
+      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, clockSettings, HistoricalKeysJwt::parse, AbstractFederationJwt::serialize);
   }
 
   /**

@@ -29,6 +29,7 @@ import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
 import se.swedenconnect.oidf.base.cache.MutableClock;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TestJwts;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -161,6 +162,30 @@ class FederationClientShortcutsTest {
   }
 
   @Test
+  void historicalKeys() throws Exception {
+    final URI endpoint = URI.create(IM + "/historical");
+    this.client.respond(IM_EC, this.entityConfiguration(IM,
+        Map.of("federation_historical_keys_endpoint", endpoint.toString())));
+    this.client.respond(endpoint, "application/jwk-set+jwt",
+        TestJwts.sign("jwk-set+jwt", this.key, TestJwts.historicalKeys(IM)));
+    final HistoricalKeysJwt historicalKeys = this.client.historicalKeys(IM_ID);
+    assertThat(historicalKeys.getIssuer()).isEqualTo(IM_ID);
+    assertThat(historicalKeys.getKeys().getKeys()).hasSize(1);
+    assertThat(this.client.requests()).containsExactly(IM_EC, endpoint);
+
+    // Another entity's keys are rejected by the shortcut, but not by the basic method
+    this.client.respond(endpoint, "application/jwk-set+jwt",
+        TestJwts.sign("jwk-set+jwt", this.key, TestJwts.historicalKeys(TA)));
+    final FederationFetchException e =
+        catchThrowableOfType(FederationFetchException.class, () -> this.client.historicalKeys(IM_ID));
+    assertThat(e.getError().type()).isEqualTo(FetchError.Type.INVALID_RESPONSE);
+    assertThat(this.client.historicalKeys(endpoint).getIssuer()).isEqualTo(new EntityID(TA));
+
+    this.client.respond(IM_EC, this.entityConfiguration(IM, Map.of()));
+    this.assertNoEndpoint(() -> this.client.historicalKeys(IM_ID));
+  }
+
+  @Test
   void noFederationEntityMetadata() {
     final Map<String, Object> claims = TestJwts.entityConfiguration(IM, this.key);
     claims.put("metadata", Map.of("openid_relying_party", Map.of("client_name", "RP")));
@@ -195,7 +220,7 @@ class FederationClientShortcutsTest {
     final InMemoryCacheStore store = new InMemoryCacheStore(this.clockSettings);
     final StubFederationClient cached = new StubFederationClient(new CacheSettings(store, this.clockSettings,
         Map.of(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE, FederationEndpoint.FETCH,
-            CacheMode.USE_CACHE), CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
+            CacheMode.USE_CACHE), CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
         CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY));
     cached.respond(IM_EC, this.entityConfiguration(IM, Map.of("federation_fetch_endpoint", IM + "/fetch")));
     cached.respond(FETCH, this.subordinateStatement());

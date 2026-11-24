@@ -29,15 +29,16 @@ import java.util.Objects;
  * How a {@link FederationClient} caches responses. The settings are normally made with the client's builder, see
  * {@link AbstractFederationClientBuilder}.
  * <p>
- * A value is used until it expires: at its {@code exp}, or, for a listing or a trust mark status response without
- * {@code exp}, at the time of the fetch plus {@code listingTimeToLive}. A trust mark without {@code exp} does not
- * expire.
+ * A value is used until it expires: at its {@code exp}, or, for a response without {@code exp} (a listing, a trust
+ * mark status response without {@code exp}, or historical keys), at the time of the fetch plus
+ * {@code defaultTimeToLive}. A trust mark without {@code exp} does not expire.
  * </p>
  * <p>
  * Before it expires, a value is refreshed by {@link CacheMode#USE_CACHE} when {@code refreshFactor} of its lifetime has
- * passed. The lifetime of a statement runs from its {@code iat} to its expiration time, and that of a listing from the
- * fetch. A trust mark without {@code exp} is refreshed when {@code refreshPeriod} has passed since the fetch. A value
- * is never refreshed sooner than {@code retryDelay} after it was fetched.
+ * passed. The lifetime of a statement with {@code exp} runs from its {@code iat} to its expiration time, and that of
+ * a response without {@code exp} from the fetch. A trust mark without {@code exp} is refreshed when
+ * {@code refreshPeriod} has passed since the fetch. A value is never refreshed sooner than {@code retryDelay} after it
+ * was fetched.
  * </p>
  * <p>
  * After a failed fetch, no new fetch is made for the same entry until {@code retryDelay} has passed, except in the
@@ -47,7 +48,7 @@ import java.util.Objects;
  * @param store the cache store, or {@code null} for no caching
  * @param clockSettings the clock used for the cache times
  * @param modes the cache mode of each endpoint
- * @param listingTimeToLive how long a listing, or a trust mark status response without {@code exp}, is kept
+ * @param defaultTimeToLive how long a response without {@code exp} is kept, except a trust mark
  * @param refreshFactor the share of a value's lifetime after which it is refreshed, greater than 0 and at most 1
  * @param refreshPeriod how long after a fetch a trust mark without {@code exp} is refreshed
  * @param retryDelay how long after a failed fetch a new fetch is made, and the shortest time between two fetches of
@@ -55,11 +56,11 @@ import java.util.Objects;
  * @author Martin Lindström
  */
 public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings clockSettings,
-    @NonNull Map<FederationEndpoint, CacheMode> modes, @NonNull Duration listingTimeToLive, double refreshFactor,
+    @NonNull Map<FederationEndpoint, CacheMode> modes, @NonNull Duration defaultTimeToLive, double refreshFactor,
     @NonNull Duration refreshPeriod, @NonNull Duration retryDelay) {
 
-  /** The default time a listing is kept, 10 minutes. */
-  public static final Duration DEFAULT_LISTING_TIME_TO_LIVE = Duration.ofMinutes(10);
+  /** The default time a response without {@code exp} is kept, 10 minutes. */
+  public static final Duration DEFAULT_TIME_TO_LIVE = Duration.ofMinutes(10);
 
   /** The default share of the lifetime after which a value is refreshed, 0.5. */
   public static final double DEFAULT_REFRESH_FACTOR = 0.5;
@@ -76,7 +77,7 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings c
    * @param store the cache store, or {@code null} for no caching
    * @param clockSettings the clock used for the cache times
    * @param modes the cache mode of each endpoint; endpoints that are not given use {@link CacheMode#NO_CACHE}
-   * @param listingTimeToLive how long a listing, or a trust mark status response without {@code exp}, is kept
+   * @param defaultTimeToLive how long a response without {@code exp} is kept, except a trust mark
    * @param refreshFactor the share of a value's lifetime after which it is refreshed
    * @param refreshPeriod how long after a fetch a trust mark without {@code exp} is refreshed
    * @param retryDelay how long after a failed fetch a new fetch is made
@@ -91,7 +92,7 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings c
           .getOrDefault(endpoint, CacheMode.NO_CACHE));
     }
     modes = Map.copyOf(allModes);
-    checkPositive(listingTimeToLive, "listingTimeToLive");
+    checkPositive(defaultTimeToLive, "defaultTimeToLive");
     checkPositive(refreshPeriod, "refreshPeriod");
     checkPositive(retryDelay, "retryDelay");
     if (!(refreshFactor > 0 && refreshFactor <= 1)) {
@@ -108,7 +109,7 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings c
    * @return the settings
    */
   public static @NonNull CacheSettings none() {
-    return new CacheSettings(null, ClockSettings.defaults(), Map.of(), DEFAULT_LISTING_TIME_TO_LIVE,
+    return new CacheSettings(null, ClockSettings.defaults(), Map.of(), DEFAULT_TIME_TO_LIVE,
         DEFAULT_REFRESH_FACTOR, DEFAULT_REFRESH_PERIOD, DEFAULT_RETRY_DELAY);
   }
 
