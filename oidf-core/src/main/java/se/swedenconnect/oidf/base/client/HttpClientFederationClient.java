@@ -32,7 +32,8 @@ import java.util.Objects;
 /**
  * A {@link FederationClient} on the {@link HttpClient} of {@code java.net.http}.
  * <p>
- * The client is created with {@link #builder()}, or with the default settings by the constructor. Redirects are
+ * The client is created with {@link #builder()}, or with the default settings, without caching, by the
+ * constructor. Redirects are
  * followed except from {@code https} to {@code http}. A supplied {@link HttpClient} is used as it is configured; only
  * the read timeout is set on each request.
  * </p>
@@ -51,7 +52,7 @@ public class HttpClientFederationClient extends AbstractFederationClient {
    * Creates a client with the default settings.
    */
   public HttpClientFederationClient() {
-    this(builder().createHttpClient(), AbstractFederationClientBuilder.DEFAULT_READ_TIMEOUT);
+    this(builder().createHttpClient(), AbstractFederationClientBuilder.DEFAULT_READ_TIMEOUT, CacheSettings.none());
   }
 
   /**
@@ -59,8 +60,11 @@ public class HttpClientFederationClient extends AbstractFederationClient {
    *
    * @param httpClient the HTTP client
    * @param readTimeout the time within which a request must be answered
+   * @param cacheSettings the cache settings
    */
-  private HttpClientFederationClient(final @NonNull HttpClient httpClient, final @NonNull Duration readTimeout) {
+  private HttpClientFederationClient(final @NonNull HttpClient httpClient, final @NonNull Duration readTimeout,
+      final @NonNull CacheSettings cacheSettings) {
+    super(cacheSettings);
     this.httpClient = httpClient;
     this.readTimeout = readTimeout;
   }
@@ -154,9 +158,10 @@ public class HttpClientFederationClient extends AbstractFederationClient {
         if (this.isConnectionConfigured()) {
           throw new IllegalStateException("Only the read timeout can be combined with a supplied HttpClient");
         }
-        return new HttpClientFederationClient(this.httpClient, this.getReadTimeout());
+        return new HttpClientFederationClient(this.httpClient, this.getReadTimeout(), this.createCacheSettings());
       }
-      return new HttpClientFederationClient(this.createHttpClient(), this.getReadTimeout());
+      return new HttpClientFederationClient(this.createHttpClient(), this.getReadTimeout(),
+          this.createCacheSettings());
     }
 
     /**

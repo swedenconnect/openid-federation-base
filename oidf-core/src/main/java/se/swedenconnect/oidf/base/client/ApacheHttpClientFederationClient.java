@@ -50,7 +50,8 @@ import java.util.Objects;
  * A {@link FederationClient} on Apache HttpClient 5 (classic API). Apache HttpClient is an optional dependency of
  * {@code oidf-core}, and must be added by the application that uses this class.
  * <p>
- * The client is created with {@link #builder()}, or with the default settings by the constructor. Redirects are
+ * The client is created with {@link #builder()}, or with the default settings, without caching, by the
+ * constructor. Redirects are
  * followed except from {@code https} to {@code http}. A supplied {@link CloseableHttpClient} is used as it is
  * configured.
  * </p>
@@ -75,7 +76,7 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
    * Creates a client with the default settings.
    */
   public ApacheHttpClientFederationClient() {
-    this(builder().createHttpClient(), true);
+    this(builder().createHttpClient(), true, CacheSettings.none());
   }
 
   /**
@@ -83,9 +84,11 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
    *
    * @param httpClient the HTTP client
    * @param ownsHttpClient whether the HTTP client is closed by {@link #close()}
+   * @param cacheSettings the cache settings
    */
   private ApacheHttpClientFederationClient(final @NonNull CloseableHttpClient httpClient,
-      final boolean ownsHttpClient) {
+      final boolean ownsHttpClient, final @NonNull CacheSettings cacheSettings) {
+    super(cacheSettings);
     this.httpClient = httpClient;
     this.ownsHttpClient = ownsHttpClient;
   }
@@ -185,9 +188,9 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
         if (this.isConnectionConfigured() || this.isReadTimeoutSet()) {
           throw new IllegalStateException("No other settings can be combined with a supplied HttpClient");
         }
-        return new ApacheHttpClientFederationClient(this.httpClient, false);
+        return new ApacheHttpClientFederationClient(this.httpClient, false, this.createCacheSettings());
       }
-      return new ApacheHttpClientFederationClient(this.createHttpClient(), true);
+      return new ApacheHttpClientFederationClient(this.createHttpClient(), true, this.createCacheSettings());
     }
 
     /**

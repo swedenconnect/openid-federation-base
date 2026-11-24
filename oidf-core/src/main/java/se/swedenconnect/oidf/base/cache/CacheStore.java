@@ -22,8 +22,9 @@ import org.jspecify.annotations.Nullable;
  * A store for fetched federation data. Implement this interface to use another cache, for example a distributed one.
  * <p>
  * A store should remove entries when they expire, for example by using {@link CacheEntryMetadata#expirationTime()}
- * as the time to live of the key. {@link FederationFetchCache} never uses an expired entry, so a store that removes
- * entries late is still safe to use.
+ * as the time to live of the key. An entry whose value does not expire has no expiration time, and is kept without a
+ * time to live; the store may still evict it, for example when it is full. {@link FederationFetchCache} never uses an
+ * expired entry, so a store that removes entries late is still safe to use.
  * </p>
  *
  * @author Martin Lindström
@@ -39,7 +40,8 @@ public interface CacheStore {
   @Nullable CacheEntry get(final @NonNull String key);
 
   /**
-   * Adds or replaces an entry. The entry expires at {@link CacheEntryMetadata#expirationTime()}.
+   * Adds or replaces an entry. The entry expires at {@link CacheEntryMetadata#expirationTime()}, or never if it is
+   * {@code null}.
    *
    * @param key the key
    * @param entry the entry

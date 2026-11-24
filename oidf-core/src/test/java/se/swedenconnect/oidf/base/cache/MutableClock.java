@@ -26,15 +26,15 @@ import java.time.ZoneOffset;
  *
  * @author Martin Lindström
  */
-class MutableClock extends Clock {
+public class MutableClock extends Clock {
 
   private Instant now;
 
-  MutableClock(final Instant now) {
+  public MutableClock(final Instant now) {
     this.now = now;
   }
 
-  void advance(final Duration duration) {
+  public void advance(final Duration duration) {
     this.now = this.now.plus(duration);
   }
 

@@ -217,13 +217,12 @@ public class FederationFetchCache<T> {
    *
    * @param key the key
    * @param value the value
-   * @param expirationTime the time when the value expires
+   * @param expirationTime the time when the value expires, or {@code null} if it does not expire
    */
-  public void put(final @NonNull String key, final @NonNull T value, final @NonNull Instant expirationTime) {
+  public void put(final @NonNull String key, final @NonNull T value, final @Nullable Instant expirationTime) {
     Objects.requireNonNull(key, "key must not be null");
     Objects.requireNonNull(value, "value must not be null");
-    final CacheEntryMetadata metadata = CacheEntryMetadata.fetched(
-        Objects.requireNonNull(expirationTime, "expirationTime must not be null"), this.clockSettings.now());
+    final CacheEntryMetadata metadata = CacheEntryMetadata.fetched(expirationTime, this.clockSettings.now());
     if (metadata.isExpired(Objects.requireNonNull(metadata.lastFetched()))) {
       this.store.remove(key);
       return;

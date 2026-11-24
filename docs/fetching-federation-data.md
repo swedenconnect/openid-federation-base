@@ -33,6 +33,10 @@ EntityConfigurationJwt ec = client.entityConfiguration(subject, ecLocation);
 
 Whether it is fetched from `/.well-known/openid-federation` or from an `ec_location`, the `iss` and `sub` of the Entity Configuration must be the entity identifier that was asked for.
 
+## Caching
+
+When the client is given a cache store, it caches its responses, refreshes them before they expire, and does not ask an endpoint that has failed again until a retry delay has passed. The cache mode can be set per endpoint, and `withCacheMode` gives a client where all calls use another mode. See [Caching](caching.html).
+
 ## Errors
 
 A failed call throws a `FederationFetchException`, whose `FetchError` tells why:

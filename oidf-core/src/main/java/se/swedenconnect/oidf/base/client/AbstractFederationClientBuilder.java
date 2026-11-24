@@ -19,6 +19,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.cache.CacheStore;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.X509TrustManager;
@@ -26,15 +28,22 @@ import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.security.KeyStore;
 import java.time.Duration;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * Base class for the builders of the {@link FederationClient} implementations. It holds the settings for the HTTP
- * connection that all implementations have, and each implementation turns them into its own HTTP client.
+ * connection that all implementations have, and each implementation turns them into its own HTTP client. It also holds
+ * the cache settings, see {@link CacheSettings}.
  * <p>
  * By default, the connect timeout is 5 seconds and the read timeout 10 seconds, and the trusted certificates of the
  * JDK are used. A trust store cannot be combined with an {@link SSLContext}, and trust all cannot be combined with
  * either.
+ * </p>
+ * <p>
+ * There is no cache by default. When a {@link CacheStore} is given, all endpoints use {@link CacheMode#USE_CACHE}
+ * unless another mode is set. A cache mode other than {@link CacheMode#NO_CACHE} requires a store.
  * </p>
  *
  * @param <C> the type of the client
@@ -73,6 +82,30 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
 
   /** Whether any server is trusted. */
   private boolean trustAll;
+
+  /** The cache store, or {@code null}. */
+  private @Nullable CacheStore cacheStore;
+
+  /** The clock settings for the cache. */
+  private ClockSettings clockSettings = ClockSettings.defaults();
+
+  /** The cache mode of all endpoints, or {@code null} if not set. */
+  private @Nullable CacheMode cacheMode;
+
+  /** The cache modes set per endpoint. */
+  private final Map<FederationEndpoint, CacheMode> endpointCacheModes = new EnumMap<>(FederationEndpoint.class);
+
+  /** How long a listing is kept. */
+  private Duration listingTimeToLive = CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE;
+
+  /** The share of the lifetime after which a value is refreshed. */
+  private double refreshFactor = CacheSettings.DEFAULT_REFRESH_FACTOR;
+
+  /** The refresh period of a value without expiration time. */
+  private Duration refreshPeriod = CacheSettings.DEFAULT_REFRESH_PERIOD;
+
+  /** The retry delay after a failed fetch. */
+  private Duration retryDelay = CacheSettings.DEFAULT_RETRY_DELAY;
 
   /**
    * Gives this builder.
@@ -180,6 +213,124 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   public @NonNull B trustAll() {
     this.trustAll = true;
     return this.self();
+  }
+
+  /**
+   * Sets the cache store. Without a store, nothing is cached.
+   *
+   * @param cacheStore the cache store
+   * @return the builder
+   */
+  public @NonNull B cacheStore(final @NonNull CacheStore cacheStore) {
+    this.cacheStore = Objects.requireNonNull(cacheStore, "cacheStore must not be null");
+    return this.self();
+  }
+
+  /**
+   * Sets the clock used for the cache times. The default is {@link ClockSettings#defaults()}. The clock skew is not
+   * used by the cache.
+   *
+   * @param clockSettings the clock settings
+   * @return the builder
+   */
+  public @NonNull B clockSettings(final @NonNull ClockSettings clockSettings) {
+    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+    return this.self();
+  }
+
+  /**
+   * Sets the cache mode of all endpoints that have no mode of their own. The default is {@link CacheMode#USE_CACHE}
+   * when a cache store is given, and {@link CacheMode#NO_CACHE} otherwise.
+   *
+   * @param cacheMode the cache mode
+   * @return the builder
+   */
+  public @NonNull B cacheMode(final @NonNull CacheMode cacheMode) {
+    this.cacheMode = Objects.requireNonNull(cacheMode, "cacheMode must not be null");
+    return this.self();
+  }
+
+  /**
+   * Sets the cache mode of one endpoint.
+   *
+   * @param endpoint the endpoint
+   * @param cacheMode the cache mode
+   * @return the builder
+   */
+  public @NonNull B cacheMode(final @NonNull FederationEndpoint endpoint, final @NonNull CacheMode cacheMode) {
+    this.endpointCacheModes.put(Objects.requireNonNull(endpoint, "endpoint must not be null"),
+        Objects.requireNonNull(cacheMode, "cacheMode must not be null"));
+    return this.self();
+  }
+
+  /**
+   * Sets how long a listing, or a trust mark status response without {@code exp}, is kept. The default is 10
+   * minutes.
+   *
+   * @param listingTimeToLive the time
+   * @return the builder
+   */
+  public @NonNull B listingTimeToLive(final @NonNull Duration listingTimeToLive) {
+    this.listingTimeToLive = Objects.requireNonNull(listingTimeToLive, "listingTimeToLive must not be null");
+    return this.self();
+  }
+
+  /**
+   * Sets the share of a value's lifetime after which it is refreshed, greater than 0 and at most 1. The default is
+   * 0.5.
+   *
+   * @param refreshFactor the refresh factor
+   * @return the builder
+   */
+  public @NonNull B refreshFactor(final double refreshFactor) {
+    this.refreshFactor = refreshFactor;
+    return this.self();
+  }
+
+  /**
+   * Sets how long after a fetch a trust mark without {@code exp} is refreshed. The default is 1 day.
+   *
+   * @param refreshPeriod the refresh period
+   * @return the builder
+   */
+  public @NonNull B refreshPeriod(final @NonNull Duration refreshPeriod) {
+    this.refreshPeriod = Objects.requireNonNull(refreshPeriod, "refreshPeriod must not be null");
+    return this.self();
+  }
+
+  /**
+   * Sets how long after a failed fetch a new fetch is made. It is also the shortest time between two fetches of the
+   * same value. The default is 60 seconds.
+   *
+   * @param retryDelay the retry delay
+   * @return the builder
+   */
+  public @NonNull B retryDelay(final @NonNull Duration retryDelay) {
+    this.retryDelay = Objects.requireNonNull(retryDelay, "retryDelay must not be null");
+    return this.self();
+  }
+
+  /**
+   * Creates the cache settings.
+   *
+   * @return the cache settings
+   * @throws IllegalStateException if the cache settings are not valid, for example a cache mode without a store
+   */
+  protected @NonNull CacheSettings createCacheSettings() {
+    final CacheMode defaultMode = this.cacheMode != null
+        ? this.cacheMode
+        : this.cacheStore != null ? CacheMode.USE_CACHE : CacheMode.NO_CACHE;
+    final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
+    for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
+      modes.put(endpoint, this.endpointCacheModes.getOrDefault(endpoint, defaultMode));
+    }
+    try {
+      return new CacheSettings(this.cacheStore, this.clockSettings, modes, this.listingTimeToLive,
+          this.refreshFactor, this.refreshPeriod, this.retryDelay);
+    }
+    catch (final IllegalArgumentException e) {
+      throw new IllegalStateException(e.getMessage(), e);
+    }
   }
 
   /**

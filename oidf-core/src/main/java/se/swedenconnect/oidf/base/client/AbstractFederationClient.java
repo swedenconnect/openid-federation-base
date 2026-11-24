@@ -22,11 +22,17 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.InvalidEntityIdentifierException;
+import se.swedenconnect.oidf.base.cache.CacheEntryMetadata;
+import se.swedenconnect.oidf.base.cache.CacheStore;
+import se.swedenconnect.oidf.base.cache.CachedValue;
+import se.swedenconnect.oidf.base.cache.FederationFetchCache;
+import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
@@ -41,10 +47,18 @@ import java.net.URLEncoder;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -66,6 +80,13 @@ import java.util.stream.Collectors;
  * <p>
  * A response with another {@code Content-Type} than the one given by the specification is used anyway, and a warning
  * is logged.
+ * </p>
+ * <p>
+ * With a cache store in the {@link CacheSettings}, responses are cached under the URL of their request, according to
+ * the {@link CacheMode} of the endpoint or the one given by {@link #withCacheMode(CacheMode)}. A trust mark status
+ * response is cached under the endpoint, the subject and the trust mark type. Values are refreshed before they expire,
+ * a failed fetch is not repeated for the same entry until the retry delay has passed, and simultaneous calls for the
+ * same entry share one fetch. See {@link CacheSettings} for the times.
  * </p>
  *
  * @author Martin Lindström
@@ -125,6 +146,67 @@ public abstract class AbstractFederationClient implements FederationClient {
   }
 
   /**
+   * The caches for each type of value, all in the same store.
+   *
+   * @param entityConfigurations the cache for Entity Configurations
+   * @param subordinateStatements the cache for Subordinate Statements
+   * @param trustMarks the cache for trust marks
+   * @param trustMarkStatusResponses the cache for trust mark status responses
+   * @param resolveResponses the cache for resolve responses
+   * @param entityIdLists the cache for listings
+   */
+  private record Caches(@NonNull FederationFetchCache<EntityConfigurationJwt> entityConfigurations,
+      @NonNull FederationFetchCache<SubordinateStatementJwt> subordinateStatements,
+      @NonNull FederationFetchCache<TrustMarkJwt> trustMarks,
+      @NonNull FederationFetchCache<TrustMarkStatusResponseJwt> trustMarkStatusResponses,
+      @NonNull FederationFetchCache<ResolveResponseJwt> resolveResponses,
+      @NonNull FederationFetchCache<List<EntityID>> entityIdLists) {
+
+    /**
+     * Creates the caches.
+     *
+     * @param store the cache store
+     * @param clockSettings the clock settings
+     */
+    Caches(final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
+      this(FederationFetchCache.entityConfigurations(store, clockSettings),
+          FederationFetchCache.subordinateStatements(store, clockSettings),
+          FederationFetchCache.trustMarks(store, clockSettings),
+          FederationFetchCache.trustMarkStatusResponses(store, clockSettings),
+          FederationFetchCache.resolveResponses(store, clockSettings),
+          FederationFetchCache.entityIdLists(store, clockSettings));
+    }
+  }
+
+  /** The cache settings. */
+  private final CacheSettings cacheSettings;
+
+  /** The caches, or {@code null} if there is no cache store. */
+  private final @Nullable Caches caches;
+
+  /** The fetches in progress, by cache key. */
+  private final ConcurrentMap<String, CompletableFuture<Object>> fetches = new ConcurrentHashMap<>();
+
+  /**
+   * Constructor for a client without caching.
+   */
+  protected AbstractFederationClient() {
+    this(CacheSettings.none());
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param cacheSettings the cache settings
+   */
+  protected AbstractFederationClient(final @NonNull CacheSettings cacheSettings) {
+    this.cacheSettings = Objects.requireNonNull(cacheSettings, "cacheSettings must not be null");
+    this.caches = cacheSettings.store() != null
+        ? new Caches(cacheSettings.store(), cacheSettings.clockSettings())
+        : null;
+  }
+
+  /**
    * Sends a GET request.
    *
    * @param uri the URL, with any query parameters
@@ -164,45 +246,124 @@ public abstract class AbstractFederationClient implements FederationClient {
   @Override
   public @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId,
       final @Nullable String ecLocation) throws FederationFetchException {
-    checkEntityId(entityId, "entityId");
-    final EntityConfigurationJwt entityConfiguration;
-    if (ecLocation == null) {
-      final URI uri = wellKnownUri(entityId);
-      entityConfiguration = this.parse(uri, this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE),
-          EntityConfigurationJwt::parse);
-    }
-    else if (ecLocation.regionMatches(true, 0, DATA_URL_PREFIX, 0, DATA_URL_PREFIX.length())) {
-      log.debug("Reading the Entity Configuration of '{}' from an ec_location data URL", entityId);
-      entityConfiguration = this.parse("ec_location data URL", ecLocation.substring(DATA_URL_PREFIX.length()),
-          EntityConfigurationJwt::parse);
-    }
-    else {
-      final URI uri = ecLocationUri(ecLocation);
-      entityConfiguration = this.parse(uri, this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE),
-          EntityConfigurationJwt::parse);
-    }
-    if (!entityId.equals(entityConfiguration.getIssuer()) || !entityId.equals(entityConfiguration.getSubject())) {
-      throw new FederationFetchException(FetchError.invalidResponse(
-          "Expected the Entity Configuration of %s but got one with iss %s and sub %s"
-              .formatted(entityId, entityConfiguration.getIssuer(), entityConfiguration.getSubject())));
-    }
-    return entityConfiguration;
+    return this.entityConfiguration(entityId, ecLocation, null);
   }
 
   /** {@inheritDoc} */
   @Override
   public @NonNull SubordinateStatementJwt fetch(final @NonNull URI endpoint, final @NonNull EntityID subject)
       throws FederationFetchException {
-    checkEntityId(subject, "subject");
-    final URI uri = withQuery(endpoint, new RequestParameters().add("sub", subject.getValue()));
-    return this.parse(uri, this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE),
-        SubordinateStatementJwt::parse);
+    return this.fetch(endpoint, subject, null);
   }
 
   /** {@inheritDoc} */
   @Override
   public @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
       final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
+    return this.subordinateListing(endpoint, filter, null);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+      final @NonNull EntityID subject) throws FederationFetchException {
+    return this.trustMark(endpoint, trustMarkType, subject, null);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+      final @Nullable EntityID subject) throws FederationFetchException {
+    return this.trustMarkedListing(endpoint, trustMarkType, subject, null);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
+      final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+    return this.trustMarkStatus(endpoint, trustMark, null);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
+      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+      throws FederationFetchException {
+    return this.resolve(endpoint, subject, trustAnchors, entityTypes, null);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalStateException if the mode uses the cache and the client has no cache store
+   */
+  @Override
+  public @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode) {
+    Objects.requireNonNull(cacheMode, "cacheMode must not be null");
+    if (cacheMode != CacheMode.NO_CACHE && this.caches == null) {
+      throw new IllegalStateException("Cache mode %s requires a cache store".formatted(cacheMode));
+    }
+    return new CacheModeClient(cacheMode);
+  }
+
+  /**
+   * Gets an Entity Configuration. A data URL is read without the cache.
+   *
+   * @param entityId the entity identifier
+   * @param ecLocation the {@code ec_location}, or {@code null}
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the Entity Configuration
+   * @throws FederationFetchException if the Entity Configuration cannot be obtained
+   */
+  private @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId,
+      final @Nullable String ecLocation, final @Nullable CacheMode cacheMode) throws FederationFetchException {
+    checkEntityId(entityId, "entityId");
+    if (ecLocation != null && ecLocation.regionMatches(true, 0, DATA_URL_PREFIX, 0, DATA_URL_PREFIX.length())) {
+      log.debug("Reading the Entity Configuration of '{}' from an ec_location data URL", entityId);
+      return checkEntityConfiguration(entityId, this.parse("ec_location data URL",
+          ecLocation.substring(DATA_URL_PREFIX.length()), EntityConfigurationJwt::parse));
+    }
+    final URI uri = ecLocation == null ? wellKnownUri(entityId) : ecLocationUri(ecLocation);
+    final EntityConfigurationJwt entityConfiguration = this.cached(FederationEndpoint.ENTITY_CONFIGURATION,
+        cacheMode, uri.toString(), Caches::entityConfigurations,
+        () -> checkEntityConfiguration(entityId, this.parse(uri,
+            this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE), EntityConfigurationJwt::parse)),
+        AbstractFederationJwt::getExpirationTime,
+        cached -> entityId.equals(cached.getIssuer()) && entityId.equals(cached.getSubject()));
+    return checkEntityConfiguration(entityId, entityConfiguration);
+  }
+
+  /**
+   * Fetches a Subordinate Statement.
+   *
+   * @param endpoint the fetch endpoint
+   * @param subject the entity the statement is about
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the Subordinate Statement
+   * @throws FederationFetchException if the statement cannot be fetched
+   */
+  private @NonNull SubordinateStatementJwt fetch(final @NonNull URI endpoint, final @NonNull EntityID subject,
+      final @Nullable CacheMode cacheMode) throws FederationFetchException {
+    checkEntityId(subject, "subject");
+    final URI uri = withQuery(endpoint, new RequestParameters().add("sub", subject.getValue()));
+    return this.cached(FederationEndpoint.FETCH, cacheMode, uri.toString(), Caches::subordinateStatements,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE),
+            SubordinateStatementJwt::parse),
+        AbstractFederationJwt::getExpirationTime, cached -> true);
+  }
+
+  /**
+   * Lists the immediate subordinates.
+   *
+   * @param endpoint the subordinate listing endpoint
+   * @param filter the filter parameters
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the entity identifiers of the subordinates
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  private @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
+      final @NonNull SubordinateListingFilter filter, final @Nullable CacheMode cacheMode)
+      throws FederationFetchException {
     Objects.requireNonNull(filter, "filter must not be null");
     final RequestParameters parameters = new RequestParameters();
     for (final EntityType entityType : filter.entityTypes()) {
@@ -218,24 +379,44 @@ public abstract class AbstractFederationClient implements FederationClient {
       parameters.add("intermediate", filter.intermediate().toString());
     }
     final URI uri = withQuery(endpoint, parameters);
-    return this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList);
+    return this.cached(FederationEndpoint.SUBORDINATE_LISTING, cacheMode, uri.toString(), Caches::entityIdLists,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
+        value -> this.listingExpirationTime(), cached -> true);
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
-      final @NonNull EntityID subject) throws FederationFetchException {
+  /**
+   * Gets a trust mark. A trust mark without {@code exp} is cached without expiration time.
+   *
+   * @param endpoint the trust mark endpoint
+   * @param trustMarkType the trust mark type
+   * @param subject the entity the trust mark is issued to
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the trust mark
+   * @throws FederationFetchException if the trust mark cannot be fetched
+   */
+  private @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+      final @NonNull EntityID subject, final @Nullable CacheMode cacheMode) throws FederationFetchException {
     Objects.requireNonNull(trustMarkType, "trustMarkType must not be null");
     checkEntityId(subject, "subject");
     final URI uri = withQuery(endpoint,
         new RequestParameters().add("trust_mark_type", trustMarkType).add("sub", subject.getValue()));
-    return this.parse(uri, this.call(uri, () -> this.get(uri), TRUST_MARK_CONTENT_TYPE), TrustMarkJwt::parse);
+    return this.cached(FederationEndpoint.TRUST_MARK, cacheMode, uri.toString(), Caches::trustMarks,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), TRUST_MARK_CONTENT_TYPE), TrustMarkJwt::parse),
+        AbstractFederationJwt::getExpirationTime, cached -> true);
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint, final @NonNull String trustMarkType,
-      final @Nullable EntityID subject) throws FederationFetchException {
+  /**
+   * Lists the entities that hold a trust mark.
+   *
+   * @param endpoint the trust marked entities listing endpoint
+   * @param trustMarkType the trust mark type
+   * @param subject an entity to limit the listing to, or {@code null}
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the entity identifiers of the entities holding the trust mark
+   * @throws FederationFetchException if the listing cannot be fetched
+   */
+  private @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+      final @Nullable EntityID subject, final @Nullable CacheMode cacheMode) throws FederationFetchException {
     Objects.requireNonNull(trustMarkType, "trustMarkType must not be null");
     final RequestParameters parameters = new RequestParameters().add("trust_mark_type", trustMarkType);
     if (subject != null) {
@@ -243,25 +424,51 @@ public abstract class AbstractFederationClient implements FederationClient {
       parameters.add("sub", subject.getValue());
     }
     final URI uri = withQuery(endpoint, parameters);
-    return this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList);
+    return this.cached(FederationEndpoint.TRUST_MARKED_LISTING, cacheMode, uri.toString(), Caches::entityIdLists,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
+        value -> this.listingExpirationTime(), cached -> true);
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
-      final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+  /**
+   * Gets the status of a trust mark. The response is cached under the endpoint, the subject and the trust mark type,
+   * so a new trust mark of the same type replaces the entry. A cached response is only used if it is about the given
+   * trust mark.
+   *
+   * @param endpoint the trust mark status endpoint
+   * @param trustMark the trust mark
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the trust mark status response
+   * @throws FederationFetchException if the status cannot be fetched
+   */
+  private @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
+      final @NonNull TrustMarkJwt trustMark, final @Nullable CacheMode cacheMode) throws FederationFetchException {
     Objects.requireNonNull(trustMark, "trustMark must not be null");
     final URI uri = checkEndpoint(endpoint);
+    final String key = withQuery(endpoint, new RequestParameters()
+        .add("sub", trustMark.getSubject().getValue())
+        .add("trust_mark_type", trustMark.getTrustMarkType())).toString();
     final RequestParameters form = new RequestParameters().add("trust_mark", trustMark.serialize());
-    return this.parse(uri, this.call(uri, () -> this.postForm(uri, form), TRUST_MARK_STATUS_CONTENT_TYPE),
-        TrustMarkStatusResponseJwt::parse);
+    return this.cached(FederationEndpoint.TRUST_MARK_STATUS, cacheMode, key, Caches::trustMarkStatusResponses,
+        () -> this.parse(uri, this.call(uri, () -> this.postForm(uri, form), TRUST_MARK_STATUS_CONTENT_TYPE),
+            TrustMarkStatusResponseJwt::parse),
+        value -> value.getExpirationTime() != null ? value.getExpirationTime() : this.listingExpirationTime(),
+        cached -> cached.getTrustMark().serialize().equals(trustMark.serialize()));
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
-      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
-      throws FederationFetchException {
+  /**
+   * Resolves an entity.
+   *
+   * @param endpoint the resolve endpoint
+   * @param subject the entity to resolve
+   * @param trustAnchors the Trust Anchors to resolve against
+   * @param entityTypes the Entity Types to resolve metadata for
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the resolve response
+   * @throws FederationFetchException if the entity cannot be resolved
+   */
+  private @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
+      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes,
+      final @Nullable CacheMode cacheMode) throws FederationFetchException {
     checkEntityId(subject, "subject");
     if (Objects.requireNonNull(trustAnchors, "trustAnchors must not be null").isEmpty()) {
       throw new IllegalArgumentException("At least one Trust Anchor is required");
@@ -275,8 +482,234 @@ public abstract class AbstractFederationClient implements FederationClient {
       parameters.add("entity_type", entityType.getValue());
     }
     final URI uri = withQuery(endpoint, parameters);
-    return this.parse(uri, this.call(uri, () -> this.get(uri), RESOLVE_RESPONSE_CONTENT_TYPE),
-        ResolveResponseJwt::parse);
+    return this.cached(FederationEndpoint.RESOLVE, cacheMode, uri.toString(), Caches::resolveResponses,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), RESOLVE_RESPONSE_CONTENT_TYPE),
+            ResolveResponseJwt::parse),
+        AbstractFederationJwt::getExpirationTime, cached -> true);
+  }
+
+  /**
+   * Fetches a value.
+   *
+   * @param <T> the type of the value
+   */
+  @FunctionalInterface
+  private interface Fetch<T> {
+
+    /**
+     * Fetches the value.
+     *
+     * @return the value
+     * @throws FederationFetchException if the fetch fails
+     */
+    @NonNull T fetch() throws FederationFetchException;
+  }
+
+  /**
+   * Gets a value according to the cache mode, see {@link CacheMode}.
+   *
+   * @param <T> the type of the value
+   * @param endpoint the endpoint, for its default cache mode
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @param key the cache key
+   * @param cache gives the cache for the type of value
+   * @param fetch fetches the value
+   * @param expirationTime gives the expiration time of a fetched value, {@code null} if it does not expire
+   * @param usable tells whether a cached value can be used for this call
+   * @return the value
+   * @throws FederationFetchException if the value cannot be obtained
+   */
+  private <T> @NonNull T cached(final @NonNull FederationEndpoint endpoint, final @Nullable CacheMode cacheMode,
+      final @NonNull String key, final @NonNull Function<Caches, FederationFetchCache<T>> cache,
+      final @NonNull Fetch<T> fetch, final @NonNull Function<T, @Nullable Instant> expirationTime,
+      final @NonNull Predicate<T> usable) throws FederationFetchException {
+    final CacheMode mode = cacheMode != null ? cacheMode : this.cacheSettings.mode(endpoint);
+    if (mode == CacheMode.NO_CACHE || this.caches == null) {
+      return fetch.fetch();
+    }
+    final FederationFetchCache<T> fetchCache = cache.apply(this.caches);
+    switch (mode) {
+      case REFRESH -> {
+        return this.fetchAndStore(key, fetchCache, fetch, expirationTime);
+      }
+      case REFRESH_WITH_FALLBACK -> {
+        try {
+          return this.fetchAndStore(key, fetchCache, fetch, expirationTime);
+        }
+        catch (final FederationFetchException e) {
+          final T value = usableValue(fetchCache.get(key), usable);
+          if (value == null) {
+            throw e;
+          }
+          log.warn("Fetch of {} failed, using the cached value: {}", key, e.getError());
+          return value;
+        }
+      }
+      default -> {
+        final Instant now = this.cacheSettings.clockSettings().now();
+        final CachedValue<T> cached = fetchCache.get(key);
+        final T value = usableValue(cached, usable);
+        if (cached != null && value != null) {
+          if (!this.isRefreshDue(value, cached.metadata(), now) || cached.metadata().isWaitingToRetry(now)) {
+            log.trace("Using the cached value of {}", key);
+            return value;
+          }
+          try {
+            log.debug("Refreshing the cached value of {}", key);
+            return this.fetchAndStore(key, fetchCache, fetch, expirationTime);
+          }
+          catch (final FederationFetchException e) {
+            log.warn("Refresh of {} failed, using the cached value: {}", key, e.getError());
+            return value;
+          }
+        }
+        if (cached != null && cached.metadata().isWaitingToRetry(now)) {
+          final CacheEntryMetadata.LastError lastError = Objects.requireNonNull(cached.metadata().lastError());
+          log.debug("Not fetching {} before {}, the last fetch failed: {}", key, lastError.retryAfter(),
+              lastError.error());
+          throw new FederationFetchException(lastError.error());
+        }
+        return this.fetchAndStore(key, fetchCache, fetch, expirationTime);
+      }
+    }
+  }
+
+  /**
+   * Fetches a value and stores it, or records the error if the fetch fails. Simultaneous calls for the same key share
+   * one fetch.
+   *
+   * @param <T> the type of the value
+   * @param key the cache key
+   * @param cache the cache
+   * @param fetch fetches the value
+   * @param expirationTime gives the expiration time of a fetched value, {@code null} if it does not expire
+   * @return the value
+   * @throws FederationFetchException if the fetch fails
+   */
+  @SuppressWarnings("unchecked")
+  private <T> @NonNull T fetchAndStore(final @NonNull String key, final @NonNull FederationFetchCache<T> cache,
+      final @NonNull Fetch<T> fetch, final @NonNull Function<T, @Nullable Instant> expirationTime)
+      throws FederationFetchException {
+    final CompletableFuture<Object> future = new CompletableFuture<>();
+    final CompletableFuture<Object> ongoing = this.fetches.putIfAbsent(key, future);
+    if (ongoing != null) {
+      log.debug("Waiting for the ongoing fetch of {}", key);
+      return (T) awaitFetch(key, ongoing);
+    }
+    try {
+      final T value = fetch.fetch();
+      cache.put(key, value, expirationTime.apply(value));
+      future.complete(value);
+      return value;
+    }
+    catch (final FederationFetchException e) {
+      cache.recordError(key, e.getError(), this.cacheSettings.retryDelay());
+      future.completeExceptionally(e);
+      throw e;
+    }
+    catch (final RuntimeException e) {
+      future.completeExceptionally(e);
+      throw e;
+    }
+    finally {
+      this.fetches.remove(key, future);
+    }
+  }
+
+  /**
+   * Waits for a fetch made by another call.
+   *
+   * @param key the cache key, for messages
+   * @param fetch the fetch
+   * @return the value
+   * @throws FederationFetchException if the fetch failed, or the thread was interrupted
+   */
+  private static @NonNull Object awaitFetch(final @NonNull String key, final @NonNull CompletableFuture<Object> fetch)
+      throws FederationFetchException {
+    try {
+      return fetch.get();
+    }
+    catch (final ExecutionException e) {
+      if (e.getCause() instanceof final FederationFetchException fetchException) {
+        throw new FederationFetchException(fetchException.getError(), fetchException);
+      }
+      if (e.getCause() instanceof final RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      throw new IllegalStateException(e.getCause());
+    }
+    catch (final InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new FederationFetchException(
+          FetchError.connectionError("Interrupted while waiting for the fetch of " + key), e);
+    }
+  }
+
+  /**
+   * Tells whether a cached value is due for refresh, see {@link CacheSettings}.
+   *
+   * @param value the value
+   * @param metadata the metadata of the cache entry
+   * @param now the current time
+   * @return whether the value should be fetched again
+   */
+  private boolean isRefreshDue(final @NonNull Object value, final @NonNull CacheEntryMetadata metadata,
+      final @NonNull Instant now) {
+    final Instant lastFetched = Objects.requireNonNull(metadata.lastFetched());
+    final Instant expirationTime = metadata.valueExpirationTime();
+    final Instant refreshTime;
+    if (expirationTime == null) {
+      refreshTime = lastFetched.plus(this.cacheSettings.refreshPeriod());
+    }
+    else {
+      final Instant start = value instanceof final AbstractFederationJwt jwt && jwt.getExpirationTime() != null
+          ? jwt.getIssueTime()
+          : lastFetched;
+      final long lifetime = Math.max(0, Duration.between(start, expirationTime).toMillis());
+      refreshTime = start.plusMillis((long) (lifetime * this.cacheSettings.refreshFactor()));
+    }
+    final Instant earliest = lastFetched.plus(this.cacheSettings.retryDelay());
+    return !now.isBefore(refreshTime.isAfter(earliest) ? refreshTime : earliest);
+  }
+
+  /**
+   * Gives the expiration time of a listing fetched now.
+   *
+   * @return the expiration time
+   */
+  private @NonNull Instant listingExpirationTime() {
+    return this.cacheSettings.clockSettings().now().plus(this.cacheSettings.listingTimeToLive());
+  }
+
+  /**
+   * Gives the value of a cache entry if it can be used.
+   *
+   * @param <T> the type of the value
+   * @param cached the cache entry, or {@code null}
+   * @param usable tells whether the value can be used
+   * @return the value, or {@code null}
+   */
+  private static <T> @Nullable T usableValue(final @Nullable CachedValue<T> cached,
+      final @NonNull Predicate<T> usable) {
+    return cached != null && cached.value() != null && usable.test(cached.value()) ? cached.value() : null;
+  }
+
+  /**
+   * Checks that an Entity Configuration is issued by and about the given entity.
+   *
+   * @param entityId the entity identifier
+   * @param entityConfiguration the Entity Configuration
+   * @return the Entity Configuration
+   * @throws FederationFetchException if it is the Entity Configuration of another entity
+   */
+  private static @NonNull EntityConfigurationJwt checkEntityConfiguration(final @NonNull EntityID entityId,
+      final @NonNull EntityConfigurationJwt entityConfiguration) throws FederationFetchException {
+    if (!entityId.equals(entityConfiguration.getIssuer()) || !entityId.equals(entityConfiguration.getSubject())) {
+      throw new FederationFetchException(FetchError.invalidResponse(
+          "Expected the Entity Configuration of %s but got one with iss %s and sub %s"
+              .formatted(entityId, entityConfiguration.getIssuer(), entityConfiguration.getSubject())));
+    }
+    return entityConfiguration;
   }
 
   /**
@@ -489,6 +922,80 @@ public abstract class AbstractFederationClient implements FederationClient {
     final String query = endpoint.getRawQuery();
     final String separator = query == null ? "?" : query.isEmpty() ? "" : "&";
     return URI.create(endpoint + separator + parameters.encode());
+  }
+
+  /**
+   * A view of the client where all calls use one cache mode.
+   */
+  private final class CacheModeClient implements FederationClient {
+
+    /** The cache mode. */
+    private final CacheMode cacheMode;
+
+    /**
+     * Constructor.
+     *
+     * @param cacheMode the cache mode
+     */
+    CacheModeClient(final @NonNull CacheMode cacheMode) {
+      this.cacheMode = cacheMode;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId,
+        final @Nullable String ecLocation) throws FederationFetchException {
+      return AbstractFederationClient.this.entityConfiguration(entityId, ecLocation, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull SubordinateStatementJwt fetch(final @NonNull URI endpoint, final @NonNull EntityID subject)
+        throws FederationFetchException {
+      return AbstractFederationClient.this.fetch(endpoint, subject, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
+        final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
+      return AbstractFederationClient.this.subordinateListing(endpoint, filter, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
+        final @NonNull EntityID subject) throws FederationFetchException {
+      return AbstractFederationClient.this.trustMark(endpoint, trustMarkType, subject, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint,
+        final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
+      return AbstractFederationClient.this.trustMarkedListing(endpoint, trustMarkType, subject, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
+        final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+      return AbstractFederationClient.this.trustMarkStatus(endpoint, trustMark, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
+        final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+        throws FederationFetchException {
+      return AbstractFederationClient.this.resolve(endpoint, subject, trustAnchors, entityTypes, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode) {
+      return AbstractFederationClient.this.withCacheMode(cacheMode);
+    }
   }
 
   /**

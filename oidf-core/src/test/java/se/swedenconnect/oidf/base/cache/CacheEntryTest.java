@@ -72,6 +72,28 @@ class CacheEntryTest {
   }
 
   @Test
+  void serializeAndParseWithoutExpiration() throws Exception {
+    final CacheEntry entry = new CacheEntry("eyJ.a.b", CacheEntryMetadata.fetched(null, NOW));
+    assertThat(entry.serialize())
+        .isEqualTo("{\"value\":\"eyJ.a.b\",\"last_fetched\":%d}".formatted(NOW.getEpochSecond()));
+    assertThat(CacheEntry.parse(entry.serialize())).isEqualTo(entry);
+  }
+
+  @Test
+  void valueWithoutExpiration() {
+    final CacheEntryMetadata metadata = CacheEntryMetadata.fetched(null, NOW);
+    assertThat(metadata.hasValue()).isTrue();
+    assertThat(metadata.expirationTime()).isNull();
+    assertThat(metadata.isExpired(NOW.plusSeconds(1_000_000))).isFalse();
+    assertThat(metadata.isValueExpired(NOW.plusSeconds(1_000_000))).isFalse();
+
+    final CacheEntryMetadata withError = metadata.withLastError(LAST_ERROR);
+    assertThat(withError.expirationTime()).isNull();
+    assertThat(withError.isWaitingToRetry(NOW.plusSeconds(89))).isTrue();
+    assertThat(new CacheEntry("v", withError).withLastError(LAST_ERROR).value()).isEqualTo("v");
+  }
+
+  @Test
   void serializeUsesWholeSeconds() throws Exception {
     final CacheEntry entry =
         new CacheEntry("v", CacheEntryMetadata.fetched(NOW.plusMillis(1500), NOW.plusMillis(999)));
@@ -87,7 +109,6 @@ class CacheEntryTest {
       "{}",
       "{\"exp\":1,\"last_fetched\":1}",
       "{\"value\":1,\"exp\":1,\"last_fetched\":1}",
-      "{\"value\":\"v\",\"last_fetched\":1}",
       "{\"value\":\"v\",\"exp\":1}",
       "{\"value\":\"v\",\"exp\":\"x\",\"last_fetched\":1}",
       "{\"value\":\"v\",\"exp\":1,\"last_fetched\":1,\"last_error\":\"x\"}",
@@ -108,8 +129,6 @@ class CacheEntryTest {
     assertThatThrownBy(() -> new CacheEntry(null, CacheEntryMetadata.fetched(NOW, NOW)))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new CacheEntryMetadata(NOW, null, LAST_ERROR))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new CacheEntryMetadata(null, NOW, LAST_ERROR))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new CacheEntryMetadata(null, null, null))
         .isInstanceOf(IllegalArgumentException.class);

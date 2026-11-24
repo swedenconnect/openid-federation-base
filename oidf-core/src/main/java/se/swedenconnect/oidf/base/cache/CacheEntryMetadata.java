@@ -25,12 +25,14 @@ import java.util.Objects;
 /**
  * The metadata of a cache entry.
  * <p>
- * An entry holds a value, the last error, or both. {@code valueExpirationTime} and {@code lastFetched} are set if
- * and only if the entry has a value. The entry expires at the later of the expiration time of the value and the time
- * when a new fetch may be made after the last error, see {@link #expirationTime()}.
+ * An entry holds a value, the last error, or both. {@code lastFetched} is set if and only if the entry has a value.
+ * A value may have no expiration time, for example a trust mark without {@code exp}, and is then valid until it is
+ * replaced. The entry expires at the later of the expiration time of the value and the time when a new fetch may be
+ * made after the last error, see {@link #expirationTime()}.
  * </p>
  *
- * @param valueExpirationTime the time when the value expires, or {@code null} if the entry has no value
+ * @param valueExpirationTime the time when the value expires, or {@code null} if the entry has no value or the value
+ *     does not expire
  * @param lastFetched the time of the last successful fetch, or {@code null} if the entry has no value
  * @param lastError the last failed fetch, or {@code null}
  * @author Martin Lindström
@@ -64,17 +66,18 @@ public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullabl
   /**
    * Constructor.
    *
-   * @param valueExpirationTime the time when the value expires, or {@code null} if the entry has no value
+   * @param valueExpirationTime the time when the value expires, or {@code null} if the entry has no value or the
+   *     value does not expire
    * @param lastFetched the time of the last successful fetch, or {@code null} if the entry has no value
    * @param lastError the last failed fetch, or {@code null}
-   * @throws IllegalArgumentException if only one of {@code valueExpirationTime} and {@code lastFetched} is set, or if
-   *     neither a value nor a last error is given
+   * @throws IllegalArgumentException if {@code valueExpirationTime} is set without {@code lastFetched}, or if neither
+   *     a value nor a last error is given
    */
   public CacheEntryMetadata {
-    if ((valueExpirationTime == null) != (lastFetched == null)) {
-      throw new IllegalArgumentException("valueExpirationTime and lastFetched must both be set or both be null");
+    if (valueExpirationTime != null && lastFetched == null) {
+      throw new IllegalArgumentException("valueExpirationTime requires lastFetched");
     }
-    if (valueExpirationTime == null && lastError == null) {
+    if (lastFetched == null && lastError == null) {
       throw new IllegalArgumentException("An entry must have a value or a last error");
     }
   }
@@ -82,13 +85,13 @@ public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullabl
   /**
    * Creates the metadata for a value that was just fetched.
    *
-   * @param valueExpirationTime the time when the value expires
+   * @param valueExpirationTime the time when the value expires, or {@code null} if it does not expire
    * @param lastFetched the time of the fetch
    * @return the metadata
    */
-  public static @NonNull CacheEntryMetadata fetched(final @NonNull Instant valueExpirationTime,
+  public static @NonNull CacheEntryMetadata fetched(final @Nullable Instant valueExpirationTime,
       final @NonNull Instant lastFetched) {
-    return new CacheEntryMetadata(Objects.requireNonNull(valueExpirationTime, "valueExpirationTime must not be null"),
+    return new CacheEntryMetadata(valueExpirationTime,
         Objects.requireNonNull(lastFetched, "lastFetched must not be null"), null);
   }
 
@@ -114,14 +117,27 @@ public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullabl
   }
 
   /**
-   * Gives the time when the entry expires: the later of the expiration time of the value and the time when a new
-   * fetch may be made after the last error. A store that supports time to live uses this time for the key.
+   * Tells whether the entry has a value.
    *
-   * @return the expiration time of the entry
+   * @return whether the entry has a value
    */
-  public @NonNull Instant expirationTime() {
+  public boolean hasValue() {
+    return this.lastFetched != null;
+  }
+
+  /**
+   * Gives the time when the entry expires: the later of the expiration time of the value and the time when a new
+   * fetch may be made after the last error. A store that supports time to live uses this time for the key, and keeps
+   * an entry without expiration time without a time to live.
+   *
+   * @return the expiration time of the entry, or {@code null} if it has a value that does not expire
+   */
+  public @Nullable Instant expirationTime() {
+    if (this.hasValue() && this.valueExpirationTime == null) {
+      return null;
+    }
     if (this.lastError == null) {
-      return Objects.requireNonNull(this.valueExpirationTime);
+      return this.valueExpirationTime;
     }
     if (this.valueExpirationTime == null) {
       return this.lastError.retryAfter();
@@ -138,7 +154,8 @@ public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullabl
    * @return {@code true} if the entry has expired
    */
   public boolean isExpired(final @NonNull Instant now) {
-    return !now.isBefore(this.expirationTime());
+    final Instant expirationTime = this.expirationTime();
+    return expirationTime != null && !now.isBefore(expirationTime);
   }
 
   /**
@@ -148,7 +165,10 @@ public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullabl
    * @return {@code true} if there is no valid value
    */
   public boolean isValueExpired(final @NonNull Instant now) {
-    return this.valueExpirationTime == null || !now.isBefore(this.valueExpirationTime);
+    if (!this.hasValue()) {
+      return true;
+    }
+    return this.valueExpirationTime != null && !now.isBefore(this.valueExpirationTime);
   }
 
   /**
