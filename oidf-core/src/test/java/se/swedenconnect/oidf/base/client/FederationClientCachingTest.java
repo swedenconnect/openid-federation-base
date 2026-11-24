@@ -1,0 +1,482 @@
+/*
+ * Copyright 2026 Sweden Connect
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package se.swedenconnect.oidf.base.client;
+
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import org.jspecify.annotations.NonNull;
+import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.cache.CacheEntry;
+import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
+import se.swedenconnect.oidf.base.cache.MutableClock;
+import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.TestJwts;
+import se.swedenconnect.oidf.base.model.TrustMarkJwt;
+import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatus;
+
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static se.swedenconnect.oidf.base.model.TestJwts.IM;
+import static se.swedenconnect.oidf.base.model.TestJwts.LEAF;
+import static se.swedenconnect.oidf.base.model.TestJwts.NOW;
+import static se.swedenconnect.oidf.base.model.TestJwts.TMI;
+import static se.swedenconnect.oidf.base.model.TestJwts.TM_TYPE;
+
+/**
+ * Test cases for the caching in {@link AbstractFederationClient}, with a mocked HTTP layer and a clock that is moved
+ * forward.
+ *
+ * @author Martin Lindström
+ */
+class FederationClientCachingTest {
+
+  private static final String STATEMENT = "application/entity-statement+jwt";
+
+  private static final EntityID LEAF_ID = new EntityID(LEAF);
+
+  private static final URI LEAF_EC = URI.create(LEAF + "/.well-known/openid-federation");
+
+  private static final URI LIST = URI.create(IM + "/list");
+
+  private final ECKey key = TestJwts.key("key-1");
+
+  private final MutableClock clock = new MutableClock(NOW);
+
+  private final ClockSettings clockSettings = ClockSettings.defaults().withClock(this.clock);
+
+  private final InMemoryCacheStore store = new InMemoryCacheStore(this.clockSettings);
+
+  private final StubClient client = new StubClient(this.settings());
+
+  @Test
+  void noCachingWithoutSettings() throws Exception {
+    final StubClient noCache = new StubClient(CacheSettings.none());
+    noCache.respond(LEAF_EC, this.entityConfiguration(NOW));
+    noCache.entityConfiguration(LEAF_ID);
+    noCache.entityConfiguration(LEAF_ID);
+    assertThat(noCache.calls(LEAF_EC)).isEqualTo(2);
+    assertThatThrownBy(() -> noCache.withCacheMode(CacheMode.USE_CACHE)).isInstanceOf(IllegalStateException.class);
+    assertThat(noCache.withCacheMode(CacheMode.NO_CACHE)).isNotNull();
+  }
+
+  @Test
+  void useCache() throws Exception {
+    final String ec = this.entityConfiguration(NOW);
+    this.client.respond(LEAF_EC, ec);
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    this.clock.advance(Duration.ofMinutes(10));
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(1);
+
+    this.client.withCacheMode(CacheMode.NO_CACHE).entityConfiguration(LEAF_ID);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+  }
+
+  @Test
+  void refreshAfterHalfTheLifetimeFromIat() throws Exception {
+    // Issued 20 minutes before the fetch, valid 1 hour: refreshed 30 minutes after iat
+    final String first = this.entityConfiguration(NOW.minusSeconds(1200));
+    this.client.respond(LEAF_EC, first);
+    this.client.entityConfiguration(LEAF_ID);
+
+    this.clock.advance(Duration.ofSeconds(599));
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(first);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(1);
+
+    final String second = this.entityConfiguration(NOW.plusSeconds(600));
+    this.client.respond(LEAF_EC, second);
+    this.clock.advance(Duration.ofSeconds(1));
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(second);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+  }
+
+  @Test
+  void lateFetchedStatementIsNotRefreshedBeforeRetryDelay() throws Exception {
+    // Issued 50 minutes before the fetch: the refresh time has already passed
+    this.client.respond(LEAF_EC, this.entityConfiguration(NOW.minusSeconds(3000)));
+    this.client.entityConfiguration(LEAF_ID);
+    this.clock.advance(Duration.ofSeconds(59));
+    this.client.entityConfiguration(LEAF_ID);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(1);
+    this.clock.advance(Duration.ofSeconds(1));
+    this.client.entityConfiguration(LEAF_ID);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+  }
+
+  @Test
+  void failedRefreshUsesCachedValueAndWaitsForRetry() throws Exception {
+    final String ec = this.entityConfiguration(NOW);
+    this.client.respond(LEAF_EC, ec);
+    this.client.entityConfiguration(LEAF_ID);
+
+    this.clock.advance(Duration.ofMinutes(30));
+    this.client.respond(LEAF_EC, new ConnectException("Connection refused"));
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+    final CacheEntry entry = Objects.requireNonNull(this.store.get(LEAF_EC.toString()));
+    assertThat(entry.value()).isEqualTo(ec);
+    assertThat(Objects.requireNonNull(entry.metadata().lastError()).error().type())
+        .isEqualTo(FetchError.Type.CONNECTION_ERROR);
+
+    this.clock.advance(Duration.ofSeconds(59));
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+
+    this.clock.advance(Duration.ofSeconds(1));
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(3);
+  }
+
+  @Test
+  void failedFetchWithoutValueIsNotRepeatedBeforeRetry() throws Exception {
+    this.client.respond(LEAF_EC, new ConnectException("Connection refused"));
+    this.assertError(() -> this.client.entityConfiguration(LEAF_ID), FetchError.Type.CONNECTION_ERROR);
+    this.clock.advance(Duration.ofSeconds(30));
+    this.assertError(() -> this.client.entityConfiguration(LEAF_ID), FetchError.Type.CONNECTION_ERROR);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(1);
+
+    this.clock.advance(Duration.ofSeconds(30));
+    this.client.respond(LEAF_EC, this.entityConfiguration(this.clock.instant()));
+    assertThat(this.client.entityConfiguration(LEAF_ID)).isNotNull();
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+  }
+
+  @Test
+  void expiredValueIsNotUsed() throws Exception {
+    this.client.respond(LEAF_EC, this.entityConfiguration(NOW));
+    this.client.entityConfiguration(LEAF_ID);
+    this.clock.advance(Duration.ofHours(1));
+    this.client.respond(LEAF_EC, new ConnectException("Connection refused"));
+    this.assertError(() -> this.client.entityConfiguration(LEAF_ID), FetchError.Type.CONNECTION_ERROR);
+    this.assertError(() -> this.client.withCacheMode(CacheMode.REFRESH_WITH_FALLBACK).entityConfiguration(LEAF_ID),
+        FetchError.Type.CONNECTION_ERROR);
+  }
+
+  @Test
+  void refresh() throws Exception {
+    final String ec = this.entityConfiguration(NOW);
+    this.client.respond(LEAF_EC, ec);
+    this.client.entityConfiguration(LEAF_ID);
+    final FederationClient refresh = this.client.withCacheMode(CacheMode.REFRESH);
+    refresh.entityConfiguration(LEAF_ID);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(2);
+
+    this.client.respond(LEAF_EC, new ConnectException("Connection refused"));
+    this.assertError(() -> refresh.entityConfiguration(LEAF_ID), FetchError.Type.CONNECTION_ERROR);
+    assertThat(this.client.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(3);
+  }
+
+  @Test
+  void refreshWithFallback() throws Exception {
+    final FederationClient fallback = this.client.withCacheMode(CacheMode.REFRESH_WITH_FALLBACK);
+    this.client.respond(LEAF_EC, new ConnectException("Connection refused"));
+    this.assertError(() -> fallback.entityConfiguration(LEAF_ID), FetchError.Type.CONNECTION_ERROR);
+
+    final String ec = this.entityConfiguration(NOW);
+    this.client.respond(LEAF_EC, ec);
+    assertThat(fallback.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    this.client.respond(LEAF_EC, new ConnectException("Connection refused"));
+    assertThat(fallback.entityConfiguration(LEAF_ID).serialize()).isEqualTo(ec);
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(3);
+    assertThat(Objects.requireNonNull(this.store.get(LEAF_EC.toString())).metadata().lastError()).isNotNull();
+    assertThat(fallback.withCacheMode(CacheMode.NO_CACHE)).isNotNull();
+  }
+
+  @Test
+  void modesPerEndpoint() throws Exception {
+    final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
+    modes.put(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE);
+    final StubClient partly = new StubClient(new CacheSettings(this.store, this.clockSettings, modes,
+        CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
+        CacheSettings.DEFAULT_RETRY_DELAY));
+    partly.respond(LEAF_EC, this.entityConfiguration(NOW));
+    partly.respond(LIST, "[]");
+    partly.entityConfiguration(LEAF_ID);
+    partly.entityConfiguration(LEAF_ID);
+    partly.subordinateListing(LIST);
+    partly.subordinateListing(LIST);
+    assertThat(partly.calls(LEAF_EC)).isEqualTo(1);
+    assertThat(partly.calls(LIST)).isEqualTo(2);
+  }
+
+  @Test
+  void listingIsKeptForConfiguredTime() throws Exception {
+    this.client.respond(LIST, "[\"%s\"]".formatted(LEAF));
+    assertThat(this.client.subordinateListing(LIST)).containsExactly(LEAF_ID);
+    this.clock.advance(Duration.ofMinutes(4));
+    this.client.subordinateListing(LIST);
+    assertThat(this.client.calls(LIST)).isEqualTo(1);
+    this.clock.advance(Duration.ofMinutes(1));
+    this.client.subordinateListing(LIST);
+    assertThat(this.client.calls(LIST)).isEqualTo(2);
+    assertThat(Objects.requireNonNull(this.store.get(LIST.toString())).metadata().valueExpirationTime())
+        .isEqualTo(NOW.plus(Duration.ofMinutes(15)));
+  }
+
+  @Test
+  void trustMarkWithoutExpIsRefreshedAfterRefreshPeriod() throws Exception {
+    final URI endpoint = URI.create(TMI + "/tm");
+    final URI uri = URI.create(TMI + "/tm?trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified"
+        + "&sub=https%3A%2F%2Frp.example.com");
+    this.client.respond(uri, "application/trust-mark+jwt", this.trustMark(false));
+    this.client.trustMark(endpoint, TM_TYPE, LEAF_ID);
+    assertThat(Objects.requireNonNull(this.store.get(uri.toString())).metadata().expirationTime()).isNull();
+
+    this.clock.advance(Duration.ofDays(1).minusSeconds(1));
+    this.client.trustMark(endpoint, TM_TYPE, LEAF_ID);
+    assertThat(this.client.calls(uri)).isEqualTo(1);
+    this.clock.advance(Duration.ofSeconds(1));
+    this.client.respond(uri, new ConnectException("Connection refused"));
+    assertThat(this.client.trustMark(endpoint, TM_TYPE, LEAF_ID)).isNotNull();
+    assertThat(this.client.calls(uri)).isEqualTo(2);
+  }
+
+  @Test
+  void trustMarkStatusIsCachedPerSubjectAndType() throws Exception {
+    final URI endpoint = URI.create(TMI + "/status");
+    final TrustMarkJwt first = TrustMarkJwt.parse(this.trustMark(true));
+    this.client.respond(endpoint, "application/trust-mark-status-response+jwt", this.status(first, null));
+    assertThat(this.client.trustMarkStatus(endpoint, first).getStatus()).isEqualTo(TrustMarkStatus.ACTIVE);
+    this.client.trustMarkStatus(endpoint, first);
+    assertThat(this.client.calls(endpoint)).isEqualTo(1);
+    final String key = TMI + "/status?sub=https%3A%2F%2Frp.example.com"
+        + "&trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified";
+    assertThat(Objects.requireNonNull(this.store.get(key)).metadata().valueExpirationTime())
+        .isEqualTo(NOW.plus(CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE));
+
+    // A new trust mark of the same type replaces the entry
+    this.clock.advance(Duration.ofSeconds(10));
+    final TrustMarkJwt second = TrustMarkJwt.parse(this.trustMark(true));
+    assertThat(second.serialize()).isNotEqualTo(first.serialize());
+    this.client.respond(endpoint, "application/trust-mark-status-response+jwt",
+        this.status(second, NOW.plusSeconds(7200)));
+    this.client.trustMarkStatus(endpoint, second);
+    assertThat(this.client.calls(endpoint)).isEqualTo(2);
+    assertThat(Objects.requireNonNull(this.store.get(key)).metadata().valueExpirationTime())
+        .isEqualTo(NOW.plusSeconds(7200));
+  }
+
+  @Test
+  void entityConfigurationOfAnotherEntityIsNotTakenFromCache() throws Exception {
+    final URI location = URI.create(IM + "/hosted");
+    this.client.respond(location, this.entityConfiguration(NOW));
+    this.client.entityConfiguration(LEAF_ID, location.toString());
+    this.assertError(() -> this.client.entityConfiguration(new EntityID(IM), location.toString()),
+        FetchError.Type.INVALID_RESPONSE);
+    assertThat(this.client.calls(location)).isEqualTo(2);
+  }
+
+  @Test
+  void dataUrlIsNotCached() throws Exception {
+    this.client.entityConfiguration(LEAF_ID,
+        "data:application/entity-statement+jwt," + this.entityConfiguration(NOW));
+    assertThat(this.store.size()).isZero();
+  }
+
+  @Test
+  void simultaneousRequestsShareOneFetch() throws Exception {
+    final CountDownLatch started = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    this.client.respond(LEAF_EC, this.entityConfiguration(NOW));
+    this.client.blockOn(started, release);
+    try (final ExecutorService executor = Executors.newFixedThreadPool(5)) {
+      final List<Future<EntityConfigurationJwt>> results = new ArrayList<>();
+      results.add(executor.submit(() -> this.client.entityConfiguration(LEAF_ID)));
+      assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+      for (int i = 0; i < 4; i++) {
+        results.add(executor.submit(() -> this.client.withCacheMode(CacheMode.REFRESH).entityConfiguration(LEAF_ID)));
+      }
+      Thread.sleep(200);
+      release.countDown();
+      for (final Future<EntityConfigurationJwt> result : results) {
+        assertThat(result.get(5, TimeUnit.SECONDS)).isNotNull();
+      }
+    }
+    assertThat(this.client.calls(LEAF_EC)).isEqualTo(1);
+  }
+
+  @Test
+  void builderRequiresStoreForCaching() {
+    assertThatThrownBy(() -> HttpClientFederationClient.builder().cacheMode(CacheMode.USE_CACHE).build())
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> HttpClientFederationClient.builder()
+        .cacheMode(FederationEndpoint.RESOLVE, CacheMode.REFRESH).build())
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> HttpClientFederationClient.builder().cacheStore(this.store).refreshFactor(0).build())
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(HttpClientFederationClient.builder().cacheMode(CacheMode.NO_CACHE).build()).isNotNull();
+    assertThat(HttpClientFederationClient.builder().build().withCacheMode(CacheMode.NO_CACHE)).isNotNull();
+    assertThatThrownBy(() -> HttpClientFederationClient.builder().build().withCacheMode(CacheMode.REFRESH))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void builderUsesCacheWhenStoreIsGiven() {
+    final HttpClientFederationClient cached = HttpClientFederationClient.builder()
+        .cacheStore(this.store)
+        .clockSettings(this.clockSettings)
+        .cacheMode(FederationEndpoint.RESOLVE, CacheMode.NO_CACHE)
+        .listingTimeToLive(Duration.ofMinutes(5))
+        .refreshFactor(0.75)
+        .refreshPeriod(Duration.ofHours(12))
+        .retryDelay(Duration.ofSeconds(30))
+        .build();
+    assertThat(cached.withCacheMode(CacheMode.REFRESH)).isNotNull();
+  }
+
+  private CacheSettings settings() {
+    final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
+    for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
+      modes.put(endpoint, CacheMode.USE_CACHE);
+    }
+    return new CacheSettings(this.store, this.clockSettings, modes, CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY);
+  }
+
+  private void assertError(final org.junit.jupiter.api.function.Executable call, final FetchError.Type type) {
+    final FederationFetchException e = catchThrowableOfType(FederationFetchException.class, call::execute);
+    assertThat(e).isNotNull();
+    assertThat(e.getError().type()).isEqualTo(type);
+  }
+
+  /**
+   * Gives an Entity Configuration of the leaf, valid for one hour from its iat.
+   */
+  private String entityConfiguration(final Instant iat) {
+    final Map<String, Object> claims = TestJwts.entityConfiguration(LEAF, this.key);
+    claims.put("iat", iat.getEpochSecond());
+    claims.put("exp", iat.plusSeconds(3600).getEpochSecond());
+    return TestJwts.sign("entity-statement+jwt", this.key, claims);
+  }
+
+  private String trustMark(final boolean withExp) {
+    final Map<String, Object> claims = TestJwts.claims(TMI, LEAF);
+    claims.put("iat", this.clock.instant().getEpochSecond());
+    if (!withExp) {
+      claims.remove("exp");
+    }
+    claims.put("trust_mark_type", TM_TYPE);
+    return TestJwts.sign("trust-mark+jwt", this.key, claims);
+  }
+
+  private String status(final TrustMarkJwt trustMark, final Instant exp) {
+    final Map<String, Object> claims = TestJwts.claims(TMI, LEAF);
+    claims.remove("sub");
+    claims.remove("exp");
+    if (exp != null) {
+      claims.put("exp", exp.getEpochSecond());
+    }
+    claims.put("trust_mark", trustMark.serialize());
+    claims.put("status", "active");
+    return TestJwts.sign("trust-mark-status-response+jwt", this.key, claims);
+  }
+
+  /**
+   * A client that gives prepared responses and counts the requests.
+   */
+  private static final class StubClient extends AbstractFederationClient {
+
+    private final Map<URI, Object> responses = new ConcurrentHashMap<>();
+
+    private final Map<URI, AtomicInteger> calls = new ConcurrentHashMap<>();
+
+    private CountDownLatch started;
+
+    private CountDownLatch release;
+
+    StubClient(final CacheSettings cacheSettings) {
+      super(cacheSettings);
+    }
+
+    void respond(final URI uri, final String body) {
+      this.respond(uri, body.startsWith("[") ? "application/json" : STATEMENT, body);
+    }
+
+    void respond(final URI uri, final String contentType, final String body) {
+      this.responses.put(uri, new HttpResult(200, contentType, body));
+    }
+
+    void respond(final URI uri, final IOException e) {
+      this.responses.put(uri, e);
+    }
+
+    void blockOn(final CountDownLatch started, final CountDownLatch release) {
+      this.started = started;
+      this.release = release;
+    }
+
+    int calls(final URI uri) {
+      final AtomicInteger count = this.calls.get(uri);
+      return count != null ? count.get() : 0;
+    }
+
+    @Override
+    protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+      return this.response(uri);
+    }
+
+    @Override
+    protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
+        throws IOException {
+      return this.response(uri);
+    }
+
+    private HttpResult response(final URI uri) throws IOException {
+      this.calls.computeIfAbsent(uri, u -> new AtomicInteger()).incrementAndGet();
+      if (this.started != null) {
+        this.started.countDown();
+        try {
+          if (!this.release.await(5, TimeUnit.SECONDS)) {
+            throw new IOException("Not released");
+          }
+        }
+        catch (final InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IOException("Interrupted", e);
+        }
+      }
+      final Object response = this.responses.get(uri);
+      if (response instanceof final IOException e) {
+        throw e;
+      }
+      return response instanceof final HttpResult result ? result : new HttpResult(404, null, null);
+    }
+  }
+
+}

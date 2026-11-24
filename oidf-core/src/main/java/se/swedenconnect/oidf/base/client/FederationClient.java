@@ -40,6 +40,13 @@ import java.util.List;
  * The responses are parsed into the statement types. They are not validated: signatures and time claims are checked
  * with {@link se.swedenconnect.oidf.base.FederationJwtVerifier FederationJwtVerifier}.
  * </p>
+ * <p>
+ * An implementation normally caches the responses. The caching is configured when the client is created; for the
+ * implementations in this library, with the builder (see {@link AbstractFederationClientBuilder} and
+ * {@link CacheSettings}), which sets the cache store and the {@link CacheMode} of each endpoint. Without a cache
+ * store, nothing is cached. To use another mode for some calls, {@link #withCacheMode(CacheMode)} gives a client
+ * where all calls use that mode.
+ * </p>
  *
  * @author Martin Lindström
  */
@@ -158,5 +165,14 @@ public interface FederationClient {
   @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
       final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
       throws FederationFetchException;
+
+  /**
+   * Gives a client that makes the same calls, with the same cache and HTTP client, but where every call uses the given
+   * cache mode instead of the default mode of its endpoint.
+   *
+   * @param cacheMode the cache mode
+   * @return the client
+   */
+  @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode);
 
 }

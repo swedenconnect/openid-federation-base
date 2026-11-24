@@ -98,8 +98,8 @@ public final class CacheEntry {
   public CacheEntry(final @Nullable String value, final @NonNull CacheEntryMetadata metadata) {
     this.value = value;
     this.metadata = Objects.requireNonNull(metadata, "metadata must not be null");
-    if ((value == null) != (metadata.valueExpirationTime() == null)) {
-      throw new IllegalArgumentException("valueExpirationTime must be set if and only if there is a value");
+    if ((value == null) == metadata.hasValue()) {
+      throw new IllegalArgumentException("lastFetched must be set if and only if there is a value");
     }
   }
 
@@ -179,7 +179,9 @@ public final class CacheEntry {
     final Map<String, Object> json = new LinkedHashMap<>();
     if (this.value != null) {
       json.put(VALUE, this.value);
-      json.put(VALUE_EXPIRATION_TIME, Objects.requireNonNull(this.metadata.valueExpirationTime()).getEpochSecond());
+      if (this.metadata.valueExpirationTime() != null) {
+        json.put(VALUE_EXPIRATION_TIME, this.metadata.valueExpirationTime().getEpochSecond());
+      }
       json.put(LAST_FETCHED, Objects.requireNonNull(this.metadata.lastFetched()).getEpochSecond());
     }
     final CacheEntryMetadata.LastError lastError = this.metadata.lastError();
@@ -215,7 +217,9 @@ public final class CacheEntry {
         return new CacheEntry(null, new CacheEntryMetadata(null, null, lastError));
       }
       return new CacheEntry(value, new CacheEntryMetadata(
-          Instant.ofEpochSecond(JSONObjectUtils.getLong(json, VALUE_EXPIRATION_TIME)),
+          json.containsKey(VALUE_EXPIRATION_TIME)
+              ? Instant.ofEpochSecond(JSONObjectUtils.getLong(json, VALUE_EXPIRATION_TIME))
+              : null,
           Instant.ofEpochSecond(JSONObjectUtils.getLong(json, LAST_FETCHED)),
           lastError));
     }
