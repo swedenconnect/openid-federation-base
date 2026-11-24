@@ -17,7 +17,6 @@ package se.swedenconnect.oidf.base.client;
 
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
@@ -30,7 +29,6 @@ import se.swedenconnect.oidf.base.model.TestJwts;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatus;
 
-import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URI;
 import java.time.Duration;
@@ -40,13 +38,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,8 +61,6 @@ import static se.swedenconnect.oidf.base.model.TestJwts.TM_TYPE;
  */
 class FederationClientCachingTest {
 
-  private static final String STATEMENT = "application/entity-statement+jwt";
-
   private static final EntityID LEAF_ID = new EntityID(LEAF);
 
   private static final URI LEAF_EC = URI.create(LEAF + "/.well-known/openid-federation");
@@ -81,11 +75,11 @@ class FederationClientCachingTest {
 
   private final InMemoryCacheStore store = new InMemoryCacheStore(this.clockSettings);
 
-  private final StubClient client = new StubClient(this.settings());
+  private final StubFederationClient client = new StubFederationClient(this.settings());
 
   @Test
   void noCachingWithoutSettings() throws Exception {
-    final StubClient noCache = new StubClient(CacheSettings.none());
+    final StubFederationClient noCache = new StubFederationClient(CacheSettings.none());
     noCache.respond(LEAF_EC, this.entityConfiguration(NOW));
     noCache.entityConfiguration(LEAF_ID);
     noCache.entityConfiguration(LEAF_ID);
@@ -222,8 +216,8 @@ class FederationClientCachingTest {
   void modesPerEndpoint() throws Exception {
     final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
     modes.put(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE);
-    final StubClient partly = new StubClient(new CacheSettings(this.store, this.clockSettings, modes,
-        CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
+    final StubFederationClient partly = new StubFederationClient(new CacheSettings(this.store, this.clockSettings,
+        modes, CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
         CacheSettings.DEFAULT_RETRY_DELAY));
     partly.respond(LEAF_EC, this.entityConfiguration(NOW));
     partly.respond(LIST, "[]");
@@ -405,78 +399,6 @@ class FederationClientCachingTest {
     claims.put("trust_mark", trustMark.serialize());
     claims.put("status", "active");
     return TestJwts.sign("trust-mark-status-response+jwt", this.key, claims);
-  }
-
-  /**
-   * A client that gives prepared responses and counts the requests.
-   */
-  private static final class StubClient extends AbstractFederationClient {
-
-    private final Map<URI, Object> responses = new ConcurrentHashMap<>();
-
-    private final Map<URI, AtomicInteger> calls = new ConcurrentHashMap<>();
-
-    private CountDownLatch started;
-
-    private CountDownLatch release;
-
-    StubClient(final CacheSettings cacheSettings) {
-      super(cacheSettings);
-    }
-
-    void respond(final URI uri, final String body) {
-      this.respond(uri, body.startsWith("[") ? "application/json" : STATEMENT, body);
-    }
-
-    void respond(final URI uri, final String contentType, final String body) {
-      this.responses.put(uri, new HttpResult(200, contentType, body));
-    }
-
-    void respond(final URI uri, final IOException e) {
-      this.responses.put(uri, e);
-    }
-
-    void blockOn(final CountDownLatch started, final CountDownLatch release) {
-      this.started = started;
-      this.release = release;
-    }
-
-    int calls(final URI uri) {
-      final AtomicInteger count = this.calls.get(uri);
-      return count != null ? count.get() : 0;
-    }
-
-    @Override
-    protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
-      return this.response(uri);
-    }
-
-    @Override
-    protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-        throws IOException {
-      return this.response(uri);
-    }
-
-    private HttpResult response(final URI uri) throws IOException {
-      this.calls.computeIfAbsent(uri, u -> new AtomicInteger()).incrementAndGet();
-      if (this.started != null) {
-        this.started.countDown();
-        try {
-          if (!this.release.await(5, TimeUnit.SECONDS)) {
-            throw new IOException("Not released");
-          }
-        }
-        catch (final InterruptedException e) {
-          Thread.currentThread().interrupt();
-          throw new IOException("Interrupted", e);
-        }
-      }
-      final Object response = this.responses.get(uri);
-      if (response instanceof final IOException e) {
-        throw e;
-      }
-      return response instanceof final HttpResult result ? result : new HttpResult(404, null, null);
-    }
   }
 
 }

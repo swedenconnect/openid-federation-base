@@ -256,11 +256,37 @@ public abstract class AbstractFederationClient implements FederationClient {
     return this.fetch(endpoint, subject, null);
   }
 
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The superior's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
+   * mode of the call.
+   * </p>
+   */
+  @Override
+  public @NonNull SubordinateStatementJwt fetch(final @NonNull EntityID superior, final @NonNull EntityID subject)
+      throws FederationFetchException {
+    return this.fetch(this.lookupEntityConfiguration(superior), subject);
+  }
+
   /** {@inheritDoc} */
   @Override
   public @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
       final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
     return this.subordinateListing(endpoint, filter, null);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The Entity Configuration is taken from the cache if the client has a cache store, whatever the cache mode of the
+   * call.
+   * </p>
+   */
+  @Override
+  public @NonNull List<EntityID> subordinateListing(final @NonNull EntityID entityId,
+      final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
+    return this.subordinateListing(this.lookupEntityConfiguration(entityId), filter);
   }
 
   /** {@inheritDoc} */
@@ -270,11 +296,37 @@ public abstract class AbstractFederationClient implements FederationClient {
     return this.trustMark(endpoint, trustMarkType, subject, null);
   }
 
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The issuer's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
+   * mode of the call.
+   * </p>
+   */
+  @Override
+  public @NonNull TrustMarkJwt trustMark(final @NonNull EntityID issuer, final @NonNull String trustMarkType,
+      final @NonNull EntityID subject) throws FederationFetchException {
+    return this.trustMark(this.lookupEntityConfiguration(issuer), trustMarkType, subject);
+  }
+
   /** {@inheritDoc} */
   @Override
   public @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint, final @NonNull String trustMarkType,
       final @Nullable EntityID subject) throws FederationFetchException {
     return this.trustMarkedListing(endpoint, trustMarkType, subject, null);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The issuer's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
+   * mode of the call.
+   * </p>
+   */
+  @Override
+  public @NonNull List<EntityID> trustMarkedListing(final @NonNull EntityID issuer,
+      final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
+    return this.trustMarkedListing(this.lookupEntityConfiguration(issuer), trustMarkType, subject);
   }
 
   /** {@inheritDoc} */
@@ -284,12 +336,39 @@ public abstract class AbstractFederationClient implements FederationClient {
     return this.trustMarkStatus(endpoint, trustMark, null);
   }
 
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The issuer's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
+   * mode of the call.
+   * </p>
+   */
+  @Override
+  public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull TrustMarkJwt trustMark)
+      throws FederationFetchException {
+    return this.trustMarkStatus(this.lookupEntityConfiguration(trustMark.getIssuer()), trustMark);
+  }
+
   /** {@inheritDoc} */
   @Override
   public @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
       final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
       throws FederationFetchException {
     return this.resolve(endpoint, subject, trustAnchors, entityTypes, null);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The resolver's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
+   * mode of the call.
+   * </p>
+   */
+  @Override
+  public @NonNull ResolveResponseJwt resolve(final @NonNull EntityID resolver, final @NonNull EntityID subject,
+      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+      throws FederationFetchException {
+    return this.resolve(this.lookupEntityConfiguration(resolver), subject, trustAnchors, entityTypes);
   }
 
   /**
@@ -304,6 +383,19 @@ public abstract class AbstractFederationClient implements FederationClient {
       throw new IllegalStateException("Cache mode %s requires a cache store".formatted(cacheMode));
     }
     return new CacheModeClient(cacheMode);
+  }
+
+  /**
+   * Gets the Entity Configuration of an entity whose endpoint a shortcut method calls. It is taken from the cache
+   * ({@link CacheMode#USE_CACHE}) if the client has a cache store, and fetched otherwise.
+   *
+   * @param entityId the entity identifier
+   * @return the Entity Configuration
+   * @throws FederationFetchException if the Entity Configuration cannot be obtained
+   */
+  private @NonNull EntityConfigurationJwt lookupEntityConfiguration(final @NonNull EntityID entityId)
+      throws FederationFetchException {
+    return this.entityConfiguration(entityId, null, this.caches != null ? CacheMode.USE_CACHE : CacheMode.NO_CACHE);
   }
 
   /**
@@ -925,7 +1017,8 @@ public abstract class AbstractFederationClient implements FederationClient {
   }
 
   /**
-   * A view of the client where all calls use one cache mode.
+   * A view of the client where all calls use one cache mode. The shortcut methods look up Entity Configurations as
+   * the client does, and use the cache mode of the view for the last request.
    */
   private final class CacheModeClient implements FederationClient {
 
@@ -957,9 +1050,23 @@ public abstract class AbstractFederationClient implements FederationClient {
 
     /** {@inheritDoc} */
     @Override
+    public @NonNull SubordinateStatementJwt fetch(final @NonNull EntityID superior, final @NonNull EntityID subject)
+        throws FederationFetchException {
+      return this.fetch(AbstractFederationClient.this.lookupEntityConfiguration(superior), subject);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
         final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
       return AbstractFederationClient.this.subordinateListing(endpoint, filter, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull List<EntityID> subordinateListing(final @NonNull EntityID entityId,
+        final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
+      return this.subordinateListing(AbstractFederationClient.this.lookupEntityConfiguration(entityId), filter);
     }
 
     /** {@inheritDoc} */
@@ -971,9 +1078,24 @@ public abstract class AbstractFederationClient implements FederationClient {
 
     /** {@inheritDoc} */
     @Override
+    public @NonNull TrustMarkJwt trustMark(final @NonNull EntityID issuer, final @NonNull String trustMarkType,
+        final @NonNull EntityID subject) throws FederationFetchException {
+      return this.trustMark(AbstractFederationClient.this.lookupEntityConfiguration(issuer), trustMarkType, subject);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint,
         final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
       return AbstractFederationClient.this.trustMarkedListing(endpoint, trustMarkType, subject, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull List<EntityID> trustMarkedListing(final @NonNull EntityID issuer,
+        final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
+      return this.trustMarkedListing(AbstractFederationClient.this.lookupEntityConfiguration(issuer), trustMarkType,
+          subject);
     }
 
     /** {@inheritDoc} */
@@ -985,10 +1107,27 @@ public abstract class AbstractFederationClient implements FederationClient {
 
     /** {@inheritDoc} */
     @Override
+    public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull TrustMarkJwt trustMark)
+        throws FederationFetchException {
+      return this.trustMarkStatus(AbstractFederationClient.this.lookupEntityConfiguration(trustMark.getIssuer()),
+          trustMark);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
         final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
         throws FederationFetchException {
       return AbstractFederationClient.this.resolve(endpoint, subject, trustAnchors, entityTypes, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull ResolveResponseJwt resolve(final @NonNull EntityID resolver, final @NonNull EntityID subject,
+        final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+        throws FederationFetchException {
+      return this.resolve(AbstractFederationClient.this.lookupEntityConfiguration(resolver), subject, trustAnchors,
+          entityTypes);
     }
 
     /** {@inheritDoc} */
