@@ -95,8 +95,8 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   /** The cache modes set per endpoint. */
   private final Map<FederationEndpoint, CacheMode> endpointCacheModes = new EnumMap<>(FederationEndpoint.class);
 
-  /** How long a listing is kept. */
-  private Duration listingTimeToLive = CacheSettings.DEFAULT_LISTING_TIME_TO_LIVE;
+  /** How long a response without {@code exp} is kept. */
+  private Duration defaultTimeToLive = CacheSettings.DEFAULT_TIME_TO_LIVE;
 
   /** The share of the lifetime after which a value is refreshed. */
   private double refreshFactor = CacheSettings.DEFAULT_REFRESH_FACTOR;
@@ -264,14 +264,15 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   }
 
   /**
-   * Sets how long a listing, or a trust mark status response without {@code exp}, is kept. The default is 10
-   * minutes.
+   * Sets how long a response without {@code exp} is kept: a listing, a trust mark status response without
+   * {@code exp}, or historical keys. A trust mark without {@code exp} is not affected; it does not expire. The default
+   * is 10 minutes.
    *
-   * @param listingTimeToLive the time
+   * @param defaultTimeToLive the time
    * @return the builder
    */
-  public @NonNull B listingTimeToLive(final @NonNull Duration listingTimeToLive) {
-    this.listingTimeToLive = Objects.requireNonNull(listingTimeToLive, "listingTimeToLive must not be null");
+  public @NonNull B defaultTimeToLive(final @NonNull Duration defaultTimeToLive) {
+    this.defaultTimeToLive = Objects.requireNonNull(defaultTimeToLive, "defaultTimeToLive must not be null");
     return this.self();
   }
 
@@ -325,7 +326,7 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
       modes.put(endpoint, this.endpointCacheModes.getOrDefault(endpoint, defaultMode));
     }
     try {
-      return new CacheSettings(this.cacheStore, this.clockSettings, modes, this.listingTimeToLive,
+      return new CacheSettings(this.cacheStore, this.clockSettings, modes, this.defaultTimeToLive,
           this.refreshFactor, this.refreshPeriod, this.retryDelay);
     }
     catch (final IllegalArgumentException e) {

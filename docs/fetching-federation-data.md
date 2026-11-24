@@ -8,7 +8,7 @@
 
 ## The Federation Client
 
-[FederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/FederationClient.java) has one method for each endpoint of OpenID Federation 1.0: the Entity Configuration, fetch, subordinate listing, trust mark, trust marked entities listing, trust mark status and resolve. The responses are parsed into the [statement types](reading-and-verifying-statements.html), and the listings into lists of entity identifiers.
+[FederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/FederationClient.java) has one method for each endpoint of OpenID Federation 1.0: the Entity Configuration, fetch, subordinate listing, trust mark, trust marked entities listing, trust mark status, resolve and historical keys. The responses are parsed into the [statement types](reading-and-verifying-statements.html), and the listings into lists of entity identifiers.
 
 The Entity Configuration is fetched from `/.well-known/openid-federation` under the entity identifier. The other methods take the URL of the endpoint, which is normally read from the federation entity metadata of the entity that publishes it, for example `federation_fetch_endpoint`. An endpoint must use `https`.
 
@@ -37,6 +37,7 @@ The shortcut methods find the endpoint themselves. They have the same names as t
 | `trustMarkedListing(issuer, trustMarkType, subject)` | the trust mark issuer |
 | `trustMarkStatus(trustMark)` | the issuer of the trust mark, its `iss` |
 | `resolve(resolver, subject, trustAnchors, entityTypes)` | the resolver |
+| `historicalKeys(entity)` | the entity itself; the response's `iss` must be the entity |
 
 ```java
 SubordinateStatementJwt statement =

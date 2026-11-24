@@ -22,6 +22,7 @@ import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatus;
 
 import java.net.URI;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -115,6 +116,27 @@ class OtherStatementsTest {
     assertThatThrownBy(() -> TrustMarkStatusResponseJwt.parse(
         TestJwts.sign("trust-mark-status-response+jwt", this.key, claims)))
         .isInstanceOf(FederationValidationException.class).hasMessageContaining("status");
+  }
+
+  @Test
+  void historicalKeys() throws Exception {
+    final Map<String, Object> claims = TestJwts.historicalKeys(TA);
+    final HistoricalKeysJwt historicalKeys = HistoricalKeysJwt.parse(TestJwts.sign("jwk-set+jwt", this.key, claims));
+    assertThat(historicalKeys.getIssuer()).isEqualTo(new EntityID(TA));
+    assertThat(historicalKeys.getIssueTime()).isEqualTo(NOW);
+    assertThat(historicalKeys.getExpirationTime()).isNull();
+    assertThat(historicalKeys.getKeys().getKeys()).singleElement()
+        .satisfies(k -> assertThat(k.getExpirationTime()).isEqualTo(Date.from(NOW.minusSeconds(3600))));
+
+    assertThatThrownBy(() -> HistoricalKeysJwt.parse(TestJwts.sign("JWT", this.key, claims)))
+        .isInstanceOf(FederationValidationException.class).hasMessageContaining("typ");
+    claims.put("iss", "http://ta.example.com");
+    assertThatThrownBy(() -> HistoricalKeysJwt.parse(TestJwts.sign("jwk-set+jwt", this.key, claims)))
+        .isInstanceOf(FederationValidationException.class);
+    claims.put("iss", TA);
+    claims.remove("keys");
+    assertThatThrownBy(() -> HistoricalKeysJwt.parse(TestJwts.sign("jwk-set+jwt", this.key, claims)))
+        .isInstanceOf(FederationValidationException.class).hasMessageContaining("keys");
   }
 
   @Test

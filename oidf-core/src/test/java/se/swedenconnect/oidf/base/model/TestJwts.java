@@ -85,6 +85,20 @@ public final class TestJwts {
     return claims;
   }
 
+  /**
+   * Gives the claims of a historical keys response with one key that expired an hour ago.
+   */
+  public static Map<String, Object> historicalKeys(final String iss) {
+    final Map<String, Object> oldKey = new LinkedHashMap<>(key("old-1").toPublicJWK().toJSONObject());
+    oldKey.put("iat", NOW.minusSeconds(86400).getEpochSecond());
+    oldKey.put("exp", NOW.minusSeconds(3600).getEpochSecond());
+    final Map<String, Object> claims = new LinkedHashMap<>();
+    claims.put("iss", iss);
+    claims.put("iat", NOW.getEpochSecond());
+    claims.put("keys", List.of(oldKey));
+    return claims;
+  }
+
   public static String sign(final String type, final ECKey key, final Map<String, Object> claims) {
     return sign(type == null ? null : new JOSEObjectType(type), key.getKeyID(), key, claims, null);
   }

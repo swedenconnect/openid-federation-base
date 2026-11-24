@@ -6,7 +6,7 @@
 
 -----
 
-The libraries cache federation data as it was fetched: Entity Configurations, Subordinate Statements, trust marks, trust mark status responses, resolve responses and the responses of the listing endpoints. Each response is cached on its own, under the URL of its request, until it expires. Results, such as a resolved entity whose trust chain has been validated, are not cached here; they are built again from the cached data.
+The libraries cache federation data as it was fetched: Entity Configurations, Subordinate Statements, trust marks, trust mark status responses, resolve responses, historical keys and the responses of the listing endpoints. Each response is cached on its own, under the URL of its request, until it expires. Results, such as a resolved entity whose trust chain has been validated, are not cached here; they are built again from the cached data.
 
 The cached statements are not verified. Verify a statement with `FederationJwtVerifier` when you use it, see [Reading and Verifying Statements](reading-and-verifying-statements.html).
 
@@ -54,8 +54,8 @@ A value is never used after it has expired. The expiration time depends on what 
 |---|---|
 | Entity Configuration, Subordinate Statement, resolve response | its `exp` |
 | Trust mark | its `exp`; a trust mark without `exp` does not expire |
-| Trust mark status response | its `exp`; without `exp`, the listing time below |
-| Subordinate listing, trust marked entities listing | the time of the fetch plus `listingTimeToLive`, by default 10 minutes |
+| Trust mark status response | its `exp`; without `exp`, as below |
+| Subordinate listing, trust marked entities listing, historical keys | the time of the fetch plus `defaultTimeToLive`, by default 10 minutes |
 
 Expiry is checked with the clock of the `ClockSettings` given to the builder, without clock skew. A statement that has already expired when it is fetched is returned to the caller but not cached.
 
@@ -64,7 +64,7 @@ Expiry is checked with the clock of the `ClockSettings` given to the builder, wi
 With `USE_CACHE`, a value is fetched again before it expires, so that a new value is in place when the old one runs out. A value is due for refresh when a share of its lifetime, `refreshFactor`, has passed. The default is 0.5, half the lifetime.
 
 - For a statement, the lifetime runs from its `iat` to its `exp`. Example: an Entity Configuration with `iat` 12:00 and `exp` 14:00 is refreshed after 13:00, whenever it was fetched.
-- For a listing, and a trust mark status response without `exp`, the lifetime runs from the fetch to the expiration time. Example: a listing fetched at 12:00 is kept until 12:10 and refreshed after 12:05.
+- For a response without `exp` (a listing, historical keys, or a trust mark status response without `exp`), the lifetime runs from the fetch to the expiration time. Example: a listing fetched at 12:00 is kept until 12:10 and refreshed after 12:05.
 - A trust mark without `exp` is refreshed when `refreshPeriod` has passed since the fetch, by default 1 day.
 
 A value is never refreshed sooner than `retryDelay` after it was fetched, by default 60 seconds. This matters for a statement fetched late in its life. Example: an entity signs its Entity Configuration at midnight, valid for 24 hours, and serves the same JWT all day. Fetched at 20:00, its refresh time, 12:00, has already passed. Without the limit, every call would fetch it again; with it, a new fetch is made at most once a minute until the entity signs a new one.
@@ -99,7 +99,7 @@ A trust mark status request is a POST with the trust mark in the body, so its UR
 | `cacheStore` | none | The store. Without it, nothing is cached. |
 | `clockSettings` | `ClockSettings.defaults()` | The clock for the cache times. |
 | `cacheMode` | `USE_CACHE` with a store | The mode of all endpoints, or of one endpoint. |
-| `listingTimeToLive` | 10 minutes | How long a listing, or a trust mark status response without `exp`, is kept. |
+| `defaultTimeToLive` | 10 minutes | How long a response without `exp` is kept: listings, historical keys, and trust mark status responses without `exp`. |
 | `refreshFactor` | 0.5 | The share of the lifetime after which a value is refreshed. |
 | `refreshPeriod` | 1 day | When a trust mark without `exp` is refreshed. |
 | `retryDelay` | 60 seconds | How long after a failed fetch a new fetch is made, and the shortest time between two fetches of a value. |
@@ -147,7 +147,7 @@ A store that only holds strings writes the entry with `CacheEntry.serialize()` a
 
 ## Reading Cached Values Yourself
 
-The federation client reads and writes the cache itself. To read cached values outside the client, [FederationFetchCache](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/cache/FederationFetchCache.java) caches fetched values of one type in a store and parses them into the statement types when they are read. It has a factory method for each type: Entity Configurations, Subordinate Statements, Trust Marks, Trust Mark Status Responses, resolve responses and lists of entity identifiers (the responses of the listing endpoints). All of them can share one store.
+The federation client reads and writes the cache itself. To read cached values outside the client, [FederationFetchCache](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/cache/FederationFetchCache.java) caches fetched values of one type in a store and parses them into the statement types when they are read. It has a factory method for each type: Entity Configurations, Subordinate Statements, Trust Marks, Trust Mark Status Responses, resolve responses, historical keys and lists of entity identifiers (the responses of the listing endpoints). All of them can share one store.
 
 ```java
 FederationFetchCache<EntityConfigurationJwt> cache = FederationFetchCache.entityConfigurations(store, clockSettings);

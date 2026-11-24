@@ -53,7 +53,10 @@ public enum FederationEndpoint {
   TRUST_MARK_STATUS("federation_trust_mark_status_endpoint"),
 
   /** The resolve endpoint. */
-  RESOLVE("federation_resolve_endpoint");
+  RESOLVE("federation_resolve_endpoint"),
+
+  /** The historical keys endpoint. */
+  HISTORICAL_KEYS("federation_historical_keys_endpoint");
 
   /** The entity type of the metadata holding the endpoints. */
   private static final String FEDERATION_ENTITY = "federation_entity";

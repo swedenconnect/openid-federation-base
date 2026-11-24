@@ -34,6 +34,7 @@ import se.swedenconnect.oidf.base.cache.CachedValue;
 import se.swedenconnect.oidf.base.cache.FederationFetchCache;
 import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -114,6 +115,9 @@ public abstract class AbstractFederationClient implements FederationClient {
   /** The content type of resolve responses. */
   private static final String RESOLVE_RESPONSE_CONTENT_TYPE = "application/resolve-response+jwt";
 
+  /** The content type of historical keys responses. */
+  private static final String JWK_SET_CONTENT_TYPE = "application/jwk-set+jwt";
+
   /** The content type of listings. */
   private static final String JSON_CONTENT_TYPE = "application/json";
 
@@ -154,13 +158,15 @@ public abstract class AbstractFederationClient implements FederationClient {
    * @param trustMarkStatusResponses the cache for trust mark status responses
    * @param resolveResponses the cache for resolve responses
    * @param entityIdLists the cache for listings
+   * @param historicalKeys the cache for historical keys responses
    */
   private record Caches(@NonNull FederationFetchCache<EntityConfigurationJwt> entityConfigurations,
       @NonNull FederationFetchCache<SubordinateStatementJwt> subordinateStatements,
       @NonNull FederationFetchCache<TrustMarkJwt> trustMarks,
       @NonNull FederationFetchCache<TrustMarkStatusResponseJwt> trustMarkStatusResponses,
       @NonNull FederationFetchCache<ResolveResponseJwt> resolveResponses,
-      @NonNull FederationFetchCache<List<EntityID>> entityIdLists) {
+      @NonNull FederationFetchCache<List<EntityID>> entityIdLists,
+      @NonNull FederationFetchCache<HistoricalKeysJwt> historicalKeys) {
 
     /**
      * Creates the caches.
@@ -174,7 +180,8 @@ public abstract class AbstractFederationClient implements FederationClient {
           FederationFetchCache.trustMarks(store, clockSettings),
           FederationFetchCache.trustMarkStatusResponses(store, clockSettings),
           FederationFetchCache.resolveResponses(store, clockSettings),
-          FederationFetchCache.entityIdLists(store, clockSettings));
+          FederationFetchCache.entityIdLists(store, clockSettings),
+          FederationFetchCache.historicalKeys(store, clockSettings));
     }
   }
 
@@ -371,6 +378,24 @@ public abstract class AbstractFederationClient implements FederationClient {
     return this.resolve(this.lookupEntityConfiguration(resolver), subject, trustAnchors, entityTypes);
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull HistoricalKeysJwt historicalKeys(final @NonNull URI endpoint) throws FederationFetchException {
+    return this.historicalKeys(endpoint, null);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The entity's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
+   * mode of the call.
+   * </p>
+   */
+  @Override
+  public @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityID entityId) throws FederationFetchException {
+    return this.historicalKeys(this.lookupEntityConfiguration(entityId));
+  }
+
   /**
    * {@inheritDoc}
    *
@@ -473,7 +498,7 @@ public abstract class AbstractFederationClient implements FederationClient {
     final URI uri = withQuery(endpoint, parameters);
     return this.cached(FederationEndpoint.SUBORDINATE_LISTING, cacheMode, uri.toString(), Caches::entityIdLists,
         () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
-        value -> this.listingExpirationTime(), cached -> true);
+        value -> this.defaultExpirationTime(), cached -> true);
   }
 
   /**
@@ -518,7 +543,7 @@ public abstract class AbstractFederationClient implements FederationClient {
     final URI uri = withQuery(endpoint, parameters);
     return this.cached(FederationEndpoint.TRUST_MARKED_LISTING, cacheMode, uri.toString(), Caches::entityIdLists,
         () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
-        value -> this.listingExpirationTime(), cached -> true);
+        value -> this.defaultExpirationTime(), cached -> true);
   }
 
   /**
@@ -543,7 +568,7 @@ public abstract class AbstractFederationClient implements FederationClient {
     return this.cached(FederationEndpoint.TRUST_MARK_STATUS, cacheMode, key, Caches::trustMarkStatusResponses,
         () -> this.parse(uri, this.call(uri, () -> this.postForm(uri, form), TRUST_MARK_STATUS_CONTENT_TYPE),
             TrustMarkStatusResponseJwt::parse),
-        value -> value.getExpirationTime() != null ? value.getExpirationTime() : this.listingExpirationTime(),
+        value -> value.getExpirationTime() != null ? value.getExpirationTime() : this.defaultExpirationTime(),
         cached -> cached.getTrustMark().serialize().equals(trustMark.serialize()));
   }
 
@@ -578,6 +603,22 @@ public abstract class AbstractFederationClient implements FederationClient {
         () -> this.parse(uri, this.call(uri, () -> this.get(uri), RESOLVE_RESPONSE_CONTENT_TYPE),
             ResolveResponseJwt::parse),
         AbstractFederationJwt::getExpirationTime, cached -> true);
+  }
+
+  /**
+   * Gets historical keys.
+   *
+   * @param endpoint the historical keys endpoint
+   * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
+   * @return the historical keys response
+   * @throws FederationFetchException if the keys cannot be fetched
+   */
+  private @NonNull HistoricalKeysJwt historicalKeys(final @NonNull URI endpoint, final @Nullable CacheMode cacheMode)
+      throws FederationFetchException {
+    final URI uri = checkEndpoint(endpoint);
+    return this.cached(FederationEndpoint.HISTORICAL_KEYS, cacheMode, uri.toString(), Caches::historicalKeys,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JWK_SET_CONTENT_TYPE), HistoricalKeysJwt::parse),
+        value -> this.defaultExpirationTime(), cached -> true);
   }
 
   /**
@@ -765,12 +806,12 @@ public abstract class AbstractFederationClient implements FederationClient {
   }
 
   /**
-   * Gives the expiration time of a listing fetched now.
+   * Gives the expiration time of a response without {@code exp} fetched now.
    *
    * @return the expiration time
    */
-  private @NonNull Instant listingExpirationTime() {
-    return this.cacheSettings.clockSettings().now().plus(this.cacheSettings.listingTimeToLive());
+  private @NonNull Instant defaultExpirationTime() {
+    return this.cacheSettings.clockSettings().now().plus(this.cacheSettings.defaultTimeToLive());
   }
 
   /**
@@ -1128,6 +1169,19 @@ public abstract class AbstractFederationClient implements FederationClient {
         throws FederationFetchException {
       return this.resolve(AbstractFederationClient.this.lookupEntityConfiguration(resolver), subject, trustAnchors,
           entityTypes);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull HistoricalKeysJwt historicalKeys(final @NonNull URI endpoint) throws FederationFetchException {
+      return AbstractFederationClient.this.historicalKeys(endpoint, this.cacheMode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityID entityId)
+        throws FederationFetchException {
+      return this.historicalKeys(AbstractFederationClient.this.lookupEntityConfiguration(entityId));
     }
 
     /** {@inheritDoc} */

@@ -18,8 +18,9 @@ The signed JWTs of OpenID Federation 1.0 are represented by classes in the `oidf
 | `TrustMarkDelegationJwt` | Trust Mark delegation | `trust-mark-delegation+jwt` |
 | `TrustMarkStatusResponseJwt` | Trust Mark Status Response | `trust-mark-status-response+jwt` |
 | `ResolveResponseJwt` | Resolve response | `resolve-response+jwt` |
+| `HistoricalKeysJwt` | Historical keys response | `jwk-set+jwt` |
 
-`EntityConfigurationJwt` and `SubordinateStatementJwt` share the abstract base class `EntityStatementJwt`. Each class gives the issuer, the subject and the time claims directly, and the Nimbus `SignedJWT` with `getSignedJWT()`. All claims are available through `getClaimsSet()`, which gives a claims set from the `nimbus-addons` package [se.swedenconnect.oidf.base.nimbus.federation](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/federation), with typed getters for the claims of OpenID Federation 1.0.
+`EntityConfigurationJwt` and `SubordinateStatementJwt` share the abstract base class `EntityStatementJwt`. A `HistoricalKeysJwt` holds the Federation Entity Keys that an entity no longer uses, as a Nimbus `JWKSet`; each key gives its expiration time and any revocation, with its time and reason, through the Nimbus `JWK`. Each class gives the issuer, the subject and the time claims directly, and the Nimbus `SignedJWT` with `getSignedJWT()`. All claims are available through `getClaimsSet()`, which gives a claims set from the `nimbus-addons` package [se.swedenconnect.oidf.base.nimbus.federation](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/federation), with typed getters for the claims of OpenID Federation 1.0.
 
 ### Why not the Nimbus classes
 
