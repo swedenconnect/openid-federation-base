@@ -32,10 +32,8 @@ import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
 
-import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -180,7 +178,7 @@ public class FederationFetchCache<T> {
    */
   public static @NonNull FederationFetchCache<List<EntityID>> entityIdLists(
       final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, FederationFetchCache::parseEntityIds,
+    return new FederationFetchCache<>(store, clockSettings, EntityIdentifierUtils::parseList,
         entityIds -> JSONArrayUtils.toJSONString(entityIds.stream().map(EntityID::getValue).toList()));
   }
 
@@ -286,32 +284,6 @@ public class FederationFetchCache<T> {
       log.debug("Cache entry '{}' cannot be parsed: {}", key, e.getMessage());
       return null;
     }
-  }
-
-  /**
-   * Parses a JSON array of entity identifiers.
-   *
-   * @param value the JSON array
-   * @return the entity identifiers
-   * @throws FederationValidationException if the value is not a JSON array of valid entity identifiers
-   */
-  private static @NonNull List<EntityID> parseEntityIds(final @NonNull String value)
-      throws FederationValidationException {
-    final List<Object> array;
-    try {
-      array = JSONArrayUtils.parse(value);
-    }
-    catch (final ParseException e) {
-      throw new FederationValidationException("Not a JSON array: " + e.getMessage(), e);
-    }
-    final List<EntityID> entityIds = new ArrayList<>(array.size());
-    for (final Object element : array) {
-      if (!(element instanceof final String entityId)) {
-        throw new FederationValidationException("Entity identifier is not a string: " + element);
-      }
-      entityIds.add(EntityIdentifierUtils.parse(entityId));
-    }
-    return List.copyOf(entityIds);
   }
 
 }

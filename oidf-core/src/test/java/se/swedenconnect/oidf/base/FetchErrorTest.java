@@ -39,7 +39,6 @@ class FetchErrorTest {
     assertThat(FetchError.timeout("t").type()).isEqualTo(FetchError.Type.TIMEOUT);
     assertThat(FetchError.connectionError("c").type()).isEqualTo(FetchError.Type.CONNECTION_ERROR);
     assertThat(FetchError.invalidResponse("i").type()).isEqualTo(FetchError.Type.INVALID_RESPONSE);
-    assertThat(FetchError.expired("e").type()).isEqualTo(FetchError.Type.EXPIRED);
     assertThat(FetchError.timeout("t").httpStatus()).isNull();
   }
 

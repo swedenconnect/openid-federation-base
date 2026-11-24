@@ -16,11 +16,15 @@
 package se.swedenconnect.oidf.base;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import com.nimbusds.jose.util.JSONArrayUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.text.ParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -105,6 +109,31 @@ public final class EntityIdentifierUtils {
     if (uri.getRawFragment() != null) {
       throw new InvalidEntityIdentifierException("Entity identifier '%s' must not have a fragment".formatted(value));
     }
+  }
+
+  /**
+   * Parses and checks a JSON array of entity identifiers, such as the response of a listing endpoint.
+   *
+   * @param json the JSON array
+   * @return the entity identifiers
+   * @throws FederationValidationException if the value is not a JSON array of valid entity identifiers
+   */
+  public static @NonNull List<EntityID> parseList(final @NonNull String json) throws FederationValidationException {
+    final List<Object> array;
+    try {
+      array = JSONArrayUtils.parse(Objects.requireNonNull(json, "json must not be null"));
+    }
+    catch (final ParseException e) {
+      throw new FederationValidationException("Not a JSON array: " + e.getMessage(), e);
+    }
+    final List<EntityID> entityIds = new ArrayList<>(array.size());
+    for (final Object element : array) {
+      if (!(element instanceof final String entityId)) {
+        throw new FederationValidationException("Entity identifier is not a string: " + element);
+      }
+      entityIds.add(parse(entityId));
+    }
+    return List.copyOf(entityIds);
   }
 
 }

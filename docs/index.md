@@ -24,6 +24,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 ## Documentation
 
+- [Fetching Federation Data](fetching-federation-data.html) - The federation client, its endpoints, errors, Entity Configurations hosted elsewhere and the implementations on `java.net.http` and Apache HttpClient.
+
 - [Caching](caching.html) - Caching of fetched federation data: the cache stores, the in-memory store, how to write your own store, how cached values are read and how failed fetches are recorded.
 
 - [Reading and Verifying Statements](reading-and-verifying-statements.html) - The statement types, parsing, and verifying signatures and time with a clock and clock skew.
