@@ -33,8 +33,9 @@ import java.util.function.Function;
  * Base class for the metadata builders. It holds the parameters that apply to all entity types (OpenID Federation
  * 1.0, Sections 5.2.1 and 5.2.2), and any other parameter through {@link #parameter(String, Object)}.
  * <p>
- * The parameters are kept as JSON values. {@link #toMap()} gives the metadata as JSON, for use in statements, and
- * {@link #build()} gives the corresponding Nimbus object.
+ * The parameters are kept as JSON values. {@link #buildMap()} checks the metadata and gives it as JSON, for use in
+ * statements, {@link #toMap()} gives it without checks, for incomplete metadata, and {@link #build()} gives the
+ * corresponding Nimbus object.
  * </p>
  * <p>
  * Parameters that take human-readable values may be given for a language, which gives a parameter name such as
@@ -67,6 +68,20 @@ public abstract class AbstractMetadataBuilder<B extends AbstractMetadataBuilder<
    * @throws IllegalStateException if a required parameter is missing, or a parameter has an invalid value
    */
   public abstract @NonNull T build();
+
+  /**
+   * Checks the metadata in the same way as {@link #build()}, and gives it as JSON with exactly the parameters that were
+   * assigned. Use this for complete metadata in statements: the Nimbus metadata objects cannot tell an assigned value
+   * from a default, so they may add parameters that were never set and leave out boolean parameters set to
+   * {@code false}.
+   *
+   * @return a copy of the metadata
+   * @throws IllegalStateException if a required parameter is missing, or a parameter has an invalid value
+   */
+  public @NonNull Map<String, Object> buildMap() {
+    this.build();
+    return this.toMap();
+  }
 
   /**
    * Gives the metadata as JSON, with parameter names as keys. Nothing is checked, so this works also for metadata

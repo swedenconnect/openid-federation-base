@@ -77,8 +77,14 @@ public class EntityConfigurationJwt extends EntityStatementJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull EntityConfigurationClaimsSet getClaimsSet() {
+  protected @NonNull EntityConfigurationClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull EntityConfigurationClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(EntityConfigurationClaimsSet::new);
   }
 
   /**

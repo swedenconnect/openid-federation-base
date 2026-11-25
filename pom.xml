@@ -63,7 +63,7 @@
 
     <spring.boot.version>4.1.2</spring.boot.version>
     <spring.version>7.0.11</spring.version>
-    <credentials-support.version>2.3.0</credentials-support.version>
+    <credentials-support.version>2.4.0-SNAPSHOT</credentials-support.version>
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <oauth2-oidc-sdk.version>11.39</oauth2-oidc-sdk.version>
     <oidc-sweden-nimbus.version>1.1.0</oidc-sweden-nimbus.version>

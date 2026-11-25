@@ -20,7 +20,6 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.ResolveClaimsSet;
 
@@ -77,8 +76,14 @@ public class ResolveResponseJwt extends AbstractFederationJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull ResolveClaimsSet getClaimsSet() {
+  protected @NonNull ResolveClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull ResolveClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(ResolveClaimsSet::new);
   }
 
   /**

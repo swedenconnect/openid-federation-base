@@ -18,7 +18,6 @@ package se.swedenconnect.oidf.base.model;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
-import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatus;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatusClaimsSet;
@@ -68,8 +67,14 @@ public class TrustMarkStatusResponseJwt extends AbstractFederationJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull TrustMarkStatusClaimsSet getClaimsSet() {
+  protected @NonNull TrustMarkStatusClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull TrustMarkStatusClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(TrustMarkStatusClaimsSet::new);
   }
 
   /**

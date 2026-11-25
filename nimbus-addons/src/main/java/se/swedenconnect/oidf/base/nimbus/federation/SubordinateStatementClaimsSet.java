@@ -19,11 +19,13 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -120,6 +122,17 @@ public class SubordinateStatementClaimsSet extends EntityStatementClaimsSet {
     catch (final ParseException e) {
       throw ClaimsValidation.invalidClaim(e);
     }
+  }
+
+  /**
+   * Sets the {@code metadata_policy} claim. The policies are written as given; they are checked when read with
+   * {@link #getMetadataPolicy(EntityType)}.
+   *
+   * @param policies the metadata policy by Entity Type Identifier, or {@code null} to remove the claim
+   */
+  public void setMetadataPolicies(final @Nullable Map<String, Map<String, Object>> policies) {
+    this.setClaim(METADATA_POLICY_CLAIM_NAME,
+        policies == null || policies.isEmpty() ? null : new LinkedHashMap<>(policies));
   }
 
   /**

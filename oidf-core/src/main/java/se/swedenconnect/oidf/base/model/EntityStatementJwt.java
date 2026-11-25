@@ -21,7 +21,6 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
-import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.EntityStatementClaimsSet;
 
@@ -91,13 +90,17 @@ public abstract class EntityStatementJwt extends AbstractFederationJwt {
   @Override
   public abstract @NonNull EntityStatementClaimsSet getClaimsSet();
 
+  /** {@inheritDoc} */
+  @Override
+  protected abstract @NonNull EntityStatementClaimsSet claims();
+
   /**
    * Gets the {@code sub} claim.
    *
    * @return the subject
    */
   public @NonNull EntityID getSubject() {
-    return this.getClaimsSet().getSubjectEntityID();
+    return this.claims().getSubjectEntityID();
   }
 
   /**
@@ -106,7 +109,7 @@ public abstract class EntityStatementJwt extends AbstractFederationJwt {
    * @return the JWK Set
    */
   public @NonNull JWKSet getJwks() {
-    return this.getClaimsSet().getJWKSet();
+    return this.claims().getJWKSet();
   }
 
   /**
@@ -123,8 +126,8 @@ public abstract class EntityStatementJwt extends AbstractFederationJwt {
    * @throws FederationValidationException if an entity identifier is not valid
    */
   protected void checkCommonEntityIds() throws FederationValidationException {
-    checkEntityId(this.getClaimsSet().getSubjectEntityID(), "sub");
-    checkEntityId(this.getClaimsSet().getTrustAnchor(), "trust_anchor");
+    checkEntityId(this.claims().getSubjectEntityID(), "sub");
+    checkEntityId(this.claims().getTrustAnchor(), "trust_anchor");
   }
 
 }

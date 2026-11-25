@@ -64,8 +64,14 @@ public class HistoricalKeysJwt extends AbstractFederationJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull HistoricalKeysClaimsSet getClaimsSet() {
+  protected @NonNull HistoricalKeysClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull HistoricalKeysClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(HistoricalKeysClaimsSet::new);
   }
 
   /**

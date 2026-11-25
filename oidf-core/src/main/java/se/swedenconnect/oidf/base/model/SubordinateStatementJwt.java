@@ -56,8 +56,14 @@ public class SubordinateStatementJwt extends EntityStatementJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull SubordinateStatementClaimsSet getClaimsSet() {
+  protected @NonNull SubordinateStatementClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull SubordinateStatementClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(SubordinateStatementClaimsSet::new);
   }
 
 }
