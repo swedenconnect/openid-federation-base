@@ -96,7 +96,8 @@ public abstract class AbstractEntityConfigurationBuilder<B extends AbstractEntit
   }
 
   /**
-   * Adds a trust mark to the {@code trust_marks} claim.
+   * Adds a trust mark to the {@code trust_marks} claim. A trust mark is normally obtained from its issuer with
+   * {@link se.swedenconnect.oidf.base.client.TrustMarkFetcher TrustMarkFetcher}, which fetches and checks it.
    *
    * @param trustMark the trust mark, issued for this entity
    * @return this builder
