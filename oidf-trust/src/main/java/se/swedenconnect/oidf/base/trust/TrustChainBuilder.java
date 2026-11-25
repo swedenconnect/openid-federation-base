@@ -32,6 +32,9 @@ import se.swedenconnect.oidf.base.client.SubordinateListingFilter;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
+import se.swedenconnect.oidf.base.trust.validation.ConstraintsCheck;
+import se.swedenconnect.oidf.base.trust.validation.TrustChainValidationException;
+import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
 import java.io.Serial;
 import java.util.ArrayList;
@@ -63,8 +66,9 @@ import java.util.Set;
  * <p>
  * Paths that break are given up and reported as {@link PathFailure}s; the build fails only if no chain is found. The
  * {@code max_path_length} and {@code naming_constraints} constraints of the Subordinate Statements are checked while
- * building, so that paths that cannot be valid are given up early. Signatures and time claims are not checked: the
- * chains must be validated before they are used.
+ * building, so that paths that cannot be valid are given up early. Signatures and time claims are only checked if
+ * the options have a validator ({@link TrustChainBuildOptions#withValidation(TrustChainValidator, EntityTrust)});
+ * otherwise the chains must be validated before they are used.
  * </p>
  *
  * @author Martin Lindström
@@ -526,7 +530,8 @@ public class TrustChainBuilder {
     }
 
     /**
-     * Adds a chain, unless the same chain has already been found.
+     * Adds a chain, unless the same chain has already been found, or the options have a validator and the chain is
+     * not valid.
      *
      * @param subjectConfiguration the subject's Entity Configuration
      * @param statements the Subordinate Statements, the one about the subject first
@@ -539,10 +544,21 @@ public class TrustChainBuilder {
       final List<EntityID> entities = new ArrayList<>(chain.getIntermediates());
       entities.addFirst(chain.getSubject());
       entities.addLast(chain.getTrustAnchor());
-      if (this.chainPaths.add(entities)) {
-        log.debug("Found {}", chain);
-        this.chains.add(chain);
+      if (!this.chainPaths.add(entities)) {
+        return;
       }
+      final TrustChainValidator validator = this.options.getValidator();
+      if (validator != null) {
+        try {
+          validator.validate(chain, Objects.requireNonNull(this.options.getValidationTrust()));
+        }
+        catch (final TrustChainValidationException e) {
+          this.fail(entities, chain.getTrustAnchor(), PathFailure.Reason.INVALID_CHAIN, e.getMessage());
+          return;
+        }
+      }
+      log.debug("Found {}", chain);
+      this.chains.add(chain);
     }
 
     /**

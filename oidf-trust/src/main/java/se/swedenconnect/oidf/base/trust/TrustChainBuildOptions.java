@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
 import se.swedenconnect.oidf.base.InvalidEntityIdentifierException;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -45,6 +46,7 @@ import java.util.Set;
  * <li>The maximum path length, as the number of Intermediates between the subject and the Trust Anchor (default
  * {@value #DEFAULT_MAX_PATH_LENGTH}), and the maximum number of calls to the federation client in one build
  * (default {@value #DEFAULT_MAX_REQUESTS}).</li>
+ * <li>Optionally a validator and the context to validate in, so that only valid chains count as found.</li>
  * </ul>
  *
  * @author Martin Lindström
@@ -102,13 +104,20 @@ public final class TrustChainBuildOptions {
   /** The maximum number of calls to the federation client. */
   private final int maxRequests;
 
+  /** The validator for the chains found, or {@code null}. */
+  private final @Nullable TrustChainValidator validator;
+
+  /** The context the chains found are validated in, or {@code null}. */
+  private final @Nullable EntityTrust validationTrust;
+
   /**
    * Constructor.
    */
   private TrustChainBuildOptions(final @NonNull Set<EntityID> trustAnchors, final @NonNull Direction direction,
       final @NonNull List<EntityID> hostingEntities, final @NonNull List<List<EntityID>> knownPaths,
       final @NonNull Set<EntityID> excludedEntities, final @Nullable EntityConfigurationJwt subjectConfiguration,
-      final int maxPathLength, final int maxRequests) {
+      final int maxPathLength, final int maxRequests, final @Nullable TrustChainValidator validator,
+      final @Nullable EntityTrust validationTrust) {
     this.trustAnchors = trustAnchors;
     this.direction = direction;
     this.hostingEntities = hostingEntities;
@@ -117,6 +126,8 @@ public final class TrustChainBuildOptions {
     this.subjectConfiguration = subjectConfiguration;
     this.maxPathLength = maxPathLength;
     this.maxRequests = maxRequests;
+    this.validator = validator;
+    this.validationTrust = validationTrust;
   }
 
   /**
@@ -132,7 +143,7 @@ public final class TrustChainBuildOptions {
       throw new IllegalArgumentException("At least one Trust Anchor is required");
     }
     return new TrustChainBuildOptions(anchors, Direction.BOTTOM_UP, List.of(), List.of(), Set.of(), null,
-        DEFAULT_MAX_PATH_LENGTH, DEFAULT_MAX_REQUESTS);
+        DEFAULT_MAX_PATH_LENGTH, DEFAULT_MAX_REQUESTS, null, null);
   }
 
   /**
@@ -147,15 +158,29 @@ public final class TrustChainBuildOptions {
   }
 
   /**
+   * Creates options with the entities of an {@link EntityTrust} as Trust Anchors, and the defaults for everything
+   * else. Only the entity identifiers are used; to also validate the chains found, use
+   * {@link #withValidation(TrustChainValidator, EntityTrust)}.
+   *
+   * @param entityTrust the trusted entities
+   * @return the options
+   */
+  public static @NonNull TrustChainBuildOptions of(final @NonNull EntityTrust entityTrust) {
+    return of(Objects.requireNonNull(entityTrust, "entityTrust must not be null").getTrustedEntities().stream()
+        .map(TrustedEntity::getEntityId).toList());
+  }
+
+  /**
    * Gives a copy with another direction.
    *
    * @param direction the direction
    * @return the new options
    */
   public @NonNull TrustChainBuildOptions withDirection(final @NonNull Direction direction) {
-    return new TrustChainBuildOptions(this.trustAnchors, Objects.requireNonNull(direction, "direction must not be null"),
-        this.hostingEntities, this.knownPaths, this.excludedEntities, this.subjectConfiguration, this.maxPathLength,
-        this.maxRequests);
+    Objects.requireNonNull(direction, "direction must not be null");
+    return new TrustChainBuildOptions(this.trustAnchors, direction, this.hostingEntities, this.knownPaths,
+        this.excludedEntities, this.subjectConfiguration, this.maxPathLength, this.maxRequests, this.validator,
+        this.validationTrust);
   }
 
   /**
@@ -170,7 +195,7 @@ public final class TrustChainBuildOptions {
   public @NonNull TrustChainBuildOptions withHostingEntities(final @NonNull List<EntityID> hostingEntities) {
     return new TrustChainBuildOptions(this.trustAnchors, this.direction,
         List.copyOf(entitySet(hostingEntities, "hostingEntities")), this.knownPaths, this.excludedEntities,
-        this.subjectConfiguration, this.maxPathLength, this.maxRequests);
+        this.subjectConfiguration, this.maxPathLength, this.maxRequests, this.validator, this.validationTrust);
   }
 
   /**
@@ -200,7 +225,7 @@ public final class TrustChainBuildOptions {
     }
     return new TrustChainBuildOptions(this.trustAnchors, this.direction, this.hostingEntities,
         Collections.unmodifiableList(paths), this.excludedEntities, this.subjectConfiguration, this.maxPathLength,
-        this.maxRequests);
+        this.maxRequests, this.validator, this.validationTrust);
   }
 
   /**
@@ -213,8 +238,8 @@ public final class TrustChainBuildOptions {
    */
   public @NonNull TrustChainBuildOptions withExcludedEntities(final @NonNull Collection<EntityID> excludedEntities) {
     return new TrustChainBuildOptions(this.trustAnchors, this.direction, this.hostingEntities, this.knownPaths,
-        Collections.unmodifiableSet(entitySet(excludedEntities, "excludedEntities")), this.subjectConfiguration,
-        this.maxPathLength, this.maxRequests);
+        entitySet(excludedEntities, "excludedEntities"), this.subjectConfiguration,
+        this.maxPathLength, this.maxRequests, this.validator, this.validationTrust);
   }
 
   /**
@@ -229,7 +254,8 @@ public final class TrustChainBuildOptions {
   public @NonNull TrustChainBuildOptions withSubjectConfiguration(
       final @Nullable EntityConfigurationJwt subjectConfiguration) {
     return new TrustChainBuildOptions(this.trustAnchors, this.direction, this.hostingEntities, this.knownPaths,
-        this.excludedEntities, subjectConfiguration, this.maxPathLength, this.maxRequests);
+        this.excludedEntities, subjectConfiguration, this.maxPathLength, this.maxRequests, this.validator,
+        this.validationTrust);
   }
 
   /**
@@ -246,7 +272,8 @@ public final class TrustChainBuildOptions {
       throw new IllegalArgumentException("maxPathLength must not be negative");
     }
     return new TrustChainBuildOptions(this.trustAnchors, this.direction, this.hostingEntities, this.knownPaths,
-        this.excludedEntities, this.subjectConfiguration, maxPathLength, this.maxRequests);
+        this.excludedEntities, this.subjectConfiguration, maxPathLength, this.maxRequests, this.validator,
+        this.validationTrust);
   }
 
   /**
@@ -262,7 +289,28 @@ public final class TrustChainBuildOptions {
       throw new IllegalArgumentException("maxRequests must be at least 1");
     }
     return new TrustChainBuildOptions(this.trustAnchors, this.direction, this.hostingEntities, this.knownPaths,
-        this.excludedEntities, this.subjectConfiguration, this.maxPathLength, maxRequests);
+        this.excludedEntities, this.subjectConfiguration, this.maxPathLength, maxRequests, this.validator,
+        this.validationTrust);
+  }
+
+  /**
+   * Gives a copy that validates each chain found. A chain then counts as found only if it is valid, and an invalid
+   * chain is reported as a {@link PathFailure} with {@link PathFailure.Reason#INVALID_CHAIN}. Hints that give only
+   * invalid chains do not end the build, and the request limit only cuts a build short after a valid chain is found.
+   *
+   * @param validator the validator, or {@code null} to not validate
+   * @param entityTrust the context to validate in, required with a validator
+   * @return the new options
+   * @throws IllegalArgumentException if only one of the two is given
+   */
+  public @NonNull TrustChainBuildOptions withValidation(final @Nullable TrustChainValidator validator,
+      final @Nullable EntityTrust entityTrust) {
+    if ((validator == null) != (entityTrust == null)) {
+      throw new IllegalArgumentException("A validator and an EntityTrust must be given together");
+    }
+    return new TrustChainBuildOptions(this.trustAnchors, this.direction, this.hostingEntities, this.knownPaths,
+        this.excludedEntities, this.subjectConfiguration, this.maxPathLength, this.maxRequests, validator,
+        entityTrust);
   }
 
   /**
@@ -335,6 +383,24 @@ public final class TrustChainBuildOptions {
    */
   public int getMaxRequests() {
     return this.maxRequests;
+  }
+
+  /**
+   * Gets the validator for the chains found.
+   *
+   * @return the validator, or {@code null} if the chains are not validated
+   */
+  public @Nullable TrustChainValidator getValidator() {
+    return this.validator;
+  }
+
+  /**
+   * Gets the context the chains found are validated in.
+   *
+   * @return the entity trust, or {@code null} if the chains are not validated
+   */
+  public @Nullable EntityTrust getValidationTrust() {
+    return this.validationTrust;
   }
 
   /**
