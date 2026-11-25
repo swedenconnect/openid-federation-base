@@ -15,20 +15,13 @@
  */
 package se.swedenconnect.oidf.base.trust.validation;
 
-import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
-import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
-import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
 import se.swedenconnect.oidf.base.trust.TrustChain;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Checks the {@code max_path_length} and {@code naming_constraints} constraints of the Subordinate Statements of a
- * trust chain (OpenID Federation 1.0, Section 6.2). The {@code allowed_entity_types} constraint does not make a chain
- * invalid; it is applied when the metadata is resolved (Section 6.2.3).
+ * trust chain (OpenID Federation 1.0, Section 6.2). The {@code allowed_entity_types} constraint is applied when the
+ * metadata is resolved (Section 6.2.3).
  * <p>
  * The constraints are applied when a chain is resolved, so this step is not among the default steps of
  * {@link TrustChainValidator}. It is for a caller that validates a chain without resolving it, for example a chain
@@ -43,18 +36,7 @@ public class ConstraintsValidationStep implements TrustChainValidationStep {
   @Override
   public void validate(final @NonNull TrustChain chain, final @NonNull TrustChainValidationContext context)
       throws TrustChainValidationException {
-    if (chain.getSubordinateStatements().isEmpty()) {
-      return;
-    }
-    final List<EntityID> path = new ArrayList<>();
-    path.add(chain.getSubject());
-    path.addAll(chain.getIntermediates());
-    path.add(chain.getTrustAnchor());
-    final List<@Nullable TrustChainConstraints> constraints = new ArrayList<>();
-    for (final SubordinateStatementJwt statement : chain.getSubordinateStatements()) {
-      constraints.add(statement.getClaimsSet().getTrustChainConstraints());
-    }
-    final String broken = ConstraintsCheck.check(path, constraints);
+    final String broken = ConstraintsCheck.check(chain);
     if (broken != null) {
       throw new TrustChainValidationException("Constraint not satisfied: " + broken);
     }
