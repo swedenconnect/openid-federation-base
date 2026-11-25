@@ -17,12 +17,12 @@ TrustChainBuilder builder = new TrustChainBuilder(client);
 TrustChainBuildOptions options = TrustChainBuildOptions.of(trustAnchor);
 
 TrustChainBuildResult result = builder.build(entityId, options);
-TrustChain chain = result.chains().getFirst();
+TrustChain chain = result.getChains().getFirst();
 ```
 
 The options are immutable, and each `with` method gives a changed copy, so an application can keep one options object and reuse it.
 
-A build returns all chains it finds, shortest first, since a shorter chain is a natural choice when several are valid (Section 10.3). The chains are not validated: signatures and time claims must be checked before the contents of a chain are used.
+A build returns all chains it finds, shortest first, since a shorter chain is a natural choice when several are valid (Section 10.3). The chains are not validated unless the options have a validator (see [Validating while building](#validating-while-building)): signatures and time claims must be checked before the contents of a chain are used.
 
 ### Bottom-up or top-down
 
@@ -44,7 +44,7 @@ The options can tell where the subject is:
 - `withHostingEntities` gives entities that host the subject's Entity Configuration. Each is used as the subject's immediate superior: its Subordinate Statement about the subject is fetched, the subject's Entity Configuration is read from the `ec_location`, and the chain is built upward from the hosting entity. No listings are needed.
 - `withKnownPaths` gives paths from a Trust Anchor down to the subject's immediate superior, for example from a chain built earlier. Only the statements along a path are fetched.
 
-The hints are followed first, whatever the direction. If they give at least one chain, the build stops there, and the result says so (`fromHints`). A hint therefore narrows the build to what it points at. If the chains from the hints turn out not to be valid, build again without the hints. If the hints give no chain, the build goes on in the chosen direction.
+The hints are followed first, whatever the direction. If they give at least one chain, the build stops there, and the result says so (`isFromHints()`). A hint therefore narrows the build to what it points at. If the chains from the hints turn out not to be valid, build again without the hints. If the hints give no chain, the build goes on in the chosen direction.
 
 A caller that already has the subject's Entity Configuration, for example because the entity sent it, gives it with `withSubjectConfiguration` (Section 10.1). It is then used instead of fetching it, in both directions. It must be the subject's Entity Configuration, and like the other statements of a chain it is not trusted until the chain has been validated.
 
@@ -56,13 +56,71 @@ A caller that already has the subject's Entity Configuration, for example becaus
 
 `withMaxPathLength` sets the maximum number of Intermediates between the subject and the Trust Anchor, 5 by default. It is counted as `max_path_length` in Section 6.2.1.
 
-`withMaxRequests` sets the maximum number of calls to the federation client in one build, 1000 by default. Calls answered from the cache count too. When the limit is reached, the build stops and returns the chains found so far, with `requestLimitReached` set.
+`withMaxRequests` sets the maximum number of calls to the federation client in one build, 1000 by default. Calls answered from the cache count too. When the limit is reached, the build stops and returns the chains found so far, with `isRequestLimitReached()` set.
 
 The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements (Section 6.2) are checked while building. A path that breaks them cannot give a valid chain, and is given up. Top-down, this means that a branch whose constraints exclude the subject is not searched.
 
 ### Failed paths
 
 Paths that break are given up, and the build goes on with the others. Each is described by a [PathFailure](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/PathFailure.java): the entities of the path, the entity where it broke, the reason, and the `FetchError` when a fetch failed. When at least one chain is found, the failures are in the result. When no chain is found, the build throws a `TrustChainException` with the failures. A failure caused by a fetch may be temporary (Section 10.5), and a later build may succeed.
+
+## Validating Trust Chains
+
+A trust chain must be validated before its contents are used (Section 10.2). The validation starts from an entity that is trusted directly, with keys from configuration, and follows the chain down to the subject.
+
+### Trusted entities
+
+The trusted entities of one context, for example one federation, are given by an [EntityTrust](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/EntityTrust.java). It has a name, which appears in errors and logs, and holds one or more [TrustedEntity](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/TrustedEntity.java) objects, each an entity identifier with the entity's public keys. A trusted entity is typically a Trust Anchor, but can be any entity that is trusted on its own, such as an Intermediate Entity.
+
+The keys of a trusted entity are given as a JWK Set, as X.509 certificates or as public keys. Statements are verified with the key named by their `kid` header, so a certificate or a public key is given with the `kid` that the entity uses for it. A private key is an error.
+
+```java
+EntityTrust federation = EntityTrust.of("example-federation",
+    TrustedEntity.of(trustAnchor, trustAnchorJwks),
+    TrustedEntity.builder(otherTrustAnchor)
+        .certificate("key-2026", otherTrustAnchorCertificate)
+        .build());
+```
+
+An entity that takes part in several federations has one `EntityTrust` for each. `EntityTrust` is an interface, and an implementation may give new keys over time, for example after a key rollover of a Trust Anchor.
+
+### The validator
+
+[TrustChainValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidator.java) validates a chain against an `EntityTrust`. The validator itself holds no trust, so one validator serves all contexts:
+
+```java
+TrustChainValidator validator = new TrustChainValidator(clockSettings);
+validator.validate(chain, federation);
+```
+
+The chain must end at one of the trusted entities. The validation runs a list of steps, and the first problem ends it with a `TrustChainValidationException` that names the statement and the problem. The default steps run the cheap checks first and the signatures last:
+
+1. The rules for claims that parsing does not check, for example that `crit` is not empty and lists no claims defined by the specification (Section 13.4).
+2. Every claim listed in `crit` must be understood. The library understands `ec_location`.
+3. The time claims of all statements, then the signatures: the subject's Entity Configuration with its own keys, the last Entity Configuration with the configured keys of the trusted entity and with its own keys, and each statement with the keys in the statement about its issuer. A trusted entity that does not publish the key it signs with is rejected.
+
+The `constraints` of the Subordinate Statements (Section 6.2) are applied when the chain is resolved, not by the default steps. A caller that validates a chain without resolving it, for example a chain received from a resolver, can add `ConstraintsValidationStep`, which checks `max_path_length` and `naming_constraints`.
+
+### Steps of your own
+
+A federation profile may have rules of its own. They are added as steps, which implement [TrustChainValidationStep](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidationStep.java), typically after the default ones:
+
+```java
+List<TrustChainValidationStep> steps = new ArrayList<>(TrustChainValidator.defaultSteps());
+steps.add(new MyProfileStep());
+TrustChainValidator validator = new TrustChainValidator(clockSettings, steps);
+```
+
+A step that processes a claim of its own declares it with `understoodClaims()`. The claim may then be listed in `crit`. A claim can only be accepted in `crit` by a step that processes it.
+
+### Validating while building
+
+With `withValidation(validator, entityTrust)` in the build options, the builder validates each chain it finds, and only valid chains count as found. An invalid chain is reported as a failed path. This makes hints and the request limit safer: hints that give only invalid chains do not end the build, and the request limit only cuts a build short after a valid chain has been found.
+
+```java
+TrustChainBuildOptions options = TrustChainBuildOptions.of(federation)
+    .withValidation(validator, federation);
+```
 
 ## Metadata Policy
 

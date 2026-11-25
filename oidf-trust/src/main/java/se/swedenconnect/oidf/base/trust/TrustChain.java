@@ -39,6 +39,7 @@ import java.util.Objects;
  *
  * @author Martin Lindström
  */
+@SuppressWarnings("ClassCanBeRecord")
 public final class TrustChain {
 
   /** The Entity Configuration of the subject. */

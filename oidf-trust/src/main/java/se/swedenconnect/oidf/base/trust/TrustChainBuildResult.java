@@ -21,19 +21,23 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The result of a build of trust chains that found at least one chain.
+ * The result of a build of trust chains that found at least one chain. It is created by {@link TrustChainBuilder}.
  *
- * @param chains the chains found, shortest first (OpenID Federation 1.0, Section 10.3), never empty; chains of the
- *     same length are in the order they were found
- * @param failures the paths that were given up, may be empty
- * @param requestLimitReached whether the build stopped at the maximum number of requests, so that chains may have
- *     been missed
- * @param fromHints whether the chains were found by following the hints of the build options, in which case the
- *     build did not search further
  * @author Martin Lindström
  */
-public record TrustChainBuildResult(@NonNull List<TrustChain> chains, @NonNull List<PathFailure> failures,
-    boolean requestLimitReached, boolean fromHints) {
+public final class TrustChainBuildResult {
+
+  /** The chains found. */
+  private final List<TrustChain> chains;
+
+  /** The paths that were given up. */
+  private final List<PathFailure> failures;
+
+  /** Whether the build stopped at the maximum number of requests. */
+  private final boolean requestLimitReached;
+
+  /** Whether the chains were found by following the hints. */
+  private final boolean fromHints;
 
   /**
    * Constructor.
@@ -44,12 +48,53 @@ public record TrustChainBuildResult(@NonNull List<TrustChain> chains, @NonNull L
    * @param fromHints whether the chains were found by following the hints
    * @throws IllegalArgumentException if there are no chains
    */
-  public TrustChainBuildResult {
-    chains = List.copyOf(Objects.requireNonNull(chains, "chains must not be null"));
-    failures = List.copyOf(Objects.requireNonNull(failures, "failures must not be null"));
-    if (chains.isEmpty()) {
+  TrustChainBuildResult(final @NonNull List<TrustChain> chains, final @NonNull List<PathFailure> failures,
+      final boolean requestLimitReached, final boolean fromHints) {
+    this.chains = List.copyOf(Objects.requireNonNull(chains, "chains must not be null"));
+    this.failures = List.copyOf(Objects.requireNonNull(failures, "failures must not be null"));
+    if (this.chains.isEmpty()) {
       throw new IllegalArgumentException("A result must have at least one chain");
     }
+    this.requestLimitReached = requestLimitReached;
+    this.fromHints = fromHints;
+  }
+
+  /**
+   * Gets the chains found, shortest first (OpenID Federation 1.0, Section 10.3). Chains of the same length are in the
+   * order they were found.
+   *
+   * @return the chains, never empty
+   */
+  public @NonNull List<TrustChain> getChains() {
+    return this.chains;
+  }
+
+  /**
+   * Gets the paths that were given up.
+   *
+   * @return the path failures, may be empty
+   */
+  public @NonNull List<PathFailure> getFailures() {
+    return this.failures;
+  }
+
+  /**
+   * Tells whether the build stopped at the maximum number of requests, so that chains may have been missed.
+   *
+   * @return whether the request limit was reached
+   */
+  public boolean isRequestLimitReached() {
+    return this.requestLimitReached;
+  }
+
+  /**
+   * Tells whether the chains were found by following the hints of the build options, in which case the build did
+   * not search further.
+   *
+   * @return whether the chains came from the hints
+   */
+  public boolean isFromHints() {
+    return this.fromHints;
   }
 
 }

@@ -67,6 +67,7 @@ class TrustChainBuildOptionsTest {
   void invalidOptions() {
     final TrustChainBuildOptions options = TrustChainBuildOptions.of(id(TA));
     assertThatThrownBy(() -> TrustChainBuildOptions.of(List.of())).isInstanceOf(IllegalArgumentException.class);
+    //noinspection HttpUrlsUsage
     assertThatThrownBy(() -> TrustChainBuildOptions.of(id("http://ta.example.com")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> options.withKnownPaths(List.of(List.of())))

@@ -15,6 +15,7 @@
  */
 /**
  * Trust chains: building them with {@link se.swedenconnect.oidf.base.trust.TrustChainBuilder}, bottom-up or
- * top-down, and the {@link se.swedenconnect.oidf.base.trust.TrustChain} type.
+ * top-down, the {@link se.swedenconnect.oidf.base.trust.TrustChain} type, and the trusted entities of a context
+ * ({@link se.swedenconnect.oidf.base.trust.EntityTrust}). Validation is in the {@code validation} package.
  */
 package se.swedenconnect.oidf.base.trust;

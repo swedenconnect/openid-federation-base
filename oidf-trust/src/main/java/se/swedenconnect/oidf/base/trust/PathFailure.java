@@ -27,18 +27,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A path that was given up while building trust chains.
+ * A path that was given up while building trust chains. It is created by {@link TrustChainBuilder}.
  *
- * @param path the entities of the path, in the order they were visited: from the subject upward when building
- *     bottom-up, and from the Trust Anchor downward when building top-down or following a known path
- * @param entity the entity where the path broke
- * @param reason why the path was given up
- * @param message a description, for logging
- * @param fetchError the fetch error, for {@link Reason#FETCH_FAILED}, otherwise {@code null}
  * @author Martin Lindström
  */
-public record PathFailure(@NonNull List<EntityID> path, @NonNull EntityID entity, @NonNull Reason reason,
-    @NonNull String message, @Nullable FetchError fetchError) implements Serializable {
+public final class PathFailure implements Serializable {
 
   @Serial
   private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
@@ -72,9 +65,27 @@ public record PathFailure(@NonNull List<EntityID> path, @NonNull EntityID entity
     /** A top-down search from a Trust Anchor did not find the subject. */
     NOT_FOUND,
 
+    /** A chain was found, but is not valid according to the validator of the build options. */
+    INVALID_CHAIN,
+
     /** A hint of the build options cannot be used, for example a known path that holds the subject. */
     INVALID_HINT
   }
+
+  /** The entities of the path. */
+  private final List<EntityID> path;
+
+  /** The entity where the path broke. */
+  private final EntityID entity;
+
+  /** Why the path was given up. */
+  private final Reason reason;
+
+  /** A description. */
+  private final String message;
+
+  /** The fetch error, or {@code null}. */
+  private final @Nullable FetchError fetchError;
 
   /**
    * Constructor.
@@ -85,11 +96,59 @@ public record PathFailure(@NonNull List<EntityID> path, @NonNull EntityID entity
    * @param message a description
    * @param fetchError the fetch error, or {@code null}
    */
-  public PathFailure {
-    path = List.copyOf(Objects.requireNonNull(path, "path must not be null"));
-    Objects.requireNonNull(entity, "entity must not be null");
-    Objects.requireNonNull(reason, "reason must not be null");
-    Objects.requireNonNull(message, "message must not be null");
+  PathFailure(final @NonNull List<EntityID> path, final @NonNull EntityID entity, final @NonNull Reason reason,
+      final @NonNull String message, final @Nullable FetchError fetchError) {
+    this.path = List.copyOf(Objects.requireNonNull(path, "path must not be null"));
+    this.entity = Objects.requireNonNull(entity, "entity must not be null");
+    this.reason = Objects.requireNonNull(reason, "reason must not be null");
+    this.message = Objects.requireNonNull(message, "message must not be null");
+    this.fetchError = fetchError;
+  }
+
+  /**
+   * Gets the entities of the path, in the order they were visited: from the subject upward when building bottom-up,
+   * and from the Trust Anchor downward when building top-down or following a known path.
+   *
+   * @return the entities of the path
+   */
+  public @NonNull List<EntityID> getPath() {
+    return this.path;
+  }
+
+  /**
+   * Gets the entity where the path broke.
+   *
+   * @return the entity identifier
+   */
+  public @NonNull EntityID getEntity() {
+    return this.entity;
+  }
+
+  /**
+   * Gets why the path was given up.
+   *
+   * @return the reason
+   */
+  public @NonNull Reason getReason() {
+    return this.reason;
+  }
+
+  /**
+   * Gets a description of the failure, for logging.
+   *
+   * @return the description
+   */
+  public @NonNull String getMessage() {
+    return this.message;
+  }
+
+  /**
+   * Gets the fetch error, for {@link Reason#FETCH_FAILED}.
+   *
+   * @return the fetch error, or {@code null} for other reasons
+   */
+  public @Nullable FetchError getFetchError() {
+    return this.fetchError;
   }
 
   /**

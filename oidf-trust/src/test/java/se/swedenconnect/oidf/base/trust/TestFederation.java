@@ -15,6 +15,8 @@
  */
 package se.swedenconnect.oidf.base.trust;
 
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
@@ -45,6 +47,7 @@ import java.net.URI;
 import java.security.KeyPairGenerator;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -62,11 +65,11 @@ import java.util.Set;
  *
  * @author Martin Lindström
  */
-class TestFederation implements FederationClient {
+public class TestFederation implements FederationClient {
 
-  static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
+  public static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
 
-  static final ClockSettings CLOCK = ClockSettings.defaults().withClock(Clock.fixed(NOW, ZoneOffset.UTC));
+  public static final ClockSettings CLOCK = ClockSettings.defaults().withClock(Clock.fixed(NOW, ZoneOffset.UTC));
 
   private final Map<EntityID, CredentialFederationEntityKeys> keys = new HashMap<>();
 
@@ -82,6 +85,10 @@ class TestFederation implements FederationClient {
 
   private final List<String> calls = new ArrayList<>();
 
+  private final Map<EntityID, String> criticalClaims = new HashMap<>();
+
+  private final Set<List<EntityID>> expired = new HashSet<>();
+
   /**
    * How a superior registers a subordinate.
    */
@@ -92,14 +99,14 @@ class TestFederation implements FederationClient {
   /**
    * Registers a subordinate, and adds the superior to the subordinate's {@code authority_hints}.
    */
-  TestFederation subordinate(final String superior, final String subject) {
+  public TestFederation subordinate(final String superior, final String subject) {
     return this.subordinate(superior, subject, null);
   }
 
   /**
    * Registers a subordinate with constraints.
    */
-  TestFederation subordinate(final String superior, final String subject,
+  public TestFederation subordinate(final String superior, final String subject,
       final @Nullable TrustChainConstraints constraints) {
     this.register(superior, subject, new Subordinate(constraints, null, null));
     this.authorityHints.computeIfAbsent(id(subject), k -> new ArrayList<>()).add(id(superior));
@@ -110,7 +117,7 @@ class TestFederation implements FederationClient {
    * Registers a subordinate whose Entity Configuration is hosted by the superior, with an {@code https} or data URL
    * {@code ec_location}, and is not published at the configuration endpoint.
    */
-  TestFederation hosted(final String superior, final String subject, final boolean dataUrl) {
+  public TestFederation hosted(final String superior, final String subject, final boolean dataUrl) {
     this.hosted.add(id(subject));
     this.authorityHints.computeIfAbsent(id(subject), k -> new ArrayList<>()).add(id(superior));
     final String ecLocation = dataUrl
@@ -123,15 +130,14 @@ class TestFederation implements FederationClient {
   /**
    * Makes the superior's statement about the subject be about another entity.
    */
-  TestFederation wrongStatementSubject(final String superior, final String subject, final String other) {
+  public void wrongStatementSubject(final String superior, final String subject, final String other) {
     this.register(superior, subject, new Subordinate(null, null, id(other)));
-    return this;
   }
 
   /**
    * Adds an authority hint without the superior knowing the entity.
    */
-  TestFederation authorityHint(final String entity, final String superior) {
+  public TestFederation authorityHint(final String entity, final String superior) {
     this.authorityHints.computeIfAbsent(id(entity), k -> new ArrayList<>()).add(id(superior));
     return this;
   }
@@ -139,35 +145,74 @@ class TestFederation implements FederationClient {
   /**
    * Makes all requests to an entity fail.
    */
-  TestFederation unavailable(final String entity) {
+  public void unavailable(final String entity) {
     this.unavailable.add(id(entity));
-    return this;
   }
 
   /**
    * Makes the listing endpoint of an entity reject the {@code intermediate} filter.
    */
-  TestFederation noIntermediateFilter(final String entity) {
+  public void noIntermediateFilter(final String entity) {
     this.noIntermediateFilter.add(id(entity));
-    return this;
+  }
+
+  /**
+   * Makes the Entity Configuration of an entity hold a claim of its own, listed in {@code crit}.
+   */
+  public void criticalClaim(final String entity, final String claimName) {
+    this.criticalClaims.put(id(entity), claimName);
+  }
+
+  /**
+   * Makes the superior's statement about the subject expired.
+   */
+  public void expired(final String superior, final String subject) {
+    this.expired.add(List.of(id(superior), id(subject)));
+  }
+
+  /**
+   * Gives an entity new keys, which statements built after this call use.
+   */
+  public void newKeys(final String entity) {
+    this.keys.remove(id(entity));
+  }
+
+  /**
+   * Gives the trusted entity for an entity, with its current public keys.
+   */
+  public TrustedEntity trusted(final String entity) {
+    return TrustedEntity.of(id(entity), this.keys(id(entity)).getJwkSet());
+  }
+
+  /**
+   * Signs claims as an entity, for statements that the builders do not produce.
+   */
+  public String sign(final String entity, final Map<String, Object> claims) {
+    try {
+      return this.keys(id(entity)).sign(JWTClaimsSet.parse(claims),
+          new JOSEObjectType("entity-statement+jwt")).serialize();
+    }
+    catch (final Exception e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   /**
    * Gives the calls made, as {@code <kind> <entity> [<subject>]}.
    */
-  List<String> calls() {
+  public List<String> calls() {
     return List.copyOf(this.calls);
   }
 
-  static EntityID id(final String entityId) {
+  public static EntityID id(final String entityId) {
     return new EntityID(entityId);
   }
 
-  static List<EntityID> ids(final String... entityIds) {
+  public static List<EntityID> ids(final String... entityIds) {
     return java.util.Arrays.stream(entityIds).map(EntityID::new).toList();
   }
 
-  EntityConfigurationJwt buildEntityConfiguration(final EntityID entityId) {
+  public EntityConfigurationJwt buildEntityConfiguration(final EntityID entityId) {
     final List<EntityID> hints = this.authorityHints.getOrDefault(entityId, List.of());
     final Map<String, Object> federationEntity = new LinkedHashMap<>();
     if (this.subordinates.containsKey(entityId)) {
@@ -177,19 +222,23 @@ class TestFederation implements FederationClient {
     else {
       federationEntity.put("organization_name", "Leaf");
     }
+    final String critical = this.criticalClaims.get(entityId);
     try {
       if (hints.isEmpty()) {
-        return new TrustAnchorEntityConfigurationBuilder(entityId, this.keys(entityId))
-            .clockSettings(CLOCK).metadata(EntityType.FEDERATION_ENTITY, federationEntity).build();
+        final TrustAnchorEntityConfigurationBuilder builder =
+            new TrustAnchorEntityConfigurationBuilder(entityId, this.keys(entityId))
+                .clockSettings(CLOCK).metadata(EntityType.FEDERATION_ENTITY, federationEntity);
+        return critical != null ? builder.criticalClaim(critical, true).build() : builder.build();
       }
       if (this.subordinates.containsKey(entityId)) {
-        return new IntermediateEntityConfigurationBuilder(entityId, this.keys(entityId))
-            .clockSettings(CLOCK).authorityHints(hints).metadata(EntityType.FEDERATION_ENTITY, federationEntity)
-            .build();
+        final IntermediateEntityConfigurationBuilder builder =
+            new IntermediateEntityConfigurationBuilder(entityId, this.keys(entityId))
+                .clockSettings(CLOCK).authorityHints(hints).metadata(EntityType.FEDERATION_ENTITY, federationEntity);
+        return critical != null ? builder.criticalClaim(critical, true).build() : builder.build();
       }
-      return new LeafEntityConfigurationBuilder(entityId, this.keys(entityId))
-          .clockSettings(CLOCK).authorityHints(hints).metadata(EntityType.FEDERATION_ENTITY, federationEntity)
-          .build();
+      final LeafEntityConfigurationBuilder builder = new LeafEntityConfigurationBuilder(entityId, this.keys(entityId))
+          .clockSettings(CLOCK).authorityHints(hints).metadata(EntityType.FEDERATION_ENTITY, federationEntity);
+      return critical != null ? builder.criticalClaim(critical, true).build() : builder.build();
     }
     catch (final Exception e) {
       throw new IllegalStateException(e);
@@ -224,7 +273,9 @@ class TestFederation implements FederationClient {
     try {
       final SubordinateStatementBuilder builder = new SubordinateStatementBuilder(superior, statementSubject,
           this.keys(statementSubject).getJwkSet(), this.keys(superior))
-          .clockSettings(CLOCK)
+          .clockSettings(this.expired.contains(List.of(superior, subject))
+              ? ClockSettings.defaults().withClock(Clock.fixed(NOW.minus(Duration.ofDays(8)), ZoneOffset.UTC))
+              : CLOCK)
           .constraints(subordinate.constraints());
       if (subordinate.ecLocation() != null) {
         builder.ecLocation(URI.create(subordinate.ecLocation()));

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.trust;
+package se.swedenconnect.oidf.base.trust.validation;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
@@ -26,8 +26,8 @@ import java.util.Locale;
 
 /**
  * Checks the {@code max_path_length} and {@code naming_constraints} constraints of the Subordinate Statements of a
- * path (OpenID Federation 1.0, Sections 6.2.1 and 6.2.2). Used both while building trust chains, to give up paths
- * early, and when validating them.
+ * path (OpenID Federation 1.0, Sections 6.2.1 and 6.2.2). It is shared by the trust chain builder, which uses it to
+ * give up paths early, and by {@link ConstraintsValidationStep}, so that both apply the same rules.
  * <p>
  * The {@code allowed_entity_types} constraint is not checked here. It does not make a chain invalid; it removes
  * metadata of other Entity Types from the subject's metadata (Section 6.2.3), which is part of resolving metadata.
@@ -35,7 +35,7 @@ import java.util.Locale;
  *
  * @author Martin Lindström
  */
-final class ConstraintsCheck {
+public final class ConstraintsCheck {
 
   private ConstraintsCheck() {
   }
@@ -58,7 +58,7 @@ final class ConstraintsCheck {
    * @param constraints the constraints of the statements of the path, one fewer than the entities
    * @return a description of the first constraint that fails, or {@code null} if all pass
    */
-  static @Nullable String check(final @NonNull List<EntityID> path,
+  public static @Nullable String check(final @NonNull List<EntityID> path,
       final @NonNull List<@Nullable TrustChainConstraints> constraints) {
     if (constraints.size() != path.size() - 1) {
       throw new IllegalArgumentException("There must be one constraints value for each statement of the path");
