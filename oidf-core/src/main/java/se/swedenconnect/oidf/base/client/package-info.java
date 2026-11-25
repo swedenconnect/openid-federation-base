@@ -16,6 +16,7 @@
 /**
  * The federation client: the {@link se.swedenconnect.oidf.base.client.FederationClient} interface for the endpoints of
  * OpenID Federation 1.0, the {@link se.swedenconnect.oidf.base.client.AbstractFederationClient} base class with the
- * logic shared by all implementations, and implementations on {@code java.net.http} and Apache HttpClient.
+ * logic shared by all implementations, and implementations on {@code java.net.http} and Apache HttpClient. The
+ * {@link se.swedenconnect.oidf.base.client.TrustMarkFetcher} fetches and checks trust marks.
  */
 package se.swedenconnect.oidf.base.client;

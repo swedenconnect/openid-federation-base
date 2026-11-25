@@ -54,6 +54,20 @@ EntityConfigurationJwt configuration = new LeafEntityConfigurationBuilder(entity
 
 The `jwks` claim is the published keys of the `FederationEntityKeys`. A statement is valid for 7 days unless another lifetime is set with `lifetime`, and the issue time comes from the clock of the `ClockSettings` given with `clockSettings`. `build()` gives the statement as the same type that parsing gives, and fails with an `IllegalStateException` if a required claim is missing.
 
+### Trust Marks from Their Issuers
+
+An entity normally gets its trust marks from the trust mark endpoint of each issuer. [TrustMarkFetcher](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/TrustMarkFetcher.java) fetches a trust mark through a `FederationClient`, so the client's caching applies, and checks it before it is returned:
+
+```java
+TrustMarkFetcher fetcher = new TrustMarkFetcher(client, clockSettings);
+
+builder.trustMark(fetcher.fetch(issuer, trustMarkType, entityId));
+```
+
+The trust mark must have the requested issuer, subject and trust mark type, a valid signature with the keys in the issuer's Entity Configuration, and valid time claims. The issuer is not validated through a trust chain, and a delegation in the trust mark is not checked, since that needs the Trust Anchor. The entities that read the trust mark make those checks. The issuer must always be given.
+
+Each fetch fails on its own with a `FederationFetchException` or a `FederationValidationException`, so the application decides whether an Entity Configuration is built without a trust mark that could not be obtained, or not at all.
+
 ### Claims of Your Own
 
 A claim that the specification does not define for the statement is added with `claim(name, value)`. If the recipient must understand it, use `criticalClaim(name, value)` instead, and the claim is listed in `crit`. The builder writes `crit` itself, and leaves it out when no claim is critical. Claims that the specification defines are set with the named methods, and `claim` rejects them.
