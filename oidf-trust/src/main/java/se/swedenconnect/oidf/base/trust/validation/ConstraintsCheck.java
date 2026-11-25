@@ -18,9 +18,12 @@ package se.swedenconnect.oidf.base.trust.validation;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
+import se.swedenconnect.oidf.base.trust.TrustChain;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -38,6 +41,27 @@ import java.util.Locale;
 public final class ConstraintsCheck {
 
   private ConstraintsCheck() {
+  }
+
+  /**
+   * Checks the constraints of the Subordinate Statements of a trust chain.
+   *
+   * @param chain the trust chain
+   * @return a description of the first constraint that fails, or {@code null} if all pass
+   */
+  public static @Nullable String check(final @NonNull TrustChain chain) {
+    if (chain.getSubordinateStatements().isEmpty()) {
+      return null;
+    }
+    final List<EntityID> path = new ArrayList<>();
+    path.add(chain.getSubject());
+    path.addAll(chain.getIntermediates());
+    path.add(chain.getTrustAnchor());
+    final List<@Nullable TrustChainConstraints> constraints = new ArrayList<>();
+    for (final SubordinateStatementJwt statement : chain.getSubordinateStatements()) {
+      constraints.add(statement.getClaimsSet().getTrustChainConstraints());
+    }
+    return check(path, constraints);
   }
 
   /**

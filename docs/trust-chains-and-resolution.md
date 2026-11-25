@@ -122,6 +122,32 @@ TrustChainBuildOptions options = TrustChainBuildOptions.of(federation)
     .withValidation(validator, federation);
 ```
 
+## Resolving Metadata
+
+The metadata of a trust chain's subject is its own metadata, adjusted by its superiors (Section 6.1). [MetadataResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/MetadataResolver.java) resolves it for a chain that has been validated:
+
+```java
+ResolvedMetadata resolved = new MetadataResolver().resolve(chain);
+Map<String, Object> rp = resolved.getMetadata(EntityType.OPENID_RELYING_PARTY);
+```
+
+The result holds the metadata per Entity Type, as maps. For the Entity Types that have a Nimbus metadata class, the metadata can also be read as that class:
+
+```java
+OIDCProviderMetadata op = resolved.getMetadata(EntityType.OPENID_PROVIDER, OIDCProviderMetadata.class);
+```
+
+The class must be the one for the Entity Type, for example `OIDCClientMetadata` for `openid_relying_party`, and parsing fails if a parameter the class requires is missing. Use these objects for reading only: the Nimbus classes add default values when written as JSON.
+
+Resolution goes through these steps:
+
+1. The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements are checked (Section 6.2).
+2. The metadata in the subject's Entity Configuration is taken, and the parameters in the `metadata` claim of the Subordinate Statement about the subject override it, for the Entity Types the subject has.
+3. Entity Types that an `allowed_entity_types` constraint does not allow are removed, but never `federation_entity` (Section 6.2.3). If that leaves no Entity Type other than `federation_entity`, there is no usable metadata, and resolution fails.
+4. The metadata policies of the Subordinate Statements are combined per Entity Type, from the Trust Anchor down, and the result is applied (Section 6.1.4). The operators listed in `metadata_policy_crit` in any statement of the chain must be understood wherever they are used in the chain.
+
+A constraint that is not satisfied, a policy that cannot be parsed or combined, or metadata that does not comply with the policy makes the chain invalid, and gives a `MetadataResolutionException`.
+
 ## Metadata Policy
 
 A Subordinate Statement may hold a metadata policy that its superior applies to the metadata of the subordinate (OpenID Federation 1.0, [Section 6.1](https://openid.net/specs/openid-federation-1_0.html#section-6.1)). The policies of all Subordinate Statements in a trust chain are combined, and the combined policy is applied to the metadata in the subject's Entity Configuration.
