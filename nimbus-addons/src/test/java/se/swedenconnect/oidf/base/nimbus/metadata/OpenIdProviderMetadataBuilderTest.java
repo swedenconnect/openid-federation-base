@@ -145,6 +145,25 @@ class OpenIdProviderMetadataBuilderTest {
     assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class);
     builder.jwksUri(null).subjectTypesSupported(List.of(SubjectType.PUBLIC));
     assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(builder::buildMap).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void buildMapGivesOnlyAssignedParameters() {
+    final OpenIdProviderMetadataBuilder builder = new OpenIdProviderMetadataBuilder(new Issuer(OP))
+        .subjectTypesSupported(List.of(SubjectType.PUBLIC))
+        .jwksUri(URI.create(OP + "/jwks"))
+        .claimsParameterSupported(false);
+
+    // Nimbus adds request_uri_parameter_supported and drops claims_parameter_supported=false
+    assertThat(builder.build().toJSONObject())
+        .containsKey("request_uri_parameter_supported")
+        .doesNotContainKey("claims_parameter_supported");
+
+    final Map<String, Object> map = builder.buildMap();
+    assertThat(map).isEqualTo(builder.toMap())
+        .containsEntry("claims_parameter_supported", false)
+        .doesNotContainKey("request_uri_parameter_supported");
   }
 
 }

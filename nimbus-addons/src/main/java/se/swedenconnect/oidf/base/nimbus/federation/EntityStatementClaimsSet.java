@@ -178,6 +178,40 @@ public abstract class EntityStatementClaimsSet
   }
 
   /**
+   * Sets the metadata for one Entity Type. The metadata is written as given.
+   *
+   * @param entityType the Entity Type
+   * @param metadata the metadata, or {@code null} to remove the metadata for the Entity Type
+   */
+  public void setMetadata(final @NonNull EntityType entityType, final @Nullable Map<String, Object> metadata) {
+    Objects.requireNonNull(entityType, "entityType must not be null");
+    final Map<String, Object> claim = new LinkedHashMap<>();
+    final Map<String, Map<String, Object>> current = this.getMetadata();
+    if (current != null) {
+      claim.putAll(current);
+    }
+    if (metadata == null) {
+      claim.remove(entityType.getValue());
+    }
+    else {
+      claim.put(entityType.getValue(), new LinkedHashMap<>(metadata));
+    }
+    this.setClaim(METADATA_CLAIM_NAME, claim.isEmpty() ? null : claim);
+  }
+
+  /**
+   * Sets the metadata for one Entity Type. Overrides the method of the Nimbus class, which writes a {@code null}
+   * value instead of removing the metadata, so that it works as {@link #setMetadata(EntityType, Map)}.
+   *
+   * @param entityType the Entity Type
+   * @param metadata the metadata, or {@code null} to remove the metadata for the Entity Type
+   */
+  @Override
+  public void setMetadata(final @NonNull EntityType entityType, final net.minidev.json.@Nullable JSONObject metadata) {
+    this.setMetadata(entityType, (Map<String, Object>) metadata);
+  }
+
+  /**
    * Gets the {@code trust_anchor} claim of an Explicit Registration response.
    *
    * @return the Trust Anchor, or {@code null}

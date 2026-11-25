@@ -20,7 +20,6 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkClaimsSet;
 
@@ -69,8 +68,14 @@ public class TrustMarkJwt extends AbstractFederationJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull TrustMarkClaimsSet getClaimsSet() {
+  protected @NonNull TrustMarkClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull TrustMarkClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(TrustMarkClaimsSet::new);
   }
 
   /**

@@ -280,6 +280,33 @@ class EntityStatementClaimsSetTest {
   }
 
   @Test
+  void metadataAndPolicyFromMaps() throws Exception {
+    final SubordinateStatementClaimsSet ss = new SubordinateStatementClaimsSet(new EntityID(IM), new EntityID(LEAF),
+        new Date(NOW * 1000), new Date((NOW + 60) * 1000), new JWKSet(KEY));
+    final Map<String, Object> rp = Map.of("client_name", "RP", "require_auth_time", false);
+    final Map<String, Object> policy = Map.of("client_name", Map.of("value", "RP"));
+    ss.setMetadata(EntityType.OPENID_RELYING_PARTY, rp);
+    ss.setMetadata(EntityType.FEDERATION_ENTITY, Map.of("organization_name", "Org"));
+    ss.setMetadataPolicies(Map.of("openid_relying_party", policy,
+        "federation_entity", Map.of("contacts", Map.of("add", List.of("a@example.com")))));
+
+    final SubordinateStatementClaimsSet parsed = new SubordinateStatementClaimsSet(ss.toJWTClaimsSet());
+    assertThat(parsed.getMetadata("openid_relying_party")).isEqualTo(rp);
+    assertThat(parsed.getMetadata()).containsOnlyKeys("openid_relying_party", "federation_entity");
+    assertThat(parsed.getMetadataPolicies()).containsEntry("openid_relying_party", policy)
+        .containsOnlyKeys("openid_relying_party", "federation_entity");
+
+    ss.setMetadata(EntityType.FEDERATION_ENTITY, null);
+    assertThat(ss.getMetadata()).containsOnlyKeys("openid_relying_party");
+    ss.setMetadata(EntityType.OPENID_RELYING_PARTY, null);
+    ss.setMetadataPolicies(Map.of());
+    assertThat(ss.toJWTClaimsSet().getClaims()).doesNotContainKey("metadata_policy");
+    ss.setMetadataPolicies(Map.of("openid_relying_party", policy));
+    ss.setMetadataPolicies(null);
+    assertThat(ss.toJWTClaimsSet().getClaims()).doesNotContainKeys("metadata", "metadata_policy");
+  }
+
+  @Test
   void deprecatedSettersWriteFinalClaimNames() throws Exception {
     final EntityConfigurationClaimsSet ec = new EntityConfigurationClaimsSet(new EntityID(TA),
         new Date(NOW * 1000), new Date((NOW + 60) * 1000), new JWKSet(KEY));

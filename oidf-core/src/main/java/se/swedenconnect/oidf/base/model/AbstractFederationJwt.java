@@ -154,11 +154,18 @@ public abstract class AbstractFederationJwt {
   }
 
   /**
-   * Gets the claims of the JWT.
+   * Gets a copy of the claims of the JWT. Changes to the copy do not affect the JWT.
    *
    * @return the claims set
    */
   public abstract @NonNull CommonClaimsSet getClaimsSet();
+
+  /**
+   * Gets the claims set that was parsed with the JWT, for reading claims within the class. It must not be changed.
+   *
+   * @return the claims set
+   */
+  protected abstract @NonNull CommonClaimsSet claims();
 
   /**
    * Gets the {@code iss} claim.
@@ -166,7 +173,7 @@ public abstract class AbstractFederationJwt {
    * @return the issuer
    */
   public @NonNull EntityID getIssuer() {
-    return new EntityID(this.getClaimsSet().getIssuer());
+    return new EntityID(this.claims().getIssuer());
   }
 
   /**
@@ -175,7 +182,7 @@ public abstract class AbstractFederationJwt {
    * @return the issue time
    */
   public @NonNull Instant getIssueTime() {
-    return this.getClaimsSet().getIssueTime().toInstant();
+    return this.claims().getIssueTime().toInstant();
   }
 
   /**
@@ -184,8 +191,26 @@ public abstract class AbstractFederationJwt {
    * @return the expiration time, or {@code null} if the JWT has none
    */
   public @Nullable Instant getExpirationTime() {
-    final Date exp = this.getClaimsSet().getDateClaim("exp");
+    final Date exp = this.claims().getDateClaim("exp");
     return exp == null ? null : exp.toInstant();
+  }
+
+  /**
+   * Creates a new claims set from the payload of the JWT, which was validated when the JWT was parsed. Used by
+   * {@link #getClaimsSet()}.
+   *
+   * @param parser parses the claims set
+   * @param <C> the type of the claims set
+   * @return a new claims set
+   * @throws IllegalStateException if the claims are not valid, which cannot happen after a successful parse
+   */
+  protected <C extends CommonClaimsSet> @NonNull C copyClaimsSet(final @NonNull ClaimsSetParser<C> parser) {
+    try {
+      return parser.parse(JWTClaimsSet.parse(this.signedJwt.getPayload().toString()));
+    }
+    catch (final ParseException | com.nimbusds.oauth2.sdk.ParseException e) {
+      throw new IllegalStateException("Claims that were validated when parsed are not valid: " + e.getMessage(), e);
+    }
   }
 
   /**

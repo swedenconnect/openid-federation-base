@@ -19,7 +19,6 @@ import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
-import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkDelegationClaimsSet;
 
@@ -62,8 +61,14 @@ public class TrustMarkDelegationJwt extends AbstractFederationJwt {
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull TrustMarkDelegationClaimsSet getClaimsSet() {
+  protected @NonNull TrustMarkDelegationClaimsSet claims() {
     return this.claimsSet;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull TrustMarkDelegationClaimsSet getClaimsSet() {
+    return this.copyClaimsSet(TrustMarkDelegationClaimsSet::new);
   }
 
   /**
