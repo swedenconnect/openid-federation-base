@@ -35,7 +35,7 @@ class FetchErrorTest {
   @Test
   void factories() {
     assertThat(FetchError.httpStatus(404, "Not found"))
-        .isEqualTo(new FetchError(FetchError.Type.HTTP_STATUS, 404, "Not found"));
+        .isEqualTo(new FetchError(FetchError.Type.HTTP_STATUS, 404, null, "Not found"));
     assertThat(FetchError.timeout("t").type()).isEqualTo(FetchError.Type.TIMEOUT);
     assertThat(FetchError.connectionError("c").type()).isEqualTo(FetchError.Type.CONNECTION_ERROR);
     assertThat(FetchError.invalidResponse("i").type()).isEqualTo(FetchError.Type.INVALID_RESPONSE);
@@ -44,7 +44,7 @@ class FetchErrorTest {
 
   @Test
   void httpStatusRequired() {
-    assertThatThrownBy(() -> new FetchError(FetchError.Type.HTTP_STATUS, null, "x"))
+    assertThatThrownBy(() -> new FetchError(FetchError.Type.HTTP_STATUS, null, null, "x"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

@@ -61,6 +61,9 @@ public final class CacheEntry {
   /** The JSON member for the HTTP status, within the last error. */
   private static final String ERROR_HTTP_STATUS = "http_status";
 
+  /** The JSON member for the error code of an error response, within the last error. */
+  private static final String ERROR_CODE = "error_code";
+
   /** The JSON member for the error message, within the last error. */
   private static final String ERROR_MESSAGE = "message";
 
@@ -192,6 +195,9 @@ public final class CacheEntry {
       if (error.httpStatus() != null) {
         errorJson.put(ERROR_HTTP_STATUS, error.httpStatus());
       }
+      if (error.errorCode() != null) {
+        errorJson.put(ERROR_CODE, error.errorCode());
+      }
       errorJson.put(ERROR_MESSAGE, error.message());
       errorJson.put(ERROR_TIME, lastError.time().getEpochSecond());
       errorJson.put(ERROR_RETRY_AFTER, lastError.retryAfter().getEpochSecond());
@@ -247,7 +253,8 @@ public final class CacheEntry {
         : JSONObjectUtils.getInt(json, ERROR_HTTP_STATUS);
     final FetchError error;
     try {
-      error = new FetchError(FetchError.Type.valueOf(type), httpStatus, message);
+      error = new FetchError(FetchError.Type.valueOf(type), httpStatus, JSONObjectUtils.getString(json, ERROR_CODE),
+          message);
     }
     catch (final IllegalArgumentException e) {
       throw new ParseException("Invalid %s: %s".formatted(LAST_ERROR, e.getMessage()), 0);
