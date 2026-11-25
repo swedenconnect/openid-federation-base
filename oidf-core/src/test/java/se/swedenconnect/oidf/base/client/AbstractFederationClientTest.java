@@ -142,6 +142,7 @@ class AbstractFederationClientTest {
     final FetchError error = this.assertError(() -> this.client.entityConfiguration(LEAF_ID),
         FetchError.Type.HTTP_STATUS);
     assertThat(error.httpStatus()).isEqualTo(404);
+    assertThat(error.errorCode()).isEqualTo("not_found");
     assertThat(error.message()).isEqualTo("not_found from %s: Unknown entity".formatted(LEAF_EC));
 
     this.client.respond(LEAF_EC, new AbstractFederationClient.HttpResult(400, "application/json",
@@ -150,8 +151,10 @@ class AbstractFederationClientTest {
         .message()).isEqualTo("invalid_request from %s".formatted(LEAF_EC));
 
     this.client.respond(LEAF_EC, new AbstractFederationClient.HttpResult(503, "text/html", "<html></html>"));
-    assertThat(this.assertError(() -> this.client.entityConfiguration(LEAF_ID), FetchError.Type.HTTP_STATUS)
-        .message()).isEqualTo("HTTP status 503 from %s".formatted(LEAF_EC));
+    final FetchError noCode = this.assertError(() -> this.client.entityConfiguration(LEAF_ID),
+        FetchError.Type.HTTP_STATUS);
+    assertThat(noCode.message()).isEqualTo("HTTP status 503 from %s".formatted(LEAF_EC));
+    assertThat(noCode.errorCode()).isNull();
 
     this.client.respond(LEAF_EC, new AbstractFederationClient.HttpResult(302, null, null));
     assertThat(this.assertError(() -> this.client.entityConfiguration(LEAF_ID), FetchError.Type.HTTP_STATUS)

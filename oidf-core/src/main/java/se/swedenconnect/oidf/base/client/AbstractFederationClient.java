@@ -894,7 +894,7 @@ public abstract class AbstractFederationClient implements FederationClient {
           isTimeout(e) ? FetchError.timeout(message) : FetchError.connectionError(message), e);
     }
     if (result.status() != 200) {
-      throw new FederationFetchException(FetchError.httpStatus(result.status(), errorMessage(uri, result)));
+      throw new FederationFetchException(httpStatusError(uri, result));
     }
     if (!isMediaType(result.contentType(), contentType)) {
       log.warn("Response from {} has Content-Type {}, expected {}", uri, result.contentType(), contentType);
@@ -927,29 +927,32 @@ public abstract class AbstractFederationClient implements FederationClient {
   }
 
   /**
-   * Gives the message for an error response: the {@code error} and {@code error_description} of a JSON error
-   * response, or the status.
+   * Creates the error for a response with an HTTP status that is not a success. If the body is a JSON error response
+   * (OpenID Federation 1.0, Section 8.9), its {@code error} code is kept, and the message holds the code and the
+   * description.
    *
-   * @param uri the URL
-   * @param result the response
-   * @return the message
+   * @param uri the URL that was called
+   * @param result the result
+   * @return the error
    */
-  private static @NonNull String errorMessage(final @NonNull URI uri, final @NonNull HttpResult result) {
+  private static @NonNull FetchError httpStatusError(final @NonNull URI uri, final @NonNull HttpResult result) {
     if (result.body() != null) {
       try {
         final Map<String, Object> error = JSONObjectUtils.parse(result.body());
         if (error.get("error") instanceof final String code) {
-          return error.get("error_description") instanceof final String description
-              ? "%s from %s: %s".formatted(code, uri, description)
-              : "%s from %s".formatted(code, uri);
+          return FetchError.httpStatus(result.status(), code,
+              error.get("error_description") instanceof final String description
+                  ? "%s from %s: %s".formatted(code, uri, description)
+                  : "%s from %s".formatted(code, uri));
         }
       }
       catch (final ParseException e) {
         // Not a JSON error response
       }
     }
-    return "HTTP status %d from %s".formatted(result.status(), uri);
+    return FetchError.httpStatus(result.status(), "HTTP status %d from %s".formatted(result.status(), uri));
   }
+
 
   /**
    * Tells whether an exception, or one of its causes, is a timeout.

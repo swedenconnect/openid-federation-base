@@ -60,8 +60,13 @@ class CacheEntryTest {
 
     final CacheEntry timeout = new CacheEntry("[]", CacheEntryMetadata.fetched(NOW.plusSeconds(3600), NOW)
         .withLastError(new CacheEntryMetadata.LastError(FetchError.timeout("Timed out"), NOW, NOW.plusSeconds(30))));
-    assertThat(timeout.serialize()).doesNotContain("http_status");
+    assertThat(timeout.serialize()).doesNotContain("http_status", "error_code");
     assertThat(CacheEntry.parse(timeout.serialize())).isEqualTo(timeout);
+
+    final CacheEntry withCode = new CacheEntry(null, CacheEntryMetadata.failed(new CacheEntryMetadata.LastError(
+        FetchError.httpStatus(400, "unsupported_parameter", "Unsupported"), NOW, NOW.plusSeconds(30))));
+    assertThat(withCode.serialize()).contains("\"http_status\":400,\"error_code\":\"unsupported_parameter\"");
+    assertThat(CacheEntry.parse(withCode.serialize())).isEqualTo(withCode);
   }
 
   @Test

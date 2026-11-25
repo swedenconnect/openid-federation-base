@@ -139,7 +139,7 @@ class TrustMarkFetcherTest {
   @Test
   void fetchError() throws Exception {
     final FederationFetchException error = new FederationFetchException(
-        new FetchError(FetchError.Type.NO_ENDPOINT, null, "No endpoint"));
+        new FetchError(FetchError.Type.NO_ENDPOINT, null, null, "No endpoint"));
     when(this.client.trustMark(this.tmiConfiguration, TYPE, LEAF)).thenThrow(error);
     assertThatThrownBy(() -> this.fetcher.fetch(TMI, TYPE, LEAF)).isSameAs(error);
   }

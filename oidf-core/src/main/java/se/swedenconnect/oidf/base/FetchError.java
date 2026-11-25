@@ -27,11 +27,13 @@ import java.util.Objects;
  *
  * @param type the kind of failure
  * @param httpStatus the HTTP status code, for {@link Type#HTTP_STATUS}
+ * @param errorCode the {@code error} code of an error response (OpenID Federation 1.0, Section 8.9), for
+ *     {@link Type#HTTP_STATUS}, or {@code null} if the response had none
  * @param message a description of the failure, for logging
  * @author Martin Lindström
  */
-public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonNull String message)
-    implements Serializable {
+public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @Nullable String errorCode,
+    @NonNull String message) implements Serializable {
 
   @Serial
   private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
@@ -65,6 +67,7 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    *
    * @param type the kind of failure
    * @param httpStatus the HTTP status code, required for {@link Type#HTTP_STATUS}
+   * @param errorCode the {@code error} code of an error response, or {@code null}
    * @param message a description of the failure
    * @throws IllegalArgumentException if the HTTP status code is missing for {@link Type#HTTP_STATUS}
    */
@@ -84,7 +87,20 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    * @return the error
    */
   public static @NonNull FetchError httpStatus(final int httpStatus, final @NonNull String message) {
-    return new FetchError(Type.HTTP_STATUS, httpStatus, message);
+    return httpStatus(httpStatus, null, message);
+  }
+
+  /**
+   * Creates an error for an HTTP status that is not a success, with the {@code error} code of the response.
+   *
+   * @param httpStatus the HTTP status code
+   * @param errorCode the {@code error} code of the response, or {@code null}
+   * @param message a description of the failure
+   * @return the error
+   */
+  public static @NonNull FetchError httpStatus(final int httpStatus, final @Nullable String errorCode,
+      final @NonNull String message) {
+    return new FetchError(Type.HTTP_STATUS, httpStatus, errorCode, message);
   }
 
   /**
@@ -94,7 +110,7 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    * @return the error
    */
   public static @NonNull FetchError timeout(final @NonNull String message) {
-    return new FetchError(Type.TIMEOUT, null, message);
+    return new FetchError(Type.TIMEOUT, null, null, message);
   }
 
   /**
@@ -104,7 +120,7 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    * @return the error
    */
   public static @NonNull FetchError connectionError(final @NonNull String message) {
-    return new FetchError(Type.CONNECTION_ERROR, null, message);
+    return new FetchError(Type.CONNECTION_ERROR, null, null, message);
   }
 
   /**
@@ -114,7 +130,7 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    * @return the error
    */
   public static @NonNull FetchError invalidResponse(final @NonNull String message) {
-    return new FetchError(Type.INVALID_RESPONSE, null, message);
+    return new FetchError(Type.INVALID_RESPONSE, null, null, message);
   }
 
   /**
@@ -124,7 +140,7 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @NonN
    * @return the error
    */
   public static @NonNull FetchError noEndpoint(final @NonNull String message) {
-    return new FetchError(Type.NO_ENDPOINT, null, message);
+    return new FetchError(Type.NO_ENDPOINT, null, null, message);
   }
 
   /**

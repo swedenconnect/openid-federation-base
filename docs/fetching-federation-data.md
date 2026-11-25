@@ -76,7 +76,7 @@ When the client is given a cache store, it caches its responses, refreshes them 
 
 A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 
-- `HTTP_STATUS` – the endpoint answered with another status than 200. The `error` and `error_description` of an error response are in the message.
+- `HTTP_STATUS` – the endpoint answered with another status than 200. The `error` code of an error response (OpenID Federation 1.0, Section 8.9), such as `not_found` or `unsupported_parameter`, is given by `errorCode()`, and the code and `error_description` are in the message.
 - `TIMEOUT` and `CONNECTION_ERROR` – the endpoint could not be reached in time, or not at all.
 - `NO_ENDPOINT` – a shortcut method found no usable endpoint in the Entity Configuration of the entity.
 - `INVALID_RESPONSE` – the response could not be parsed, had the wrong type, was an Entity Configuration of another entity, or the `ec_location` was not an `https` URL or a data URL.
