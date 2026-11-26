@@ -110,7 +110,8 @@ class TrustChainBuilderTest {
 
     final TrustChainBuildResult onlyTa = this.builder.build(id(LEAF), OPTIONS);
     assertThat(onlyTa.getChains()).extracting(c -> c.getTrustAnchor().getValue()).containsExactly(TA);
-    assertThat(onlyTa.getFailures()).extracting(PathFailure::getReason).containsExactly(PathFailure.Reason.NO_TRUST_ANCHOR);
+    assertThat(onlyTa.getFailures()).extracting(PathFailure::getReason)
+        .containsExactly(PathFailure.Reason.NO_TRUST_ANCHOR);
   }
 
   @Test
@@ -383,7 +384,8 @@ class TrustChainBuilderTest {
         .withKnownPaths(List.of(ids(TA, IM1))).withValidation(validator, trust));
     assertThat(result.isFromHints()).isFalse();
     assertThat(result.getChains()).extracting(TrustChain::getIntermediates).containsExactly(ids(IM2));
-    assertThat(result.getFailures()).extracting(PathFailure::getReason).containsExactly(PathFailure.Reason.INVALID_CHAIN);
+    assertThat(result.getFailures()).extracting(PathFailure::getReason)
+        .containsExactly(PathFailure.Reason.INVALID_CHAIN);
     assertThat(result.getFailures().getFirst().getPath()).isEqualTo(ids(LEAF, IM1, TA));
     assertThat(result.getFailures().getFirst().getMessage()).contains("expired", "'test'");
   }

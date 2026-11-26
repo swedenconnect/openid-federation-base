@@ -148,7 +148,7 @@ class TrustChainValidatorTest {
 
     final List<TrustChainValidationStep> steps = new ArrayList<>(TrustChainValidator.defaultSteps());
     steps.add(new ConstraintsValidationStep());
-    assertThatThrownBy(() -> new TrustChainValidator(CLOCK, steps).validate(chain, trust))
+    assertThatThrownBy(() -> new TrustChainValidator(steps, CLOCK).validate(chain, trust))
         .isInstanceOf(TrustChainValidationException.class).hasMessageContaining("max_path_length");
   }
 
@@ -171,7 +171,7 @@ class TrustChainValidatorTest {
         return Set.of("https://example.com/claim");
       }
     });
-    assertThatNoException().isThrownBy(() -> new TrustChainValidator(CLOCK, steps).validate(chain, this.trust()));
+    assertThatNoException().isThrownBy(() -> new TrustChainValidator(steps, CLOCK).validate(chain, this.trust()));
   }
 
   @Test
@@ -202,7 +202,7 @@ class TrustChainValidatorTest {
     steps.add((chain, context) -> {
       throw new TrustChainValidationException("rejected by profile in " + context.getEntityTrust().getName());
     });
-    final TrustChainValidator profile = new TrustChainValidator(CLOCK, steps);
+    final TrustChainValidator profile = new TrustChainValidator(steps, CLOCK);
     assertThatThrownBy(() -> profile.validate(this.chain(), this.trust()))
         .hasMessageContaining("rejected by profile in test");
 

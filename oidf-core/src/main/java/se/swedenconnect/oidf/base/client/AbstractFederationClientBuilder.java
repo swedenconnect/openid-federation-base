@@ -230,11 +230,11 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
    * Sets the clock used for the cache times. The default is {@link ClockSettings#defaults()}. The clock skew is not
    * used by the cache.
    *
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the builder
    */
-  public @NonNull B clockSettings(final @NonNull ClockSettings clockSettings) {
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+  public @NonNull B clockSettings(final @Nullable ClockSettings clockSettings) {
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     return this.self();
   }
 
@@ -326,8 +326,8 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
       modes.put(endpoint, this.endpointCacheModes.getOrDefault(endpoint, defaultMode));
     }
     try {
-      return new CacheSettings(this.cacheStore, this.clockSettings, modes, this.defaultTimeToLive,
-          this.refreshFactor, this.refreshPeriod, this.retryDelay);
+      return new CacheSettings(this.cacheStore, modes, this.defaultTimeToLive, this.refreshFactor,
+          this.refreshPeriod, this.retryDelay, this.clockSettings);
     }
     catch (final IllegalArgumentException e) {
       throw new IllegalStateException(e.getMessage(), e);
@@ -384,6 +384,7 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
    *
    * @return whether host names are verified
    */
+  @SuppressWarnings("BooleanMethodIsAlwaysInverted")
   protected boolean isHostnameVerification() {
     return this.hostnameVerification;
   }

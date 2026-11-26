@@ -76,7 +76,7 @@ The keys of a trusted entity are given as a JWK Set, as X.509 certificates or as
 
 ```java
 EntityTrust federation = EntityTrust.of("example-federation",
-    TrustedEntity.of(trustAnchor, trustAnchorJwks),
+    new TrustedEntity(trustAnchor, trustAnchorJwks),
     TrustedEntity.builder(otherTrustAnchor)
         .certificate("key-2026", otherTrustAnchorCertificate)
         .build());
@@ -108,7 +108,7 @@ A federation profile may have rules of its own. They are added as steps, which i
 ```java
 List<TrustChainValidationStep> steps = new ArrayList<>(TrustChainValidator.defaultSteps());
 steps.add(new MyProfileStep());
-TrustChainValidator validator = new TrustChainValidator(clockSettings, steps);
+TrustChainValidator validator = new TrustChainValidator(steps, clockSettings);
 ```
 
 A step that processes a claim of its own declares it with `understoodClaims()`. The claim may then be listed in `crit`. A claim can only be accepted in `crit` by a step that processes it.
@@ -143,10 +143,81 @@ Resolution goes through these steps:
 
 1. The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements are checked (Section 6.2).
 2. The metadata in the subject's Entity Configuration is taken, and the parameters in the `metadata` claim of the Subordinate Statement about the subject override it, for the Entity Types the subject has.
-3. Entity Types that an `allowed_entity_types` constraint does not allow are removed, but never `federation_entity` (Section 6.2.3). If that leaves no Entity Type other than `federation_entity`, there is no usable metadata, and resolution fails.
+3. Entity Types that an `allowed_entity_types` constraint does not allow are removed, but never `federation_entity` (Section 6.2.3). If that leaves no metadata at all, resolution fails. Only `federation_entity` metadata left is a valid result, for example when a federation entity is resolved.
 4. The metadata policies of the Subordinate Statements are combined per Entity Type, from the Trust Anchor down, and the result is applied (Section 6.1.4). The operators listed in `metadata_policy_crit` in any statement of the chain must be understood wherever they are used in the chain.
 
 A constraint that is not satisfied, a policy that cannot be parsed or combined, or metadata that does not comply with the policy makes the chain invalid, and gives a `MetadataResolutionException`.
+
+## Trust Marks
+
+The trust marks of a resolved entity are those in its Entity Configuration that pass the checks of [TrustMarkCollector](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkCollector.java). For each trust mark:
+
+1. Trust in the issuer is established first, with a trust chain (Section 7.3). The chain is built and validated with the same `EntityTrust` as the subject's chain, so the issuer may be under another Trust Anchor of the same context. A chain to the subject's Trust Anchor is preferred.
+2. A `TrustMarkIssuerPolicy` decides whether the issuer is accepted.
+3. The trust mark is checked as in Section 7.3: its subject, type, time claims and signature with the issuer's keys. If the Trust Anchor of the issuer's chain lists an owner for the type in `trust_mark_owners`, the trust mark must have a valid delegation.
+4. A `TrustMarkStatusPolicy` decides whether the status is checked at the issuer's status endpoint (Section 8.4), which must answer `active`.
+
+A trust mark that fails a check is left out, and the reason is logged at DEBUG. Trust marks can also be fetched from their issuers instead, see [Trust marks from their issuers](#trust-marks-from-their-issuers).
+
+### Which issuers are accepted
+
+A Trust Anchor can tell which issuers the federation trusts for each trust mark type with `trust_mark_issuers`, but which issuers an application accepts is its own decision. [FederationTrustMarkIssuerPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/FederationTrustMarkIssuerPolicy.java), the default, accepts:
+
+- the issuers listed for the type by the subject's Trust Anchor, or any issuer if the list for the type is empty,
+- trust marks issued by the subject's Trust Anchor itself,
+- issuers that the application adds per type.
+
+A policy of your own implements `TrustMarkIssuerPolicy`. It gets the Entity Configurations of both the subject's and the issuer's Trust Anchor.
+
+### When the status is checked
+
+The status policy gives, per trust mark, how old a known status may be, judged by the `iat` of the status response, or that the status is not checked. A cached status response is used while it is young enough; otherwise the issuer is asked again. `Duration.ZERO` asks the issuer every time.
+
+The default checks the status of trust marks without an expiration time, accepting a status up to 24 hours old, as Section 7.3 recommends a status mechanism for such trust marks. Trust marks with an expiration time are not checked. [TypeTrustMarkStatusPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TypeTrustMarkStatusPolicy.java) sets this per trust mark type:
+
+```java
+TrustMarkStatusPolicy statusPolicy = TypeTrustMarkStatusPolicy.builder()
+    .check("https://example.com/tm/sensitive", Duration.ZERO)
+    .noCheck("https://example.com/tm/informative")
+    .build();
+```
+
+An issuer that publishes no status endpoint is not asked.
+
+### Trust marks from their issuers
+
+The trust marks that the subject presents are always used. In some federations the subject is not expected to present a trust mark; instead the party that relies on it asks the issuer. [TrustMarkFetchPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkFetchPolicy.java) lists the trust mark types that are also fetched from their issuers, each optionally with the issuer to ask. A type is fetched when the subject presents no valid trust mark of it. When the subject does present one, the entry tells whether it is kept (the default), or renewed by asking the issuer for a newer one; a renewal that fails keeps the presented trust mark.
+
+```java
+TrustMarkFetchPolicy fetchPolicy = new TrustMarkFetchPolicy(List.of(
+    new TrustMarkFetchPolicy.Entry("https://example.com/tm/certified", null, WhenPresented.RENEW),
+    new TrustMarkFetchPolicy.Entry("https://example.com/tm/open", issuer, null)));
+```
+
+An entry without an issuer asks the issuers that the subject's Trust Anchor lists for the type in `trust_mark_issuers`. An entry that names an issuer asks only that one, and accepts it for the type without the issuer policy, for example for a type that anyone may issue. An entry that has no one to ask is a configuration error, which is logged at WARN. Each issuer is asked at its trust mark endpoint (Section 8.6).
+
+A fetched trust mark is checked like one presented by the subject, except for its status, since it was just issued. An issuer that has no trust mark for the subject answers `not_found`, which is logged at DEBUG; an issuer that cannot be reached is logged at WARN. In both cases the trust mark is simply absent.
+
+## Resolving an Entity
+
+[EntityResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/EntityResolver.java) resolves an entity without a resolver service: it builds and validates the trust chains itself, resolves the metadata and collects the trust marks:
+
+```java
+EntityResolver resolver = EntityResolver.builder(client)
+    .clockSettings(clockSettings)
+    .trustMarkStatusPolicy(statusPolicy)
+    .build();
+
+ResolvedEntity entity = resolver.resolve(entityId, federation);
+```
+
+`new EntityResolver(client)` gives a resolver with all defaults, and a constructor takes the validator, the two trust mark policies and the clock settings, where `null` gives the default.
+
+The result, a [ResolvedEntity](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolvedEntity.java), holds the trust chain, the resolved metadata and the valid trust marks, and expires with the chain. The chains are tried shortest first: a chain whose metadata cannot be resolved is not valid, and the next one is tried. When no chain gives a result, a `EntityResolutionException` tells why, with the failed paths and the metadata problems.
+
+Build options, for example to build top-down or with hints, are given as a third argument. The chains are always validated with the resolver's validator and the given `EntityTrust`.
+
+Everything is fetched through the federation client. With a caching client, a repeated resolution is made from the cached statements and status responses, without network calls, as long as they are valid.
 
 ## Metadata Policy
 

@@ -64,32 +64,32 @@ public class InMemoryCacheStore implements CacheStore {
    * entries.
    */
   public InMemoryCacheStore() {
-    this(ClockSettings.defaults());
+    this(null);
   }
 
   /**
    * Creates a store that uses the given clock and holds at most {@value #DEFAULT_MAX_ENTRIES} entries.
    *
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    */
-  public InMemoryCacheStore(final @NonNull ClockSettings clockSettings) {
-    this(clockSettings, DEFAULT_MAX_ENTRIES);
+  public InMemoryCacheStore(final @Nullable ClockSettings clockSettings) {
+    this(DEFAULT_MAX_ENTRIES, clockSettings);
   }
 
   /**
    * Creates a store that uses the given clock and holds at most the given number of entries.
    *
-   * @param clockSettings the clock settings
    * @param maxEntries the maximum number of entries
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @throws IllegalArgumentException if {@code maxEntries} is less than 1
    */
-  public InMemoryCacheStore(final @NonNull ClockSettings clockSettings, final int maxEntries) {
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+  public InMemoryCacheStore(final int maxEntries, final @Nullable ClockSettings clockSettings) {
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     if (maxEntries < 1) {
       throw new IllegalArgumentException("maxEntries must be at least 1");
     }
     this.maxEntries = maxEntries;
-    this.nextSweep = clockSettings.now().plus(SWEEP_INTERVAL);
+    this.nextSweep = this.clockSettings.now().plus(SWEEP_INTERVAL);
   }
 
   /** {@inheritDoc} */

@@ -47,8 +47,8 @@ import java.util.Set;
  * Statement about the subject is applied to it: its parameters override those of the subject, for the Entity Types
  * that the subject has (Section 3.1.1).</li>
  * <li>The Entity Types that an {@code allowed_entity_types} constraint does not allow are removed, except
- * {@code federation_entity} (Section 6.2.3). If that leaves no Entity Type other than {@code federation_entity},
- * there is no usable metadata, and the chain is not valid.</li>
+ * {@code federation_entity} (Section 6.2.3). If that leaves no metadata at all, the chain is not valid. Only
+ * {@code federation_entity} metadata left is a valid result.</li>
  * <li>The metadata policies of the Subordinate Statements are combined per Entity Type, from the one issued by the
  * Trust Anchor down to the one about the subject. The operators listed in the {@code metadata_policy_crit} claim of
  * any of the statements are critical for all of them (Section 6.1.4.1).</li>
@@ -133,8 +133,7 @@ public class MetadataResolver {
    *
    * @param chain the trust chain
    * @param metadata the metadata, which is changed
-   * @throws MetadataResolutionException if no Entity Type other than {@code federation_entity} is left after
-   *     Entity Types were removed
+   * @throws MetadataResolutionException if no metadata is left after Entity Types were removed
    */
   private void removeDisallowedEntityTypes(final @NonNull TrustChain chain,
       final @NonNull Map<String, Map<String, Object>> metadata) throws MetadataResolutionException {
@@ -157,7 +156,7 @@ public class MetadataResolver {
     }
     log.debug("Removed Entity Types {} from the metadata of '{}' (allowed_entity_types)", removed,
         chain.getSubject());
-    if (metadata.keySet().stream().allMatch(FEDERATION_ENTITY::equals)) {
+    if (metadata.isEmpty()) {
       throw new MetadataResolutionException(("allowed_entity_types removes all Entity Types %s of %s, so no metadata "
           + "is left").formatted(removed, chain.getSubject()));
     }

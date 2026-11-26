@@ -172,9 +172,9 @@ public abstract class AbstractFederationClient implements FederationClient {
      * Creates the caches.
      *
      * @param store the cache store
-     * @param clockSettings the clock settings
+     * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
      */
-    Caches(final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
+    Caches(final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
       this(FederationFetchCache.entityConfigurations(store, clockSettings),
           FederationFetchCache.subordinateStatements(store, clockSettings),
           FederationFetchCache.trustMarks(store, clockSettings),
@@ -481,7 +481,19 @@ public abstract class AbstractFederationClient implements FederationClient {
   private @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
       final @NonNull SubordinateListingFilter filter, final @Nullable CacheMode cacheMode)
       throws FederationFetchException {
-    Objects.requireNonNull(filter, "filter must not be null");
+    final URI uri = withQuery(endpoint, listingParameters(Objects.requireNonNull(filter, "filter must not be null")));
+    return this.cached(FederationEndpoint.SUBORDINATE_LISTING, cacheMode, uri.toString(), Caches::entityIdLists,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
+        value -> this.defaultExpirationTime(), cached -> true);
+  }
+
+  /**
+   * Gives the query parameters of a subordinate listing request.
+   *
+   * @param filter the filter
+   * @return the request parameters
+   */
+  private static @NonNull RequestParameters listingParameters(final @NonNull SubordinateListingFilter filter) {
     final RequestParameters parameters = new RequestParameters();
     for (final EntityType entityType : filter.entityTypes()) {
       parameters.add("entity_type", entityType.getValue());
@@ -495,10 +507,7 @@ public abstract class AbstractFederationClient implements FederationClient {
     if (filter.intermediate() != null) {
       parameters.add("intermediate", filter.intermediate().toString());
     }
-    final URI uri = withQuery(endpoint, parameters);
-    return this.cached(FederationEndpoint.SUBORDINATE_LISTING, cacheMode, uri.toString(), Caches::entityIdLists,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
-        value -> this.defaultExpirationTime(), cached -> true);
+    return parameters;
   }
 
   /**

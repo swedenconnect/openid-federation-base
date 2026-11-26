@@ -108,11 +108,11 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
    * Sets the clock settings. The clock gives the issue time; the clock skew is not used. Default is
    * {@link ClockSettings#defaults()}.
    *
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return this builder
    */
-  public @NonNull B clockSettings(final @NonNull ClockSettings clockSettings) {
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+  public @NonNull B clockSettings(final @Nullable ClockSettings clockSettings) {
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     return this.self();
   }
 

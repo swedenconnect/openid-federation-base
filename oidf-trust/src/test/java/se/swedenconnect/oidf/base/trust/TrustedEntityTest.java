@@ -73,12 +73,12 @@ class TrustedEntityTest {
   @Test
   void rejectedKeys() throws Exception {
     final ECKey key = new ECKeyGenerator(Curve.P_256).keyID("k").generate();
-    assertThatThrownBy(() -> TrustedEntity.of(id(TA), new JWKSet(key)))
+    assertThatThrownBy(() -> new TrustedEntity(id(TA), new JWKSet(key)))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("private");
-    assertThatThrownBy(() -> TrustedEntity.of(id(TA),
+    assertThatThrownBy(() -> new TrustedEntity(id(TA),
         new JWKSet(new OctetSequenceKeyGenerator(256).keyID("s").generate())))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("only RSA and EC");
-    assertThatThrownBy(() -> TrustedEntity.of(id(TA),
+    assertThatThrownBy(() -> new TrustedEntity(id(TA),
         new JWKSet(new ECKeyGenerator(Curve.P_256).generate().toPublicJWK())))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no kid");
     assertThatThrownBy(() -> TrustedEntity.builder(id(TA)).jwk(key.toPublicJWK()).jwk(key.toPublicJWK()).build())

@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.trust.validation;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
@@ -48,14 +49,15 @@ public final class TrustChainValidationContext {
    *
    * @param entityTrust the context the chain is validated in
    * @param trustedEntity the trusted entity the chain ends at
-   * @param clockSettings the clock and clock skew of the validator
    * @param understoodClaims the claim names that may be listed in {@code crit}
+   * @param clockSettings the clock and clock skew of the validator, or {@code null} for
+   *     {@link ClockSettings#defaults()}
    */
   TrustChainValidationContext(final @NonNull EntityTrust entityTrust, final @NonNull TrustedEntity trustedEntity,
-      final @NonNull ClockSettings clockSettings, final @NonNull Set<String> understoodClaims) {
+      final @NonNull Set<String> understoodClaims, final @Nullable ClockSettings clockSettings) {
     this.entityTrust = Objects.requireNonNull(entityTrust, "entityTrust must not be null");
     this.trustedEntity = Objects.requireNonNull(trustedEntity, "trustedEntity must not be null");
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     this.understoodClaims = Set.copyOf(Objects.requireNonNull(understoodClaims, "understoodClaims must not be null"));
   }
 

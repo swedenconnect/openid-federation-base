@@ -201,6 +201,7 @@ class FederationClientShortcutsTest {
     assertThat(error.message()).isEqualTo("%s publishes no federation_fetch_endpoint".formatted(IM));
   }
 
+  @SuppressWarnings("HttpUrlsUsage")
   @ParameterizedTest
   @ValueSource(strings = {"http://im.example.com/fetch", "https://im.example.com/fetch#x", "/fetch", "not a url"})
   void invalidEndpoint(final String endpoint) throws Exception {
@@ -218,10 +219,10 @@ class FederationClientShortcutsTest {
   @Test
   void lookupUsesCacheWhateverTheModeOfTheCall() throws Exception {
     final InMemoryCacheStore store = new InMemoryCacheStore(this.clockSettings);
-    final StubFederationClient cached = new StubFederationClient(new CacheSettings(store, this.clockSettings,
+    final StubFederationClient cached = new StubFederationClient(new CacheSettings(store,
         Map.of(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE, FederationEndpoint.FETCH,
             CacheMode.USE_CACHE), CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
-        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY));
+        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
     cached.respond(IM_EC, this.entityConfiguration(IM, Map.of("federation_fetch_endpoint", IM + "/fetch")));
     cached.respond(FETCH, this.subordinateStatement());
 

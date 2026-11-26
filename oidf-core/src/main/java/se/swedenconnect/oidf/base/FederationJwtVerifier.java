@@ -32,7 +32,6 @@ import se.swedenconnect.oidf.base.model.TrustMarkDelegationJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkOwner;
 
 import java.time.Instant;
-import java.util.Objects;
 
 /**
  * Verifies the signature and the time claims of the federation JWTs, and the trust mark rules of OpenID Federation
@@ -51,10 +50,11 @@ public class FederationJwtVerifier {
   /**
    * Constructor.
    *
-   * @param clockSettings the clock and clock skew used by the time checks
+   * @param clockSettings the clock and clock skew used by the time checks, or {@code null} for
+   *     {@link ClockSettings#defaults()}
    */
-  public FederationJwtVerifier(final @NonNull ClockSettings clockSettings) {
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+  public FederationJwtVerifier(final @Nullable ClockSettings clockSettings) {
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
   }
 
   /**
