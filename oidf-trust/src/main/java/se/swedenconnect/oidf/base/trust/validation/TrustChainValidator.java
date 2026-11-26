@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.trust.validation;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
@@ -48,7 +49,7 @@ import java.util.Set;
  * validates a chain without resolving it.
  * </p>
  * <p>
- * A federation profile adds steps of its own with {@link #TrustChainValidator(ClockSettings, List)}, typically after
+ * A federation profile adds steps of its own with {@link #TrustChainValidator(List, ClockSettings)}, typically after
  * the default steps. A claim that a step processes may be listed in {@code crit} when the step declares it in
  * {@link TrustChainValidationStep#understoodClaims()}.
  * </p>
@@ -75,22 +76,24 @@ public class TrustChainValidator {
   /**
    * Constructor for a validator with the default steps.
    *
-   * @param clockSettings the clock and clock skew for the time checks
+   * @param clockSettings the clock and clock skew for the time checks, or {@code null} for
+   *     {@link ClockSettings#defaults()}
    */
-  public TrustChainValidator(final @NonNull ClockSettings clockSettings) {
-    this(clockSettings, defaultSteps());
+  public TrustChainValidator(final @Nullable ClockSettings clockSettings) {
+    this(defaultSteps(), clockSettings);
   }
 
   /**
    * Constructor for a validator with the given steps, run in the given order.
    *
-   * @param clockSettings the clock and clock skew for the time checks
    * @param steps the steps
+   * @param clockSettings the clock and clock skew for the time checks, or {@code null} for
+   *     {@link ClockSettings#defaults()}
    */
-  public TrustChainValidator(final @NonNull ClockSettings clockSettings,
-      final @NonNull List<TrustChainValidationStep> steps) {
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+  public TrustChainValidator(final @NonNull List<TrustChainValidationStep> steps,
+      final @Nullable ClockSettings clockSettings) {
     this.steps = List.copyOf(Objects.requireNonNull(steps, "steps must not be null"));
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     final Set<String> understood = new HashSet<>(LIBRARY_CLAIMS);
     this.steps.forEach(step -> understood.addAll(step.understoodClaims()));
     this.understoodClaims = Set.copyOf(understood);
@@ -123,7 +126,7 @@ public class TrustChainValidator {
           new TrustChainValidationException("%s is not trusted".formatted(chain.getTrustAnchor())));
     }
     final TrustChainValidationContext context =
-        new TrustChainValidationContext(entityTrust, trustedEntity, this.clockSettings, this.understoodClaims);
+        new TrustChainValidationContext(entityTrust, trustedEntity, this.understoodClaims, this.clockSettings);
     for (final TrustChainValidationStep step : this.steps) {
       try {
         step.validate(chain, context);

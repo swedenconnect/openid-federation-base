@@ -93,14 +93,14 @@ public class FederationFetchCache<T> {
    * Constructor.
    *
    * @param store the store
-   * @param clockSettings the clock settings
    * @param parser parses a stored string into a value
    * @param serializer writes a value to the string that is stored
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    */
-  public FederationFetchCache(final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings,
-      final @NonNull ValueParser<T> parser, final @NonNull Function<T, String> serializer) {
+  public FederationFetchCache(final @NonNull CacheStore store, final @NonNull ValueParser<T> parser,
+      final @NonNull Function<T, String> serializer, final @Nullable ClockSettings clockSettings) {
     this.store = Objects.requireNonNull(store, "store must not be null");
-    this.clockSettings = Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     this.parser = Objects.requireNonNull(parser, "parser must not be null");
     this.serializer = Objects.requireNonNull(serializer, "serializer must not be null");
   }
@@ -109,76 +109,78 @@ public class FederationFetchCache<T> {
    * Creates a cache for Entity Configurations.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<EntityConfigurationJwt> entityConfigurations(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, EntityConfigurationJwt::parse,
-        AbstractFederationJwt::serialize);
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, EntityConfigurationJwt::parse,
+        AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**
    * Creates a cache for Subordinate Statements.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<SubordinateStatementJwt> subordinateStatements(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, SubordinateStatementJwt::parse,
-        AbstractFederationJwt::serialize);
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, SubordinateStatementJwt::parse,
+        AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**
    * Creates a cache for Trust Marks.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<TrustMarkJwt> trustMarks(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, TrustMarkJwt::parse, AbstractFederationJwt::serialize);
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, TrustMarkJwt::parse,
+        AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**
    * Creates a cache for Trust Mark Status Responses.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<TrustMarkStatusResponseJwt> trustMarkStatusResponses(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, TrustMarkStatusResponseJwt::parse,
-        AbstractFederationJwt::serialize);
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, TrustMarkStatusResponseJwt::parse,
+        AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**
    * Creates a cache for resolve responses.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<ResolveResponseJwt> resolveResponses(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, ResolveResponseJwt::parse,
-        AbstractFederationJwt::serialize);
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, ResolveResponseJwt::parse,
+        AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**
    * Creates a cache for historical keys responses.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<HistoricalKeysJwt> historicalKeys(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, HistoricalKeysJwt::parse, AbstractFederationJwt::serialize);
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, HistoricalKeysJwt::parse,
+        AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**
@@ -186,13 +188,13 @@ public class FederationFetchCache<T> {
    * listing endpoints. The lists are stored as JSON arrays.
    *
    * @param store the store
-   * @param clockSettings the clock settings
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @return the cache
    */
   public static @NonNull FederationFetchCache<List<EntityID>> entityIdLists(
-      final @NonNull CacheStore store, final @NonNull ClockSettings clockSettings) {
-    return new FederationFetchCache<>(store, clockSettings, EntityIdentifierUtils::parseList,
-        entityIds -> JSONArrayUtils.toJSONString(entityIds.stream().map(EntityID::getValue).toList()));
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, EntityIdentifierUtils::parseList,
+        entityIds -> JSONArrayUtils.toJSONString(entityIds.stream().map(EntityID::getValue).toList()), clockSettings);
   }
 
   /**

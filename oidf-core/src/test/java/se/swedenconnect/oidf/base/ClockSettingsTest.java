@@ -16,11 +16,13 @@
 package se.swedenconnect.oidf.base;
 
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.client.CacheSettings;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,6 +43,15 @@ class ClockSettingsTest {
     final ClockSettings defaults = ClockSettings.defaults();
     assertThat(defaults.clock().getZone()).isEqualTo(ZoneOffset.UTC);
     assertThat(defaults.clockSkew()).isEqualTo(Duration.ofSeconds(15));
+  }
+
+  @Test
+  void nullGivesDefaults() {
+    assertThat(new CacheSettings(null, Map.of(), CacheSettings.DEFAULT_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
+        null).clockSettings())
+        .isEqualTo(ClockSettings.defaults());
+    assertThat(CacheSettings.none().clockSettings()).isEqualTo(ClockSettings.defaults());
   }
 
   @Test

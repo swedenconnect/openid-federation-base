@@ -83,7 +83,7 @@ class InMemoryCacheStoreTest {
 
   @Test
   void fullStoreRemovesExpiredEntriesFirst() {
-    final InMemoryCacheStore small = new InMemoryCacheStore(this.clockSettings, 2);
+    final InMemoryCacheStore small = new InMemoryCacheStore(2, this.clockSettings);
     small.put("a", this.entry("v", 600));
     small.put("b", this.entry("v", 10));
     this.clock.advance(Duration.ofSeconds(10));
@@ -95,7 +95,7 @@ class InMemoryCacheStoreTest {
 
   @Test
   void fullStoreRemovesLeastRecentlyUsedEntry() {
-    final InMemoryCacheStore small = new InMemoryCacheStore(this.clockSettings, 2);
+    final InMemoryCacheStore small = new InMemoryCacheStore(2, this.clockSettings);
     small.put("a", this.entry("v", 600));
     small.put("b", this.entry("v", 600));
     assertThat(small.get("a")).isNotNull();
@@ -111,8 +111,15 @@ class InMemoryCacheStoreTest {
   }
 
   @Test
+  void defaultSettings() {
+    final InMemoryCacheStore defaults = new InMemoryCacheStore();
+    defaults.put("key", new CacheEntry("value", CacheEntryMetadata.fetched(null, Instant.now())));
+    assertThat(defaults.get("key")).isNotNull();
+  }
+
+  @Test
   void maxEntriesMustBePositive() {
-    assertThatThrownBy(() -> new InMemoryCacheStore(this.clockSettings, 0))
+    assertThatThrownBy(() -> new InMemoryCacheStore(0, this.clockSettings))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

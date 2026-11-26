@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.client;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
@@ -54,11 +55,12 @@ public class TrustMarkFetcher {
    * Constructor.
    *
    * @param client the federation client
-   * @param clockSettings the clock and clock skew used by the time checks
+   * @param clockSettings the clock and clock skew used by the time checks, or {@code null} for
+   *     {@link ClockSettings#defaults()}
    */
-  public TrustMarkFetcher(final @NonNull FederationClient client, final @NonNull ClockSettings clockSettings) {
+  public TrustMarkFetcher(final @NonNull FederationClient client, final @Nullable ClockSettings clockSettings) {
     this.client = Objects.requireNonNull(client, "client must not be null");
-    this.verifier = new FederationJwtVerifier(Objects.requireNonNull(clockSettings, "clockSettings must not be null"));
+    this.verifier = new FederationJwtVerifier(clockSettings);
   }
 
   /**

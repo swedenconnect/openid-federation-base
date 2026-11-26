@@ -119,7 +119,7 @@ When a fetch fails, the error is recorded in the entry, so the endpoint is not a
 `oidf-core` has an in-memory store, `InMemoryCacheStore`. It removes an expired entry when the entry is read, and all expired entries when an entry is written, at most once a minute. It holds at most 10 000 entries by default; another maximum can be given to the constructor. When it is full, it removes expired entries first, and then the entry that was used least recently. It uses no background thread.
 
 ```java
-CacheStore store = new InMemoryCacheStore(ClockSettings.defaults(), 50_000);
+CacheStore store = new InMemoryCacheStore(50_000, ClockSettings.defaults());
 ```
 
 ## Writing Your Own Store

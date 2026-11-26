@@ -46,18 +46,18 @@ import java.util.Objects;
  * </p>
  *
  * @param store the cache store, or {@code null} for no caching
- * @param clockSettings the clock used for the cache times
  * @param modes the cache mode of each endpoint
  * @param defaultTimeToLive how long a response without {@code exp} is kept, except a trust mark
  * @param refreshFactor the share of a value's lifetime after which it is refreshed, greater than 0 and at most 1
  * @param refreshPeriod how long after a fetch a trust mark without {@code exp} is refreshed
  * @param retryDelay how long after a failed fetch a new fetch is made, and the shortest time between two fetches of
  *     the same value
+ * @param clockSettings the clock used for the cache times
  * @author Martin Lindström
  */
-public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings clockSettings,
-    @NonNull Map<FederationEndpoint, CacheMode> modes, @NonNull Duration defaultTimeToLive, double refreshFactor,
-    @NonNull Duration refreshPeriod, @NonNull Duration retryDelay) {
+public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationEndpoint, CacheMode> modes,
+    @NonNull Duration defaultTimeToLive, double refreshFactor, @NonNull Duration refreshPeriod,
+    @NonNull Duration retryDelay, @NonNull ClockSettings clockSettings) {
 
   /** The default time a response without {@code exp} is kept, 10 minutes. */
   public static final Duration DEFAULT_TIME_TO_LIVE = Duration.ofMinutes(10);
@@ -75,32 +75,40 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings c
    * Constructor.
    *
    * @param store the cache store, or {@code null} for no caching
-   * @param clockSettings the clock used for the cache times
    * @param modes the cache mode of each endpoint; endpoints that are not given use {@link CacheMode#NO_CACHE}
    * @param defaultTimeToLive how long a response without {@code exp} is kept, except a trust mark
    * @param refreshFactor the share of a value's lifetime after which it is refreshed
    * @param refreshPeriod how long after a fetch a trust mark without {@code exp} is refreshed
    * @param retryDelay how long after a failed fetch a new fetch is made
+   * @param clockSettings the clock used for the cache times, or {@code null} for {@link ClockSettings#defaults()}
    * @throws IllegalArgumentException if a duration is not positive, the refresh factor is not greater than 0 and at
    *     most 1, or an endpoint uses the cache and no store is given
    */
-  public CacheSettings {
-    Objects.requireNonNull(clockSettings, "clockSettings must not be null");
+  public CacheSettings(final @Nullable CacheStore store, final @NonNull Map<FederationEndpoint, CacheMode> modes,
+      final @NonNull Duration defaultTimeToLive, final double refreshFactor, final @NonNull Duration refreshPeriod,
+      final @NonNull Duration retryDelay, final @Nullable ClockSettings clockSettings) {
     final Map<FederationEndpoint, CacheMode> allModes = new EnumMap<>(FederationEndpoint.class);
     for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
       allModes.put(endpoint, Objects.requireNonNull(modes, "modes must not be null")
           .getOrDefault(endpoint, CacheMode.NO_CACHE));
     }
-    modes = Map.copyOf(allModes);
+    final Map<FederationEndpoint, CacheMode> allModesCopy = Map.copyOf(allModes);
     checkPositive(defaultTimeToLive, "defaultTimeToLive");
     checkPositive(refreshPeriod, "refreshPeriod");
     checkPositive(retryDelay, "retryDelay");
     if (!(refreshFactor > 0 && refreshFactor <= 1)) {
       throw new IllegalArgumentException("refreshFactor must be greater than 0 and at most 1");
     }
-    if (store == null && modes.values().stream().anyMatch(mode -> mode != CacheMode.NO_CACHE)) {
+    if (store == null && allModesCopy.values().stream().anyMatch(mode -> mode != CacheMode.NO_CACHE)) {
       throw new IllegalArgumentException("A cache store is required when an endpoint uses the cache");
     }
+    this.store = store;
+    this.modes = allModesCopy;
+    this.defaultTimeToLive = defaultTimeToLive;
+    this.refreshFactor = refreshFactor;
+    this.refreshPeriod = refreshPeriod;
+    this.retryDelay = retryDelay;
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
   }
 
   /**
@@ -109,8 +117,8 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull ClockSettings c
    * @return the settings
    */
   public static @NonNull CacheSettings none() {
-    return new CacheSettings(null, ClockSettings.defaults(), Map.of(), DEFAULT_TIME_TO_LIVE,
-        DEFAULT_REFRESH_FACTOR, DEFAULT_REFRESH_PERIOD, DEFAULT_RETRY_DELAY);
+    return new CacheSettings(null, Map.of(), DEFAULT_TIME_TO_LIVE, DEFAULT_REFRESH_FACTOR, DEFAULT_REFRESH_PERIOD,
+        DEFAULT_RETRY_DELAY, null);
   }
 
   /**

@@ -216,9 +216,9 @@ class FederationClientCachingTest {
   void modesPerEndpoint() throws Exception {
     final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
     modes.put(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE);
-    final StubFederationClient partly = new StubFederationClient(new CacheSettings(this.store, this.clockSettings,
+    final StubFederationClient partly = new StubFederationClient(new CacheSettings(this.store,
         modes, CacheSettings.DEFAULT_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
-        CacheSettings.DEFAULT_RETRY_DELAY));
+        CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
     partly.respond(LEAF_EC, this.entityConfiguration(NOW));
     partly.respond(LIST, "[]");
     partly.entityConfiguration(LEAF_ID);
@@ -377,8 +377,9 @@ class FederationClientCachingTest {
     for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
       modes.put(endpoint, CacheMode.USE_CACHE);
     }
-    return new CacheSettings(this.store, this.clockSettings, modes, CacheSettings.DEFAULT_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY);
+    return new CacheSettings(this.store, modes, CacheSettings.DEFAULT_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
+        this.clockSettings);
   }
 
   private void assertError(final org.junit.jupiter.api.function.Executable call, final FetchError.Type type) {

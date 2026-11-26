@@ -198,9 +198,16 @@ class MetadataResolverTest {
   @Test
   void allowedEntityTypesLeavingNoMetadata() {
     final Statement ta = new Statement().constraints(new TrustChainConstraints(null, null, null, List.of(RP)));
-    assertThatThrownBy(() -> this.resolver.resolve(this.chain(
-        Map.of(OP, Map.of("issuer", "x"), FE, Map.of("organization_name", "x")), new Statement(), ta)))
+    assertThatThrownBy(() -> this.resolver.resolve(this.chain(Map.of(OP, Map.of("issuer", "x")), new Statement(), ta)))
         .isInstanceOf(MetadataResolutionException.class).hasMessageContaining("no metadata is left");
+  }
+
+  @Test
+  void allowedEntityTypesLeavingFederationEntity() throws Exception {
+    final Statement ta = new Statement().constraints(new TrustChainConstraints(null, null, null, List.of(RP)));
+    assertThat(this.resolver.resolve(this.chain(
+        Map.of(OP, Map.of("issuer", "x"), FE, Map.of("organization_name", "x")), new Statement(), ta))
+        .getEntityTypes()).containsExactly(FE);
   }
 
   @Test
