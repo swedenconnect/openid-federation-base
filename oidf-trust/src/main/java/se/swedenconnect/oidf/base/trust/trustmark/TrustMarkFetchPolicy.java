@@ -107,8 +107,7 @@ public final class TrustMarkFetchPolicy {
   /**
    * A trust mark type that is fetched from its issuers.
    */
-  @SuppressWarnings("ClassCanBeRecord")
-  public static final class Entry {
+    public static final class Entry {
 
     /** The trust mark type. */
     private final String trustMarkType;

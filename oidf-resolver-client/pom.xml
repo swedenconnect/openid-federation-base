@@ -36,6 +36,14 @@
       <groupId>se.swedenconnect.oidf.base</groupId>
       <artifactId>oidf-trust</artifactId>
     </dependency>
+
+    <dependency>
+      <groupId>se.swedenconnect.oidf.base</groupId>
+      <artifactId>oidf-trust</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

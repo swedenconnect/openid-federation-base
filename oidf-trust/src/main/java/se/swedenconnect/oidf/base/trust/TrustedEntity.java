@@ -38,7 +38,7 @@ import java.util.Set;
 
 /**
  * An entity that is trusted directly, with keys from configuration rather than from a trust chain. It is typically a
- * Trust Anchor, but may be any entity that is trusted on its own, such as an Intermediate Entity or a resolver. A
+ * Trust Anchor, but may be any entity trusted on its own, such as an Intermediate Entity or a resolver. A
  * trust chain that ends at a trusted entity has its last Entity Configuration verified with these keys (OpenID
  * Federation 1.0, Section 10.2).
  * <p>
@@ -50,7 +50,6 @@ import java.util.Set;
  *
  * @author Martin Lindström
  */
-@SuppressWarnings("ClassCanBeRecord")
 public final class TrustedEntity {
 
   /** The entity identifier. */
