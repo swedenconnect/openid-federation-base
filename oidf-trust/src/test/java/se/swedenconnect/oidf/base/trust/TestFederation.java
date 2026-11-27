@@ -16,6 +16,10 @@
 package se.swedenconnect.oidf.base.trust;
 
 import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
@@ -49,6 +53,7 @@ import se.swedenconnect.security.credential.PkiCredentialCollection;
 
 import java.net.URI;
 import java.security.KeyPairGenerator;
+import java.security.interfaces.ECPrivateKey;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
 import java.time.Duration;
@@ -60,6 +65,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -76,6 +82,12 @@ public class TestFederation implements FederationClient {
   public static final ClockSettings CLOCK = ClockSettings.defaults().withClock(Clock.fixed(NOW, ZoneOffset.UTC));
 
   private final Map<EntityID, CredentialFederationEntityKeys> keys = new HashMap<>();
+
+  private final Map<EntityID, List<PkiCredential>> credentials = new HashMap<>();
+
+  private ClockSettings clock = CLOCK;
+
+  private final Map<EntityID, Integer> keyGeneration = new HashMap<>();
 
   private final Map<EntityID, List<EntityID>> authorityHints = new HashMap<>();
 
@@ -217,7 +229,7 @@ public class TestFederation implements FederationClient {
    */
   public TrustMarkJwt issueTrustMark(final String issuer, final String subject, final String type,
       final @Nullable Duration lifetime) {
-    return this.issueTrustMark(issuer, subject, type, lifetime, null, CLOCK);
+    return this.issueTrustMark(issuer, subject, type, lifetime, null, this.clock);
   }
 
   /**
@@ -233,7 +245,7 @@ public class TestFederation implements FederationClient {
     try {
       final TrustMarkDelegationJwt delegation = TrustMarkDelegationJwt.parse(this.keys(id(owner))
           .sign(JWTClaimsSet.parse(claims), new JOSEObjectType("trust-mark-delegation+jwt")).serialize());
-      return this.issueTrustMark(issuer, subject, type, Duration.ofDays(30), delegation, CLOCK);
+      return this.issueTrustMark(issuer, subject, type, Duration.ofDays(30), delegation, this.clock);
     }
     catch (final Exception e) {
       throw new IllegalStateException(e);
@@ -330,6 +342,59 @@ public class TestFederation implements FederationClient {
   }
 
   /**
+   * Gives an entity a new key that is published in its Entity Configuration, but not yet used to sign its statements,
+   * as in a key rollover.
+   *
+   * @return the key identifier of the new key
+   */
+  public String addUpcomingKey(final String entity) {
+    this.keys(id(entity));
+    final PkiCredential upcoming = this.newCredential(id(entity));
+    upcoming.getMetadata().setActiveFrom(NOW.plus(Duration.ofDays(365)));
+    final List<PkiCredential> entityCredentials = this.credentials.get(id(entity));
+    entityCredentials.add(upcoming);
+    this.keys.put(id(entity), new CredentialFederationEntityKeys(
+        new PkiCredentialCollection(List.copyOf(entityCredentials), Clock.fixed(NOW, ZoneOffset.UTC))));
+    return upcoming.getMetadata().getKeyId();
+  }
+
+  /**
+   * Sets the clock that statements built after this call are issued with.
+   */
+  public void clock(final ClockSettings clockSettings) {
+    this.clock = clockSettings;
+  }
+
+  /**
+   * Signs a JWT as an entity, with header parameters of its own.
+   *
+   * @param kid the key identifier: of one of the entity's keys, which then signs, or any other value, which is put in
+   *     the header of a JWT signed with the entity's current key; {@code null} for the current key
+   */
+  public String signJwt(final String entity, final JOSEObjectType type, final Map<String, Object> claims,
+      final Map<String, Object> headerParameters, final @Nullable String kid) {
+    this.keys(id(entity));
+    final List<PkiCredential> entityCredentials = this.credentials.get(id(entity));
+    final PkiCredential credential = entityCredentials.stream()
+        .filter(c -> Objects.equals(kid, c.getMetadata().getKeyId()))
+        .findFirst()
+        .orElse(entityCredentials.getFirst());
+    try {
+      final JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.ES256)
+          .type(type)
+          .keyID(kid != null ? kid : credential.getMetadata().getKeyId())
+          .customParams(headerParameters)
+          .build();
+      final SignedJWT jwt = new SignedJWT(header, JWTClaimsSet.parse(claims));
+      jwt.sign(new ECDSASigner((ECPrivateKey) credential.getPrivateKey()));
+      return jwt.serialize();
+    }
+    catch (final Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /**
    * Gives the trusted entity for an entity, with its current public keys.
    */
   public TrustedEntity trusted(final String entity) {
@@ -388,7 +453,7 @@ public class TestFederation implements FederationClient {
 
   private <B extends AbstractEntityConfigurationBuilder<B>> EntityConfigurationJwt complete(final B builder,
       final EntityID entityId) throws Exception {
-    builder.clockSettings(CLOCK).metadata(EntityType.FEDERATION_ENTITY, this.federationEntityMetadata(entityId));
+    builder.clockSettings(this.clock).metadata(EntityType.FEDERATION_ENTITY, this.federationEntityMetadata(entityId));
     final String critical = this.criticalClaims.get(entityId);
     if (critical != null) {
       builder.criticalClaim(critical, true);
@@ -447,7 +512,7 @@ public class TestFederation implements FederationClient {
           this.keys(statementSubject).getJwkSet(), this.keys(superior))
           .clockSettings(this.expired.contains(List.of(superior, subject))
               ? ClockSettings.defaults().withClock(Clock.fixed(NOW.minus(Duration.ofDays(8)), ZoneOffset.UTC))
-              : CLOCK)
+              : this.clock)
           .constraints(subordinate.constraints());
       this.policies.getOrDefault(List.of(superior, subject), Map.of())
           .forEach((type, policy) -> builder.metadataPolicy(new EntityType(type), policy));
@@ -545,18 +610,25 @@ public class TestFederation implements FederationClient {
 
   private CredentialFederationEntityKeys keys(final EntityID entityId) {
     return this.keys.computeIfAbsent(entityId, id -> {
-      try {
-        final KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
-        generator.initialize(new ECGenParameterSpec("secp256r1"));
-        final PkiCredential credential = new BasicCredential(generator.generateKeyPair());
-        credential.getMetadata().setKeyId(id.getValue() + "#1");
-        return new CredentialFederationEntityKeys(
-            new PkiCredentialCollection(List.of(credential), Clock.fixed(NOW, ZoneOffset.UTC)));
-      }
-      catch (final Exception e) {
-        throw new IllegalStateException(e);
-      }
+      final PkiCredential credential = this.newCredential(id);
+      this.credentials.put(id, new ArrayList<>(List.of(credential)));
+      return new CredentialFederationEntityKeys(
+          new PkiCredentialCollection(List.of(credential), Clock.fixed(NOW, ZoneOffset.UTC)));
     });
+  }
+
+  private PkiCredential newCredential(final EntityID entityId) {
+    try {
+      final KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+      generator.initialize(new ECGenParameterSpec("secp256r1"));
+      final PkiCredential credential = new BasicCredential(generator.generateKeyPair());
+      credential.getMetadata()
+          .setKeyId(entityId.getValue() + "#" + this.keyGeneration.merge(entityId, 1, Integer::sum));
+      return credential;
+    }
+    catch (final Exception e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private static EntityID owner(final URI endpoint) {

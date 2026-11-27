@@ -8,7 +8,7 @@
 
 The [openid-federation-base](https://github.com/swedenconnect/openid-federation-base) repository comprises Java libraries for applications that take part in an [OpenID Federation 1.0](https://openid.net/specs/openid-federation-1_0.html), mainly Relying Parties and OpenID Providers.
 
-The libraries fetch and cache federation data, build and validate trust chains, resolve entities, either locally or through a remote resolver, and build signed statements such as Entity Configurations, Subordinate Statements and trust marks.
+The libraries fetch and cache federation data, build and validate trust chains, resolve entities, either locally or through a federation resolver, and build signed statements such as Entity Configurations, Subordinate Statements and trust marks.
 
 ## Modules
 
@@ -18,7 +18,7 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks and resolving entities locally.
 
-- `oidf-resolver-client` - A client for a remote resolver, with local resolution as fallback.
+- `oidf-resolver-client` - A client for a federation resolver, with local resolution as fallback.
 
 - `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, and cache stores on Spring's cache support and on Spring Data Redis.
 
@@ -31,6 +31,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 - [Reading and Verifying Statements](reading-and-verifying-statements.html) - The statement types, parsing, and verifying signatures and time with a clock and clock skew.
 
 - [Trust Chains and Local Resolution](trust-chains-and-resolution.html) - Building and validating trust chains, metadata policy, trust marks and resolving an entity locally.
+
+- [Using a Federation Resolver](federation-resolver.html) - Trusting the keys of a federation resolver.
 
 - [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, Entity Configurations, Subordinate Statements, trust marks and the metadata builders.
 
