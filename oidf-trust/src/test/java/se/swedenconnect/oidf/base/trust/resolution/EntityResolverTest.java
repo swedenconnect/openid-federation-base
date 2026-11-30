@@ -79,6 +79,17 @@ class EntityResolverTest {
   }
 
   @Test
+  void expirationTimeIncludesTrustMarks() throws Exception {
+    this.federation.subordinate(TA, LEAF).subordinate(TA, TMI).trustMarkIssuers(TA, TYPE, TMI);
+    final TrustMarkJwt trustMark = this.federation.issueTrustMark(TMI, LEAF, TYPE, Duration.ofDays(1));
+
+    final ResolvedEntity entity = this.resolver(this.federation).resolve(id(LEAF), this.trust());
+    assertThat(entity.getTrustMarks()).extracting(TrustMarkJwt::serialize).containsExactly(trustMark.serialize());
+    assertThat(entity.getExpirationTime()).isEqualTo(TestFederation.NOW.plus(Duration.ofDays(1)));
+    assertThat(entity.getResolveResponse()).isNull();
+  }
+
+  @Test
   void trustMarkPolicies() throws Exception {
     final String otherType = "https://ta.example.com/tm/other";
     this.federation.subordinate(TA, LEAF).subordinate(TA, TMI).statusEndpoint(TMI);

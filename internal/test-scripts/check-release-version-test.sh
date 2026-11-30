@@ -49,7 +49,7 @@ expect() {
 ALL_MATCH='./pom.xml 1.2.3 null object or invalid expression
 ./oidf-core/pom.xml 1.2.3 null object or invalid expression
 ./oidf-spring/pom.xml 1.2.3 null object or invalid expression
-./oidf-resolver-client/pom.xml 1.2.3 null object or invalid expression'
+./oidf-trust/pom.xml 1.2.3 null object or invalid expression'
 
 expect "every deployed module matches the tag" 0 "All 4 deployed module(s) are at version 1.2.3" \
   v1.2.3 "$ALL_MATCH"
@@ -69,12 +69,12 @@ expect "a tag that is a prefix of the version is rejected" 1 "but the tag v1.2.3
 
 expect "a module that sets the deploy skip to false is checked" 1 "is 1.2.2, but the tag v1.2.3 requires 1.2.3" \
   v1.2.3 './pom.xml 1.2.3 null object or invalid expression
-./oidf-resolver-client/pom.xml 1.2.2 false'
+./oidf-trust/pom.xml 1.2.2 false'
 
 expect "every module that is wrong is listed, not only the first" 1 "2 module(s) do not match the tag v1.2.3" \
   v1.2.3 './pom.xml 1.2.3-SNAPSHOT null object or invalid expression
 ./oidf-core/pom.xml 1.2.2 null object or invalid expression
-./oidf-resolver-client/pom.xml 1.2.3 null object or invalid expression'
+./oidf-trust/pom.xml 1.2.3 null object or invalid expression'
 
 expect "a version that is a prefix of the tag is rejected" 1 "but the tag v1.2.30 requires 1.2.30" \
   v1.2.30 './pom.xml 1.2.3 null object or invalid expression'
@@ -90,10 +90,10 @@ expect "a version with a qualifier is accepted when the tag carries it too" 0 "A
 
 expect "a module that is not deployed is not checked" 0 "All 1 deployed module(s)" \
   v1.2.3 './pom.xml 1.2.3 null object or invalid expression
-./oidf-resolver-client/pom.xml 9.9.9-SNAPSHOT true'
+./oidf-trust/pom.xml 9.9.9-SNAPSHOT true'
 
 expect "nothing to publish is rejected" 1 "No module would be deployed" \
-  v1.2.3 './oidf-resolver-client/pom.xml 1.2.3 true'
+  v1.2.3 './oidf-trust/pom.xml 1.2.3 true'
 
 expect "a missing tag is a usage error" 2 "Usage:" ""
 

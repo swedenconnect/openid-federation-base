@@ -213,7 +213,7 @@ ResolvedEntity entity = resolver.resolve(entityId, federation);
 
 `new EntityResolver(client)` gives a resolver with all defaults, and a constructor takes the validator, the two trust mark policies and the clock settings, where `null` gives the default.
 
-The result, a [ResolvedEntity](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolvedEntity.java), holds the trust chain, the resolved metadata and the valid trust marks, and expires with the chain. The chains are tried shortest first: a chain whose metadata cannot be resolved is not valid, and the next one is tried. When no chain gives a result, a `EntityResolutionException` tells why, with the failed paths and the metadata problems.
+The result, a [ResolvedEntity](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolvedEntity.java), holds the trust chain, the resolved metadata and the valid trust marks. It expires at the earliest expiration time of the chain and the trust marks, the same as a resolve response (Section 8.3.2), and must be resolved again by then. The chains are tried shortest first: a chain whose metadata cannot be resolved is not valid, and the next one is tried. When no chain gives a result, a `EntityResolutionException` tells why, with the failed paths and the metadata problems.
 
 Build options, for example to build top-down or with hints, are given as a third argument. The chains are always validated with the resolver's validator and the given `EntityTrust`.
 

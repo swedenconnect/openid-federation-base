@@ -90,6 +90,38 @@ public final class TrustChain {
   }
 
   /**
+   * Creates a trust chain from its statements in the order of a {@code trust_chain} claim or header (OpenID Federation
+   * 1.0, Section 4.3): the subject's Entity Configuration first, then the Subordinate Statements, and the Trust
+   * Anchor's Entity Configuration last. When the subject is the Trust Anchor, the list holds its Entity Configuration
+   * only.
+   *
+   * @param statements the statements
+   * @return the trust chain
+   * @throws IllegalArgumentException if the statements do not form a trust chain
+   */
+  public static @NonNull TrustChain of(final @NonNull List<EntityStatementJwt> statements) {
+    Objects.requireNonNull(statements, "statements must not be null");
+    if (statements.isEmpty()) {
+      throw new IllegalArgumentException("A trust chain must have at least one statement");
+    }
+    if (!(statements.getFirst() instanceof final EntityConfigurationJwt subject)
+        || !(statements.getLast() instanceof final EntityConfigurationJwt trustAnchor)) {
+      throw new IllegalArgumentException("A trust chain must start and end with an Entity Configuration");
+    }
+    if (statements.size() == 1) {
+      return new TrustChain(subject, List.of(), subject);
+    }
+    final List<SubordinateStatementJwt> subordinateStatements = new ArrayList<>();
+    for (final EntityStatementJwt statement : statements.subList(1, statements.size() - 1)) {
+      if (!(statement instanceof final SubordinateStatementJwt subordinateStatement)) {
+        throw new IllegalArgumentException("A trust chain has only Subordinate Statements between its ends");
+      }
+      subordinateStatements.add(subordinateStatement);
+    }
+    return new TrustChain(subject, subordinateStatements, trustAnchor);
+  }
+
+  /**
    * Gets the subject of the trust chain.
    *
    * @return the entity identifier of the subject

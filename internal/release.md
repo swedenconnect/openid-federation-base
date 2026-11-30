@@ -213,7 +213,6 @@ Every module of the build:
 - `nimbus-addons`
 - `oidf-core`
 - `oidf-trust`
-- `oidf-resolver-client`
 - `oidf-spring`
 
 No list of modules is kept anywhere, so a module added to the build later is published, and

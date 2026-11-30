@@ -6,9 +6,28 @@
 
 -----
 
+## Resolving an Entity
+
+A federation resolver resolves an entity for you: it builds and validates the trust chain, applies the metadata policies and checks the trust marks, and answers with a signed resolve response (OpenID Federation 1.0, [Section 8.3](https://openid.net/specs/openid-federation-1_0.html#section-8.3)). [FederationResolverClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/FederationResolverClient.java) calls the resolver through the federation client and gives the result as a `ResolvedEntity`, the same type as local resolution.
+
+```java
+FederationResolverClient resolverClient = new FederationResolverClient(client, trustManager);
+
+ResolvedEntity entity = resolverClient.resolve(resolverId, entityId, trustAnchorId,
+    List.of(EntityType.OPENID_RELYING_PARTY), federation);
+```
+
+The resolve endpoint is read from the resolver's Entity Configuration. Each response is checked: its `typ`, its signature with the resolver's keys (see below), that it was not issued in the future and has not expired, that it is issued by the resolver, and that it is about the requested entity. The trust chain, metadata and trust marks of the response are taken on the resolver's word; that is the point of using a resolver.
+
+A resolver that cannot be called, or that answers with an error, gives a `FederationFetchException`, whose `FetchError` holds the HTTP status and the resolver's `error` code. A response that cannot be parsed, for example one with the wrong `typ`, is reported the same way, as an invalid response. A response that fails the other checks gives a `FederationValidationException`.
+
+The federation client caches the response until its `exp`, so a second call for the same entity and Trust Anchor is answered from the cache. The `exp` of a response is the time when the entity must be resolved again, and it is what `ResolvedEntity.getExpirationTime()` gives. `getResolveResponse()` gives the signed response itself, for example to log it or pass it on.
+
+There is no fallback to local resolution when the resolver fails. A resolver error, such as an invalid trust chain, would give the same result locally, and an unavailable resolver is covered by the cache until the response expires. An application that wants a fallback can resolve the entity with `EntityResolver`, see [Trust Chains and Local Resolution](trust-chains-and-resolution.html).
+
 ## Trusting the Resolver's Keys
 
-A federation resolver signs its resolve responses with one of its Federation Entity Keys (OpenID Federation 1.0, [Section 8.3.2](https://openid.net/specs/openid-federation-1_0.html#section-8.3.2)). [ResolverTrustManager](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-resolver-client/src/main/java/se/swedenconnect/oidf/base/resolver/ResolverTrustManager.java) knows those keys, and handles a resolver changing them. One instance serves any number of resolvers; the resolver is given with each request.
+A federation resolver signs its resolve responses with one of its Federation Entity Keys (OpenID Federation 1.0, [Section 8.3.2](https://openid.net/specs/openid-federation-1_0.html#section-8.3.2)). [ResolverTrustManager](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolverTrustManager.java) knows those keys, and handles a resolver changing them. One instance serves any number of resolvers; the resolver is given with each request.
 
 ```java
 ResolverTrustManager trustManager = new ResolverTrustManager(client, null, null, clockSettings);

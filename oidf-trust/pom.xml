@@ -28,7 +28,7 @@
   </parent>
 
   <name>Sweden Connect :: OpenID Federation Base :: Trust</name>
-  <description>OpenID Federation trust chains and local resolution</description>
+  <description>OpenID Federation trust chains and entity resolution</description>
 
   <dependencies>
 
@@ -41,18 +41,6 @@
   <build>
 
     <plugins>
-
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-jar-plugin</artifactId>
-        <executions>
-          <execution>
-            <goals>
-              <goal>test-jar</goal>
-            </goals>
-          </execution>
-        </executions>
-      </plugin>
 
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.resolver;
+package se.swedenconnect.oidf.base.trust.resolution;
 
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -50,9 +50,9 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Knows the keys that federation resolvers sign their resolve responses with (OpenID Federation 1.0, Section 8.3.2), and
- * handles a resolver changing keys. One instance is shared by all requests, and serves any number of resolvers; the
- * resolver is given in each call.
+ * Knows the keys that federation resolvers sign their resolve responses with (OpenID Federation 1.0, Section
+ * 8.3.2), and handles a resolver changing keys. One instance is shared by all requests, and serves any number of
+ * resolvers; the resolver is given in each call.
  * <p>
  * The keys of a resolver are found in this order:
  * </p>
@@ -300,7 +300,7 @@ public class ResolverTrustManager {
       return null;
     }
     try {
-      final TrustChain chain = toTrustChain(statements);
+      final TrustChain chain = TrustChain.of(statements);
       if (!resolver.equals(chain.getSubject()) || !trustAnchor.equals(chain.getTrustAnchor())) {
         log.debug("The trust_chain header from {} is for {} and ends at {}, not at the requested Trust Anchor {}",
             resolver, chain.getSubject(), chain.getTrustAnchor(), trustAnchor);
@@ -348,31 +348,6 @@ public class ResolverTrustManager {
         ? chain.getSubjectConfiguration().getJwks()
         : statements.getFirst().getJwks();
     return new FoundKeys(keys, chain.getExpirationTime());
-  }
-
-  /**
-   * Makes a trust chain of the statements of a {@code trust_chain} header.
-   *
-   * @param statements the statements, the resolver's Entity Configuration first
-   * @return the trust chain
-   * @throws IllegalArgumentException if the statements do not form a trust chain
-   */
-  private static @NonNull TrustChain toTrustChain(final @NonNull List<EntityStatementJwt> statements) {
-    if (!(statements.getFirst() instanceof final EntityConfigurationJwt subject)
-        || !(statements.getLast() instanceof final EntityConfigurationJwt trustAnchor)) {
-      throw new IllegalArgumentException("The chain must start and end with an Entity Configuration");
-    }
-    if (statements.size() == 1) {
-      return new TrustChain(subject, List.of(), subject);
-    }
-    final List<SubordinateStatementJwt> subordinateStatements = new ArrayList<>();
-    for (final EntityStatementJwt statement : statements.subList(1, statements.size() - 1)) {
-      if (!(statement instanceof final SubordinateStatementJwt subordinateStatement)) {
-        throw new IllegalArgumentException("The chain has an Entity Configuration in the middle");
-      }
-      subordinateStatements.add(subordinateStatement);
-    }
-    return new TrustChain(subject, subordinateStatements, trustAnchor);
   }
 
   /**
