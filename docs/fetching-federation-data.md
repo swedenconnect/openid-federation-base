@@ -92,11 +92,10 @@ FederationClient client = HttpClientFederationClient.builder()
     .connectTimeout(Duration.ofSeconds(3))
     .readTimeout(Duration.ofSeconds(5))
     .trustStore(trustStore)
-    .proxy("proxy.example.com", 8080)
     .build();
 ```
 
-The builder sets the timeouts, the trust store or an `SSLContext`, and a proxy. For tests, it can also turn off the check of host names, or trust any server with `trustAll()`. A warning is logged when either is used.
+The builder sets the timeouts, and the trust store or an `SSLContext`. A proxy is used as the JVM's proxy settings say (`https.proxyHost`, `https.proxyPort`, `http.nonProxyHosts` and the corresponding `http.` properties); for a proxy of its own, give the client your own `HttpClient`. For tests, it can also turn off the check of host names, or trust any server with `trustAll()`. A warning is logged when either is used.
 
 You can also give your own `HttpClient` to the builder. It is used as it is configured, and only the read timeout is set on each request.
 
@@ -112,6 +111,32 @@ You can also give your own `HttpClient` to the builder. It is used as it is conf
 ```
 
 It has the same defaults and the same builder settings as the `java.net.http` implementation. You can also give your own `CloseableHttpClient`; it is then used as it is configured, and no other settings can be given. The client is closed with `close()`, which closes the `CloseableHttpClient` that the builder created, but not one you gave.
+
+## The Spring RestClient Implementation
+
+[RestClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/client/RestClientFederationClient.java), in `oidf-spring`, uses Spring's `RestClient`. Its builder sets up the HTTP client the way Spring Boot does: a `ClientHttpRequestFactoryBuilder` creates it from `HttpClientSettings`. By default these are `ClientHttpRequestFactoryBuilder.detect()`, which picks the HTTP library on the class path, and `HttpClientSettings.defaults()`. In a Spring Boot application, give it the application's own beans, so that the federation client is set up like the application's other HTTP clients:
+
+```java
+FederationClient client = RestClientFederationClient.builder()
+    .requestFactoryBuilder(requestFactoryBuilder)
+    .httpClientSettings(httpClientSettings)
+    .sslBundle(sslBundles.getBundle("federation"))
+    .cacheStore(cacheStore)
+    .build();
+```
+
+The builder has the same settings as the other implementations, except a proxy, and adds the SSL bundle. Its settings are put on top of the `HttpClientSettings`: its timeouts if they are set, its TLS settings, and redirects, which are always followed. A trust store, an `SSLContext` or trust all is turned into an SSL bundle.
+
+A proxy is set up as for any HTTP client in Spring: with the JVM's proxy settings, which Spring applies to all HTTP libraries except Jetty, or on the `ClientHttpRequestFactoryBuilder`.
+
+Some TLS settings cannot be applied to every HTTP library. These are then configured on the `ClientHttpRequestFactoryBuilder` instead:
+
+- Turning off host name verification, which trust all also does, is applied to the HTTP clients of the JDK and Apache HttpClient. Other HTTP libraries, such as Jetty and Reactor Netty, still check host names.
+- Reactor Netty cannot use an `SSLContext`, so for Reactor Netty an `SSLContext` and trust all are not applied. Give the TLS settings as a trust store or an SSL bundle.
+
+A setting that is not applied is logged at WARN, and leaves the connection checked more strictly than asked for.
+
+You can also create the federation client with a `RestClient` that you have configured yourself. It is then used as it is configured.
 
 ## Another HTTP Stack
 

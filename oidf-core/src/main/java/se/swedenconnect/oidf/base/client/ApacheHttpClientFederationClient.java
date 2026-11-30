@@ -42,6 +42,7 @@ import org.jspecify.annotations.Nullable;
 import javax.net.ssl.SSLContext;
 import java.io.Closeable;
 import java.io.IOException;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -51,9 +52,9 @@ import java.util.Objects;
  * {@code oidf-core}, and must be added by the application that uses this class.
  * <p>
  * The client is created with {@link #builder()}, or with the default settings, without caching, by the
- * constructor. Redirects are
- * followed except from {@code https} to {@code http}. A supplied {@link CloseableHttpClient} is used as it is
- * configured.
+ * constructor. Redirects are followed except from {@code https} to {@code http}, and a proxy is used as the JVM's
+ * proxy settings say ({@code https.proxyHost} and the related system properties). A supplied
+ * {@link CloseableHttpClient} is used as it is configured.
  * </p>
  * <p>
  * {@link #close()} closes the HTTP client that the builder created, but not a supplied one.
@@ -221,10 +222,8 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
       final HttpClientBuilder builder = HttpClients.custom()
           .setConnectionManager(connectionManager.build())
           .setDefaultRequestConfig(RequestConfig.custom().setResponseTimeout(readTimeout).build())
-          .setRedirectStrategy(new NoDowngradeRedirectStrategy());
-      if (this.getProxySelector() != null) {
-        builder.setProxySelector(this.getProxySelector());
-      }
+          .setRedirectStrategy(new NoDowngradeRedirectStrategy())
+          .setProxySelector(ProxySelector.getDefault());
       return builder.build();
     }
   }

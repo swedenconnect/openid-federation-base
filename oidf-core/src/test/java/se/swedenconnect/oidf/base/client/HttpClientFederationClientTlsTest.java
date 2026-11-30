@@ -193,11 +193,13 @@ class HttpClientFederationClientTlsTest {
   }
 
   @Test
-  void apacheSettingsThatCannotBeCombined() {
-    assertThatThrownBy(() -> ApacheHttpClientFederationClient.builder().trustAll().trustStore(trustStore).build())
-        .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() -> ApacheHttpClientFederationClient.builder().sslContext(SSLContext.getDefault())
-        .trustStore(trustStore).build()).isInstanceOf(IllegalStateException.class);
+  void apacheSettingsThatCannotBeCombined() throws Exception {
+    final ApacheHttpClientFederationClient.Builder trustAll =
+        ApacheHttpClientFederationClient.builder().trustAll().trustStore(trustStore);
+    assertThatThrownBy(trustAll::build).isInstanceOf(IllegalStateException.class);
+    final ApacheHttpClientFederationClient.Builder sslContext =
+        ApacheHttpClientFederationClient.builder().sslContext(SSLContext.getDefault()).trustStore(trustStore);
+    assertThatThrownBy(sslContext::build).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
@@ -212,12 +214,9 @@ class HttpClientFederationClientTlsTest {
     assertThatThrownBy(() -> HttpClientFederationClient.builder().sslContext(context).hostnameVerification(false)
         .build()).isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> HttpClientFederationClient.builder().httpClient(HttpClient.newHttpClient())
-        .proxy("proxy.example.com", 8080).build()).isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() -> HttpClientFederationClient.builder().httpClient(HttpClient.newHttpClient())
         .connectTimeout(Duration.ofSeconds(1)).build()).isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> HttpClientFederationClient.builder().httpClient(HttpClient.newHttpClient())
         .trustAll().build()).isInstanceOf(IllegalStateException.class);
-    assertThat(HttpClientFederationClient.builder().proxy("proxy.example.com", 8080).build()).isNotNull();
   }
 
   private static SSLContext trustStoreContext() throws Exception {

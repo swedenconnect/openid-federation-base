@@ -33,9 +33,9 @@ import java.util.Objects;
  * A {@link FederationClient} on the {@link HttpClient} of {@code java.net.http}.
  * <p>
  * The client is created with {@link #builder()}, or with the default settings, without caching, by the
- * constructor. Redirects are
- * followed except from {@code https} to {@code http}. A supplied {@link HttpClient} is used as it is configured; only
- * the read timeout is set on each request.
+ * constructor. Redirects are followed except from {@code https} to {@code http}, and a proxy is used as the JVM's
+ * proxy settings say ({@code https.proxyHost} and the related system properties). A supplied {@link HttpClient} is
+ * used as it is configured; only the read timeout is set on each request.
  * </p>
  *
  * @author Martin Lindström
@@ -180,9 +180,6 @@ public class HttpClientFederationClient extends AbstractFederationClient {
       final SSLContext context = this.createSslContext(true);
       if (context != null) {
         builder.sslContext(context);
-      }
-      if (this.getProxySelector() != null) {
-        builder.proxy(this.getProxySelector());
       }
       return builder.build();
     }
