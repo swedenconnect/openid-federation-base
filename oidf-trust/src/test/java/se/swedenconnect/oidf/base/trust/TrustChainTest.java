@@ -72,4 +72,25 @@ class TrustChainTest {
     assertThat(chain.toString()).isEqualTo("TrustChain[%s]".formatted(TA));
   }
 
+  @Test
+  void fromStatements() throws Exception {
+    final EntityConfigurationJwt leaf = this.federation.entityConfiguration(id(LEAF), null);
+    final EntityConfigurationJwt ta = this.federation.entityConfiguration(id(TA), null);
+    final SubordinateStatementJwt aboutLeaf = this.federation.fetch(id(IM), id(LEAF));
+    final SubordinateStatementJwt aboutIm = this.federation.fetch(id(TA), id(IM));
+
+    assertThat(TrustChain.of(List.of(leaf, aboutLeaf, aboutIm, ta)).getStatements())
+        .containsExactly(leaf, aboutLeaf, aboutIm, ta);
+    assertThat(TrustChain.of(List.of(ta)).getStatements()).containsExactly(ta);
+
+    assertThatThrownBy(() -> TrustChain.of(List.of())).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> TrustChain.of(List.of(aboutLeaf, aboutIm, ta)))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Entity Configuration");
+    assertThatThrownBy(() -> TrustChain.of(List.of(leaf, aboutLeaf, aboutIm)))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Entity Configuration");
+    assertThatThrownBy(() -> TrustChain.of(List.of(leaf, aboutLeaf, leaf, ta)))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Subordinate Statements");
+    assertThatThrownBy(() -> TrustChain.of(List.of(leaf, aboutIm, ta))).isInstanceOf(IllegalArgumentException.class);
+  }
+
 }

@@ -83,7 +83,6 @@
     <module>nimbus-addons</module>
     <module>oidf-core</module>
     <module>oidf-trust</module>
-    <module>oidf-resolver-client</module>
     <module>oidf-spring</module>
   </modules>
 

@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 /**
- * Resolution of the metadata of a trust chain's subject: constraints and metadata policy (OpenID Federation 1.0,
- * Sections 6.1 and 6.2).
+ * Resolving entities: locally with {@link se.swedenconnect.oidf.base.trust.resolution.EntityResolver}, including the
+ * metadata of a trust chain's subject (OpenID Federation 1.0, Sections 6.1 and 6.2), or through a federation resolver
+ * (Section 8.3) with {@link se.swedenconnect.oidf.base.trust.resolution.FederationResolverClient} and the
+ * {@link se.swedenconnect.oidf.base.trust.resolution.ResolverTrustManager} that knows the keys of the resolvers.
  */
 package se.swedenconnect.oidf.base.trust.resolution;

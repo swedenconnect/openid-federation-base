@@ -27,6 +27,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.builder.AbstractEntityConfigurationBuilder;
 import se.swedenconnect.oidf.base.builder.IntermediateEntityConfigurationBuilder;
@@ -116,6 +117,10 @@ public class TestFederation implements FederationClient {
   private final Set<EntityID> statusUnavailable = new HashSet<>();
 
   private final Set<EntityID> trustMarkEndpoints = new HashSet<>();
+
+  private final Set<EntityID> resolveEndpoints = new HashSet<>();
+
+  private @Nullable String resolveResponse;
 
   private final Map<EntityID, List<TrustMarkJwt>> heldByIssuers = new HashMap<>();
 
@@ -309,6 +314,34 @@ public class TestFederation implements FederationClient {
   }
 
   /**
+   * Makes an entity publish a resolve endpoint at {@code /resolve}.
+   */
+  public TestFederation resolveEndpoint(final String entity) {
+    this.resolveEndpoints.add(id(entity));
+    return this;
+  }
+
+  /**
+   * Sets the response that every resolve endpoint gives, or {@code null} to answer {@code not_found}.
+   */
+  public void resolveResponse(final @Nullable String response) {
+    this.resolveResponse = response;
+  }
+
+  /**
+   * Gives the response of a resolve endpoint, as a compact JWT.
+   */
+  public String resolveResponse(final URI endpoint, final EntityID subject) throws FederationFetchException {
+    final EntityID resolver = owner(endpoint);
+    this.calls.add("resolve " + resolver.getValue() + " " + subject.getValue());
+    this.checkAvailable(resolver);
+    if (this.resolveResponse == null) {
+      throw new FederationFetchException(FetchError.httpStatus(404, "not_found", "Unknown subject"));
+    }
+    return this.resolveResponse;
+  }
+
+  /**
    * Issues a trust mark that the issuer gives out at its trust mark endpoint, but that is not put in the subject's
    * Entity Configuration.
    */
@@ -479,6 +512,9 @@ public class TestFederation implements FederationClient {
     if (this.trustMarkEndpoints.contains(entityId)) {
       federationEntity.put("federation_trust_mark_endpoint", entityId.getValue() + "/trust-mark");
     }
+    if (this.resolveEndpoints.contains(entityId)) {
+      federationEntity.put("federation_resolve_endpoint", entityId.getValue() + "/resolve");
+    }
     return federationEntity;
   }
 
@@ -584,8 +620,14 @@ public class TestFederation implements FederationClient {
 
   @Override
   public @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
-      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes) {
-    throw new UnsupportedOperationException();
+      final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)
+      throws FederationFetchException {
+    try {
+      return ResolveResponseJwt.parse(this.resolveResponse(endpoint, subject));
+    }
+    catch (final FederationValidationException e) {
+      throw new FederationFetchException(FetchError.invalidResponse(e.getMessage()), e);
+    }
   }
 
   @Override

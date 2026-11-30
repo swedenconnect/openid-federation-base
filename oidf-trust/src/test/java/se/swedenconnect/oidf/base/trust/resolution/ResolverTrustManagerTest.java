@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.resolver;
+package se.swedenconnect.oidf.base.trust.resolution;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;

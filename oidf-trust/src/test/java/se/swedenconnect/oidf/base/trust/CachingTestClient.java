@@ -79,6 +79,8 @@ public class CachingTestClient extends AbstractFederationClient {
             this.federation.subordinateListing(uri, new SubordinateListingFilter(List.of(), null, null,
                     query.containsKey("intermediate") ? Boolean.valueOf(query.get("intermediate")) : null))
                 .stream().map(EntityID::getValue).toList()));
+        case "/resolve" -> new HttpResult(200, "application/resolve-response+jwt",
+            this.federation.resolveResponse(uri, new EntityID(query.get("sub"))));
         default -> new HttpResult(404, null, null);
       };
     }
