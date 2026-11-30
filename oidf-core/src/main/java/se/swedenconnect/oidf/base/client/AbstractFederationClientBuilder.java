@@ -24,8 +24,6 @@ import se.swedenconnect.oidf.base.cache.CacheStore;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.X509TrustManager;
-import java.net.InetSocketAddress;
-import java.net.ProxySelector;
 import java.security.KeyStore;
 import java.time.Duration;
 import java.util.EnumMap;
@@ -73,9 +71,6 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
 
   /** The SSL context, or {@code null}. */
   private @Nullable SSLContext sslContext;
-
-  /** The proxy selector, or {@code null} for no proxy. */
-  private @Nullable ProxySelector proxySelector;
 
   /** Whether host names are verified. */
   private boolean hostnameVerification = true;
@@ -165,29 +160,6 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
    */
   public @NonNull B sslContext(final @NonNull SSLContext sslContext) {
     this.sslContext = Objects.requireNonNull(sslContext, "sslContext must not be null");
-    return this.self();
-  }
-
-  /**
-   * Sends all requests through an HTTP proxy.
-   *
-   * @param host the host of the proxy
-   * @param port the port of the proxy
-   * @return the builder
-   */
-  public @NonNull B proxy(final @NonNull String host, final int port) {
-    return this.proxySelector(
-        ProxySelector.of(new InetSocketAddress(Objects.requireNonNull(host, "host must not be null"), port)));
-  }
-
-  /**
-   * Sets the proxy selector, which chooses the proxy for each request.
-   *
-   * @param proxySelector the proxy selector
-   * @return the builder
-   */
-  public @NonNull B proxySelector(final @NonNull ProxySelector proxySelector) {
-    this.proxySelector = Objects.requireNonNull(proxySelector, "proxySelector must not be null");
     return this.self();
   }
 
@@ -353,21 +325,30 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   }
 
   /**
+   * Tells whether the connect timeout was set.
+   *
+   * @return whether the connect timeout was set
+   */
+  protected boolean isConnectTimeoutSet() {
+    return this.connectTimeout != null;
+  }
+
+  /**
+   * Gives the trust store that was set.
+   *
+   * @return the trust store, or {@code null}
+   */
+  protected @Nullable KeyStore getTrustStore() {
+    return this.trustStore;
+  }
+
+  /**
    * Tells whether the read timeout was set.
    *
    * @return whether the read timeout was set
    */
   protected boolean isReadTimeoutSet() {
     return this.readTimeout != null;
-  }
-
-  /**
-   * Gives the proxy selector.
-   *
-   * @return the proxy selector, or {@code null} for no proxy
-   */
-  protected @Nullable ProxySelector getProxySelector() {
-    return this.proxySelector;
   }
 
   /**
@@ -402,11 +383,11 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
    * Tells whether any setting other than the read timeout is set. Used by implementations that accept their own HTTP
    * client, which cannot be combined with these settings.
    *
-   * @return whether a connection, TLS or proxy setting is set
+   * @return whether a connection or TLS setting is set
    */
   protected boolean isConnectionConfigured() {
     return this.connectTimeout != null || this.trustStore != null || this.sslContext != null
-        || this.proxySelector != null || !this.hostnameVerification || this.trustAll;
+        || !this.hostnameVerification || this.trustAll;
   }
 
   /**
