@@ -19,7 +19,10 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.LibraryVersion;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -36,12 +39,15 @@ import java.util.Objects;
  * <p>
  * {@link FederationFetchCache} keeps the parsed value in the entry, so a store that returns the same entry object on
  * each read, such as {@link InMemoryCacheStore}, saves parsing the value again. The parsed value is not part of
- * {@link #equals(Object)} and is not serialized.
+ * {@link #equals(Object)} and is not serialized, neither by {@link #serialize()} nor by Java serialization.
  * </p>
  *
  * @author Martin Lindström
  */
-public final class CacheEntry {
+public final class CacheEntry implements Serializable {
+
+  @Serial
+  private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
 
   /** The JSON member for the value. */
   private static final String VALUE = "value";
@@ -80,7 +86,7 @@ public final class CacheEntry {
   private final @NonNull CacheEntryMetadata metadata;
 
   /** The parsed value, set by {@link FederationFetchCache}. */
-  private volatile @Nullable ParsedValue parsedValue;
+  private transient volatile @Nullable ParsedValue parsedValue;
 
   /**
    * A parsed value and the parser that produced it.
@@ -189,21 +195,31 @@ public final class CacheEntry {
     }
     final CacheEntryMetadata.LastError lastError = this.metadata.lastError();
     if (lastError != null) {
-      final FetchError error = lastError.error();
-      final Map<String, Object> errorJson = new LinkedHashMap<>();
-      errorJson.put(ERROR_TYPE, error.type().name());
-      if (error.httpStatus() != null) {
-        errorJson.put(ERROR_HTTP_STATUS, error.httpStatus());
-      }
-      if (error.errorCode() != null) {
-        errorJson.put(ERROR_CODE, error.errorCode());
-      }
-      errorJson.put(ERROR_MESSAGE, error.message());
-      errorJson.put(ERROR_TIME, lastError.time().getEpochSecond());
-      errorJson.put(ERROR_RETRY_AFTER, lastError.retryAfter().getEpochSecond());
-      json.put(LAST_ERROR, errorJson);
+      json.put(LAST_ERROR, toJson(lastError));
     }
     return JSONObjectUtils.toJSONString(json);
+  }
+
+  /**
+   * Writes the last failed fetch as a JSON object.
+   *
+   * @param lastError the last error
+   * @return the JSON object
+   */
+  private static @NonNull Map<String, Object> toJson(final CacheEntryMetadata.@NonNull LastError lastError) {
+    final FetchError error = lastError.error();
+    final Map<String, Object> errorJson = new LinkedHashMap<>();
+    errorJson.put(ERROR_TYPE, error.type().name());
+    if (error.httpStatus() != null) {
+      errorJson.put(ERROR_HTTP_STATUS, error.httpStatus());
+    }
+    if (error.errorCode() != null) {
+      errorJson.put(ERROR_CODE, error.errorCode());
+    }
+    errorJson.put(ERROR_MESSAGE, error.message());
+    errorJson.put(ERROR_TIME, lastError.time().getEpochSecond());
+    errorJson.put(ERROR_RETRY_AFTER, lastError.retryAfter().getEpochSecond());
+    return errorJson;
   }
 
   /**

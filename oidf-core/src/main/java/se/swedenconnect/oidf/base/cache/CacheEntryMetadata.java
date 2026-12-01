@@ -18,7 +18,10 @@ package se.swedenconnect.oidf.base.cache;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.LibraryVersion;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -38,7 +41,10 @@ import java.util.Objects;
  * @author Martin Lindström
  */
 public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullable Instant lastFetched,
-    @Nullable LastError lastError) {
+    @Nullable LastError lastError) implements Serializable {
+
+  @Serial
+  private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
 
   /**
    * A failed fetch.
@@ -47,7 +53,11 @@ public record CacheEntryMetadata(@Nullable Instant valueExpirationTime, @Nullabl
    * @param time the time of the failed fetch
    * @param retryAfter the time before which no new fetch is made
    */
-  public record LastError(@NonNull FetchError error, @NonNull Instant time, @NonNull Instant retryAfter) {
+  public record LastError(@NonNull FetchError error, @NonNull Instant time, @NonNull Instant retryAfter)
+      implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
 
     /**
      * Constructor.
