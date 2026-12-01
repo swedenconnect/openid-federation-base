@@ -63,6 +63,9 @@ class TrustMarkCollectorTest {
 
   private static final Duration MONTH = Duration.ofDays(30);
 
+  /** A lifetime under the limit of the default status policy, so that the status is not checked. */
+  private static final Duration SHORT = Duration.ofDays(1);
+
   private final TestFederation federation = new TestFederation();
 
   private final TrustChainValidator validator = new TrustChainValidator(CLOCK);
@@ -78,9 +81,9 @@ class TrustMarkCollectorTest {
 
   @Test
   void validTrustMarks() throws Exception {
-    final TrustMarkJwt fromTmi = this.federation.issueTrustMark(TMI, LEAF, TYPE, MONTH);
-    final TrustMarkJwt fromTa = this.federation.issueTrustMark(TA, LEAF, OTHER_TYPE, MONTH);
-    final TrustMarkJwt underOtherTrustAnchor = this.federation.issueTrustMark(TMI2, LEAF, TYPE, MONTH);
+    final TrustMarkJwt fromTmi = this.federation.issueTrustMark(TMI, LEAF, TYPE, SHORT);
+    final TrustMarkJwt fromTa = this.federation.issueTrustMark(TA, LEAF, OTHER_TYPE, SHORT);
+    final TrustMarkJwt underOtherTrustAnchor = this.federation.issueTrustMark(TMI2, LEAF, TYPE, SHORT);
 
     assertThat(this.collect(this.collector())).extracting(TrustMarkJwt::serialize)
         .containsExactly(fromTmi.serialize(), fromTa.serialize(), underOtherTrustAnchor.serialize());
@@ -159,19 +162,33 @@ class TrustMarkCollectorTest {
   @Test
   void statusEndpointDown() throws Exception {
     this.federation.issueTrustMark(TMI, LEAF, TYPE, null);
-    final TrustMarkJwt withExpiration = this.federation.issueTrustMark(TMI, LEAF, TYPE, MONTH);
+    this.federation.issueTrustMark(TMI, LEAF, TYPE, MONTH);
+    final TrustMarkJwt shortLived = this.federation.issueTrustMark(TMI, LEAF, TYPE, SHORT);
     this.federation.statusUnavailable(TMI);
     assertThat(this.collect(this.collector())).extracting(TrustMarkJwt::serialize)
-        .containsExactly(withExpiration.serialize());
+        .containsExactly(shortLived.serialize());
   }
 
   @Test
   void defaultStatusPolicy() {
     final TrustMarkJwt withoutExp = this.federation.issueTrustMark(TMI, LEAF, TYPE, null);
-    final TrustMarkJwt withExp = this.federation.issueTrustMark(TMI, LEAF, TYPE, MONTH);
-    assertThat(TrustMarkStatusPolicy.defaultPolicy().getMaxStatusAge(withoutExp))
-        .isEqualTo(TrustMarkStatusPolicy.DEFAULT_MAX_STATUS_AGE);
-    assertThat(TrustMarkStatusPolicy.defaultPolicy().getMaxStatusAge(withExp)).isNull();
+    final TrustMarkJwt longLived = this.federation.issueTrustMark(TMI, LEAF, TYPE, MONTH);
+    final TrustMarkJwt atLimit = this.federation.issueTrustMark(TMI, LEAF, TYPE, Duration.ofDays(7));
+    final TrustMarkJwt shortLived = this.federation.issueTrustMark(TMI, LEAF, TYPE, Duration.ofDays(7).minusSeconds(1));
+    final TrustMarkStatusPolicy policy = TrustMarkStatusPolicy.defaultPolicy();
+    assertThat(policy.getMaxStatusAge(withoutExp)).isEqualTo(Duration.ofDays(1));
+    assertThat(policy.getMaxStatusAge(longLived)).isEqualTo(Duration.ofDays(1));
+    assertThat(policy.getMaxStatusAge(atLimit)).isEqualTo(Duration.ofDays(1));
+    assertThat(policy.getMaxStatusAge(shortLived)).isNull();
+
+    final LifetimeTrustMarkStatusPolicy configured =
+        new LifetimeTrustMarkStatusPolicy(Duration.ofDays(60), Duration.ofHours(2));
+    assertThat(configured.getMaxStatusAge(longLived)).isNull();
+    assertThat(configured.getMaxStatusAge(withoutExp)).isEqualTo(Duration.ofHours(2));
+    assertThatThrownBy(() -> new LifetimeTrustMarkStatusPolicy(Duration.ofDays(-1), null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new LifetimeTrustMarkStatusPolicy(null, Duration.ofDays(-1)))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
