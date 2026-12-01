@@ -147,7 +147,8 @@ public class EntityResolver {
     }
     catch (final TrustChainException e) {
       throw new EntityResolutionException("No valid trust chain for %s in '%s': %s"
-          .formatted(subject, entityTrust.getName(), e.getMessage()), e.getFailures(), List.of());
+          .formatted(subject, entityTrust.getName(), e.getMessage()), e.getFailures(), List.of(),
+          e.isRequestLimitReached());
     }
     final List<MetadataResolutionException> metadataFailures = new ArrayList<>();
     for (final TrustChain chain : result.getChains()) {

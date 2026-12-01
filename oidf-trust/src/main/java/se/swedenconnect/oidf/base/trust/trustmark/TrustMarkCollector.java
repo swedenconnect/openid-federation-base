@@ -226,6 +226,49 @@ public class TrustMarkCollector {
   }
 
   /**
+   * Fetches a trust mark of a type for the subject of a trust chain from its issuer, outside the collection, and
+   * checks it like a fetched trust mark. The issuer is the given one, or, if none is given, those that the Trust
+   * Anchor of the chain lists for the type, asked in turn until one has a valid trust mark.
+   *
+   * @param chain the validated trust chain of the subject
+   * @param entityTrust the trusted entities of the context, used to establish trust in the issuers
+   * @param type the trust mark type
+   * @param issuer the issuer to ask, accepted without the issuer policy, or {@code null} for those the Trust Anchor
+   *     lists
+   * @return the trust mark, or an empty result if no issuer has issued a valid trust mark of the type to the subject
+   * @throws FederationException if no trust mark was found and an issuer could not be asked, for example because it
+   *     could not be reached or trust in it could not be established
+   */
+  public @NonNull Optional<TrustMarkJwt> fetch(final @NonNull TrustChain chain,
+      final @NonNull EntityTrust entityTrust, final @NonNull String type, final @Nullable EntityID issuer)
+      throws FederationException {
+    Objects.requireNonNull(chain, "chain must not be null");
+    Objects.requireNonNull(entityTrust, "entityTrust must not be null");
+    Objects.requireNonNull(type, "type must not be null");
+    final List<EntityID> issuers = issuer != null
+        ? List.of(issuer)
+        : this.issuersToAsk(new TrustMarkFetchPolicy.Entry(type, null, null), chain.getTrustAnchorConfiguration());
+    final Map<EntityID, IssuerTrust> established = new HashMap<>();
+    FederationException failure = null;
+    for (final EntityID candidate : issuers) {
+      try {
+        final Optional<TrustMarkJwt> trustMark =
+            this.fetchChecked(type, candidate, issuer != null, chain, entityTrust, established);
+        if (trustMark.isPresent()) {
+          return trustMark;
+        }
+      }
+      catch (final FederationException e) {
+        failure = e;
+      }
+    }
+    if (failure != null) {
+      throw failure;
+    }
+    return Optional.empty();
+  }
+
+  /**
    * Fetches a trust mark from its issuer's trust mark endpoint and checks it. A trust mark that the issuer does not
    * have for the subject, a fetch that fails or a trust mark that is not valid is logged and gives an empty result.
    *
@@ -241,14 +284,56 @@ public class TrustMarkCollector {
       final boolean named, final @NonNull TrustChain chain, final @NonNull EntityTrust entityTrust,
       final @NonNull Map<EntityID, IssuerTrust> issuers) {
     try {
-      final IssuerTrust trust = this.issuerTrust(issuer, chain, entityTrust, issuers);
-      final URI endpoint = endpoint(trust.metadata(), TRUST_MARK_ENDPOINT);
-      if (endpoint == null) {
-        log.debug("The trust mark issuer {} publishes no trust mark endpoint, the trust mark of type {} is not "
-            + "fetched", issuer, type);
+      return this.fetchChecked(type, issuer, named, chain, entityTrust, issuers);
+    }
+    catch (final FederationFetchException e) {
+      log.warn("The trust mark of type {} for '{}' could not be fetched from {}: {}", type, chain.getSubject(),
+          issuer, e.getMessage());
+    }
+    catch (final FederationException e) {
+      log.debug("Trust mark of type {} for '{}' from {} cannot be fetched: {}", type, chain.getSubject(), issuer,
+          e.getMessage());
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Fetches a trust mark from its issuer's trust mark endpoint and checks it. A trust mark that the issuer does not
+   * have for the subject, an issuer without a trust mark endpoint, or a trust mark that is not valid gives an empty
+   * result. A fetch that fails, or an issuer whose trust cannot be established, gives an exception.
+   *
+   * @param type the trust mark type
+   * @param issuer the issuer
+   * @param named whether the issuer is named by the caller, and so accepted without the issuer policy
+   * @param chain the subject's trust chain
+   * @param entityTrust the trusted entities
+   * @param issuers the issuers whose trust is established so far
+   * @return the trust mark, or an empty result
+   * @throws FederationException if the issuer could not be asked
+   */
+  private @NonNull Optional<TrustMarkJwt> fetchChecked(final @NonNull String type, final @NonNull EntityID issuer,
+      final boolean named, final @NonNull TrustChain chain, final @NonNull EntityTrust entityTrust,
+      final @NonNull Map<EntityID, IssuerTrust> issuers) throws FederationException {
+    final IssuerTrust trust = this.issuerTrust(issuer, chain, entityTrust, issuers);
+    final URI endpoint = endpoint(trust.metadata(), TRUST_MARK_ENDPOINT);
+    if (endpoint == null) {
+      log.debug("The trust mark issuer {} publishes no trust mark endpoint, the trust mark of type {} is not "
+          + "fetched", issuer, type);
+      return Optional.empty();
+    }
+    final TrustMarkJwt trustMark;
+    try {
+      trustMark = this.client.trustMark(endpoint, type, chain.getSubject());
+    }
+    catch (final FederationFetchException e) {
+      final Integer status = e.getError().httpStatus();
+      if (NOT_FOUND.equals(e.getError().errorCode()) || status != null && status == 404) {
+        log.debug("The trust mark issuer {} has no trust mark of type {} for '{}'", issuer, type, chain.getSubject());
         return Optional.empty();
       }
-      final TrustMarkJwt trustMark = this.client.trustMark(endpoint, type, chain.getSubject());
+      throw e;
+    }
+    try {
       if (!type.equals(trustMark.getTrustMarkType()) || !issuer.equals(trustMark.getIssuer())) {
         throw new FederationValidationException("The trust mark endpoint of %s returned a trust mark of type %s from %s"
             .formatted(issuer, trustMark.getTrustMarkType(), trustMark.getIssuer()));
@@ -256,21 +341,11 @@ public class TrustMarkCollector {
       this.verify(trustMark, chain, trust, !named);
       return Optional.of(trustMark);
     }
-    catch (final FederationFetchException e) {
-      final Integer status = e.getError().httpStatus();
-      if (NOT_FOUND.equals(e.getError().errorCode()) || status != null && status == 404) {
-        log.debug("The trust mark issuer {} has no trust mark of type {} for '{}'", issuer, type, chain.getSubject());
-      }
-      else {
-        log.warn("The trust mark of type {} for '{}' could not be fetched from {}: {}", type, chain.getSubject(),
-            issuer, e.getMessage());
-      }
-    }
     catch (final FederationException e) {
       log.debug("Trust mark of type {} for '{}' from {} is not valid: {}", type, chain.getSubject(), issuer,
           e.getMessage());
+      return Optional.empty();
     }
-    return Optional.empty();
   }
 
   /**

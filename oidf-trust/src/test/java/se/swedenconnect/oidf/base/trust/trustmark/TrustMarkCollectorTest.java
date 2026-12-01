@@ -18,6 +18,7 @@ package se.swedenconnect.oidf.base.trust.trustmark;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
@@ -292,6 +293,43 @@ class TrustMarkCollectorTest {
         .isEqualTo(TrustMarkFetchPolicy.WhenPresented.KEEP);
   }
 
+  @Test
+  void fetchOne() throws Exception {
+    final TrustChain chain = this.chain();
+    final TrustMarkCollector collector = this.collector();
+    this.federation.trustMarkEndpoint(TMI).trustMarkEndpoint(TMI2);
+
+    assertThat(collector.fetch(chain, this.trust, TYPE, null)).isEmpty();
+    assertThat(this.federation.calls()).contains("trust-mark " + TMI + " " + TYPE, "trust-mark " + TMI2 + " " + TYPE);
+
+    final TrustMarkJwt issued = this.federation.issueTrustMarkAtIssuer(TMI2, LEAF, TYPE, SHORT);
+    assertThat(collector.fetch(chain, this.trust, TYPE, null)).map(TrustMarkJwt::serialize)
+        .contains(issued.serialize());
+
+    this.federation.issueTrustMarkAtIssuer(TMI, LEAF, OTHER_TYPE, SHORT);
+    assertThat(collector.fetch(chain, this.trust, OTHER_TYPE, null)).isEmpty();
+    assertThat(collector.fetch(chain, this.trust, OTHER_TYPE, id(TMI))).isPresent();
+  }
+
+  @Test
+  void fetchOneFails() throws Exception {
+    final TrustChain chain = this.chain();
+    final TrustMarkCollector collector = this.collector();
+    this.federation.trustMarkEndpoint(TMI).trustMarkEndpoint(TMI2);
+    this.federation.issueTrustMarkAtIssuer(TMI2, LEAF, TYPE, SHORT);
+    this.federation.unavailable(TMI);
+
+    assertThat(collector.fetch(chain, this.trust, TYPE, null)).isPresent();
+    this.federation.unavailable(TMI2);
+    assertThatThrownBy(() -> collector.fetch(chain, this.trust, TYPE, null))
+        .isInstanceOf(FederationException.class);
+  }
+
+  private TrustChain chain() throws Exception {
+    return new TrustChainBuilder(this.federation).build(new EntityID(LEAF),
+        TrustChainBuildOptions.of(this.trust).withValidation(this.validator, this.trust)).getChains().getFirst();
+  }
+
   private TrustMarkCollector fetching(final TrustMarkFetchPolicy.WhenPresented whenPresented) {
     return this.fetching(new TrustMarkFetchPolicy.Entry(TYPE, null, whenPresented));
   }
@@ -302,9 +340,7 @@ class TrustMarkCollectorTest {
   }
 
   private List<TrustMarkJwt> collect(final TrustMarkCollector collector) throws Exception {
-    final TrustChain chain = new TrustChainBuilder(this.federation).build(new EntityID(LEAF),
-        TrustChainBuildOptions.of(this.trust).withValidation(this.validator, this.trust)).getChains().getFirst();
-    return collector.collect(chain, this.trust);
+    return collector.collect(this.chain(), this.trust);
   }
 
   private TrustMarkCollector collector() {

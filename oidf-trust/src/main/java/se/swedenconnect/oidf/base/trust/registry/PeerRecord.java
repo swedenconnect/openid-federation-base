@@ -368,6 +368,56 @@ public final class PeerRecord<D> {
   }
 
   /**
+   * Gives a copy with other application data.
+   *
+   * @param newData the data, or {@code null}
+   * @return the copy
+   */
+  @NonNull PeerRecord<D> withData(final @Nullable D newData) {
+    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
+        this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt, this.expirationTime,
+        this.removalTime, this.reason, this.recheckTime, this.retainedSince, newData);
+  }
+
+  /**
+   * Gives a copy with other held trust marks and missing trust mark types.
+   *
+   * @param newTrustMarks the held trust marks
+   * @param newMissing the missing trust mark types
+   * @return the copy
+   */
+  @NonNull PeerRecord<D> withTrustMarks(final @NonNull List<HeldTrustMark> newTrustMarks,
+      final @NonNull Map<String, Instant> newMissing) {
+    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
+        this.resolvedEntity, newTrustMarks, newMissing, this.resolvedAt, this.expirationTime, this.removalTime,
+        this.reason, this.recheckTime, this.retainedSince, this.data);
+  }
+
+  /**
+   * Gives a copy that is retained: kept, although the federation no longer knows the peer, until it expires.
+   *
+   * @param since when the federation stopped knowing the peer
+   * @return the copy
+   */
+  @NonNull PeerRecord<D> retained(final @NonNull Instant since) {
+    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
+        this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt, this.expirationTime,
+        this.expirationTime, this.reason, this.recheckTime, since, this.data);
+  }
+
+  /**
+   * Gives a copy in the state {@link PeerState#REJECTED}, holding only the reason, for a peer that a filter rejects
+   * when it is read.
+   *
+   * @param rejection why the peer is rejected
+   * @return the copy
+   */
+  @NonNull PeerRecord<D> rejected(final @NonNull String rejection) {
+    return new PeerRecord<>(this.entityId, PeerState.REJECTED, this.source, null, Set.of(), null, List.of(), Map.of(),
+        this.resolvedAt, null, this.removalTime, rejection, null, null, null);
+  }
+
+  /**
    * Gives the entity identifier, the state and the source, for logging.
    */
   @Override

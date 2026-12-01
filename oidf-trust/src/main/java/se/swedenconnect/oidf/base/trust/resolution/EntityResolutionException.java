@@ -41,6 +41,9 @@ public class EntityResolutionException extends FederationException {
   /** Why the metadata of the valid chains could not be resolved. */
   private final List<MetadataResolutionException> metadataFailures;
 
+  /** Whether the chain build stopped because the request limit was reached. */
+  private final boolean requestLimitReached;
+
   /**
    * Constructor.
    *
@@ -50,9 +53,32 @@ public class EntityResolutionException extends FederationException {
    */
   public EntityResolutionException(final @NonNull String message, final @NonNull List<PathFailure> pathFailures,
       final @NonNull List<MetadataResolutionException> metadataFailures) {
+    this(message, pathFailures, metadataFailures, false);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param message the message
+   * @param pathFailures the paths that were given up while building trust chains
+   * @param metadataFailures why the metadata of the valid chains could not be resolved
+   * @param requestLimitReached whether the chain build stopped because the request limit was reached
+   */
+  public EntityResolutionException(final @NonNull String message, final @NonNull List<PathFailure> pathFailures,
+      final @NonNull List<MetadataResolutionException> metadataFailures, final boolean requestLimitReached) {
     super(message);
     this.pathFailures = List.copyOf(Objects.requireNonNull(pathFailures, "pathFailures must not be null"));
     this.metadataFailures = List.copyOf(Objects.requireNonNull(metadataFailures, "metadataFailures must not be null"));
+    this.requestLimitReached = requestLimitReached;
+  }
+
+  /**
+   * Tells whether the chain build stopped because the request limit was reached, so that the search did not finish.
+   *
+   * @return whether the request limit was reached
+   */
+  public boolean isRequestLimitReached() {
+    return this.requestLimitReached;
   }
 
   /**

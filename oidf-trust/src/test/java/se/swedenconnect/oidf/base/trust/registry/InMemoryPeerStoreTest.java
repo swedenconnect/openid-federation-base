@@ -25,11 +25,7 @@ import se.swedenconnect.oidf.base.trust.TestFederation;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -49,7 +45,7 @@ import static se.swedenconnect.oidf.base.trust.registry.TestPeers.LEAF;
  */
 class InMemoryPeerStoreTest {
 
-  private final MovableClock clock = new MovableClock();
+  private final TestPeers.MovableClock clock = new TestPeers.MovableClock();
 
   private final ClockSettings clockSettings = ClockSettings.defaults().withClock(this.clock);
 
@@ -191,33 +187,6 @@ class InMemoryPeerStoreTest {
     Files.createDirectories(directoryAsFile);
     assertThatThrownBy(() -> new InMemoryPeerStore<String>(null, directoryAsFile, null, this.clockSettings))
         .isInstanceOf(UncheckedIOException.class);
-  }
-
-  /**
-   * A clock that stands still until it is moved forward.
-   */
-  private static final class MovableClock extends Clock {
-
-    private Instant now = NOW;
-
-    void advance(final Duration duration) {
-      this.now = this.now.plus(duration);
-    }
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(final ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return this.now;
-    }
   }
 
 }

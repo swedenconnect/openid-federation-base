@@ -25,13 +25,18 @@ import se.swedenconnect.oidf.base.trust.resolution.EntityResolver;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
+import static se.swedenconnect.oidf.base.trust.TestFederation.CLOCK;
 import static se.swedenconnect.oidf.base.trust.TestFederation.NOW;
 import static se.swedenconnect.oidf.base.trust.TestFederation.id;
 
@@ -58,7 +63,8 @@ final class TestPeers {
    * Anchor that lives 30 days.
    */
   static TestFederation federation() {
-    final TestFederation federation = new TestFederation().subordinate(TA, RESOLVER).subordinate(TA, LEAF);
+    final TestFederation federation = new TestFederation().subordinate(TA, RESOLVER).subordinate(TA, LEAF)
+        .entityType(LEAF, "openid_relying_party");
     federation.issueTrustMark(TA, LEAF, TYPE, Duration.ofDays(30));
     return federation;
   }
@@ -67,7 +73,8 @@ final class TestPeers {
    * Resolves the leaf locally.
    */
   static ResolvedEntity resolveLocally(final TestFederation federation) throws Exception {
-    return new EntityResolver(federation).resolve(id(LEAF), EntityTrust.of("test", federation.trusted(TA)));
+    return new EntityResolver(federation, null, null, null, null, CLOCK)
+        .resolve(id(LEAF), EntityTrust.of("test", federation.trusted(TA)));
   }
 
   /**
@@ -114,6 +121,13 @@ final class TestPeers {
   }
 
   /**
+   * Gives a record that the test knows is there.
+   */
+  static <D> PeerRecord<D> nonNull(final @Nullable PeerRecord<D> peer) {
+    return Objects.requireNonNull(peer);
+  }
+
+  /**
    * A held trust mark.
    */
   static HeldTrustMark held(final TrustMarkJwt trustMark, final boolean fetched) {
@@ -125,6 +139,33 @@ final class TestPeers {
    */
   static ResolvedMetadata metadata(final String clientName) {
     return ResolvedMetadata.of(Map.of("openid_relying_party", Map.of("client_name", clientName)));
+  }
+
+  /**
+   * A clock that stands still until it is moved forward.
+   */
+  static final class MovableClock extends Clock {
+
+    private Instant now = NOW;
+
+    void advance(final Duration duration) {
+      this.now = this.now.plus(duration);
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(final ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return this.now;
+    }
   }
 
 }
