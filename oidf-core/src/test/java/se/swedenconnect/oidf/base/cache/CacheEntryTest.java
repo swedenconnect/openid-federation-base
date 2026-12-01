@@ -20,6 +20,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.swedenconnect.oidf.base.FetchError;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.text.ParseException;
 import java.time.Instant;
 
@@ -137,6 +141,26 @@ class CacheEntryTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new CacheEntryMetadata(null, null, null))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void javaSerialization() throws Exception {
+    final CacheEntry entry =
+        new CacheEntry("v", CacheEntryMetadata.fetched(NOW.plusSeconds(60), NOW).withLastError(LAST_ERROR));
+    final Object parser = new Object();
+    entry.setParsedValue(parser, "parsed");
+
+    final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (final ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(entry);
+    }
+    final CacheEntry read;
+    try (final ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      read = (CacheEntry) in.readObject();
+    }
+    assertThat(read).isEqualTo(entry);
+    assertThat(read.metadata().lastError()).isEqualTo(LAST_ERROR);
+    assertThat(read.getParsedValue(parser)).isNull();
   }
 
   @Test

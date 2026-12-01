@@ -122,6 +122,20 @@ When a fetch fails, the error is recorded in the entry, so the endpoint is not a
 CacheStore store = new InMemoryCacheStore(50_000, ClockSettings.defaults());
 ```
 
+### The Spring Cache Store
+
+`oidf-spring` has [SpringCacheStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/cache/SpringCacheStore.java), which keeps the entries in a cache of Spring's cache support, typically one from the application's `CacheManager`:
+
+```java
+CacheStore store = new SpringCacheStore(cacheManager.getCache("federation"), ClockSettings.defaults());
+```
+
+A Spring cache has no time to live per entry, so the store keeps the expiration time in the entry's metadata. An expired entry is treated as missing when it is read, and is removed. Otherwise memory is freed by the settings of the cache, such as its maximum size, so give the cache a size limit.
+
+The entries are put in the cache as they are. A cache that keeps objects in memory, such as Caffeine, returns the same entry on each read, so a value is parsed only once. A cache that serializes what it stores uses Java serialization of the entry, unless it is set up otherwise.
+
+The store's writes are atomic within one store, also when it records a failed fetch. When the cache is shared by several nodes, an entry written by another node at the same moment may be replaced.
+
 ## Writing Your Own Store
 
 To use another cache, implement `get`, `put` and `remove` of `CacheStore`. The store should remove entries when they expire. `put` is given the entry with its metadata, so a store on a cache with time to live can use `metadata().expirationTime()` as the time to live of the key. When it is `null`, the entry is kept without a time to live.
