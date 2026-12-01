@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -183,6 +184,15 @@ class EntityConfigurationBuilderTest {
   }
 
   @Test
+  void registrationPolicyIsRejected() {
+    final LeafEntityConfigurationBuilder builder = new LeafEntityConfigurationBuilder(LEAF, this.keys);
+    assertThatThrownBy(() -> builder.claim("registration_policy", List.of("https://example.com/policy/1")))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must not be included");
+    assertThatThrownBy(() -> builder.criticalClaim("registration_policy", List.of("https://example.com/policy/1")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void trustMarks() throws Exception {
     final CredentialFederationEntityKeys tmiKeys = keys(NOW, ec("tmi-1"));
     final TrustMarkJwt trustMark = new TrustMarkBuilder(IM, LEAF, "https://ta.example.com/tm/a", tmiKeys)
@@ -196,7 +206,7 @@ class EntityConfigurationBuilderTest {
         .trustMark(trustMark)
         .build();
     assertThat(ec.getTrustMarks()).extracting(TrustMarkJwt::serialize).containsExactly(trustMark.serialize());
-    assertThat(ec.getClaimsSet().getTrustMarkEntries().getFirst().trustMarkType())
+    assertThat(Objects.requireNonNull(ec.getClaimsSet().getTrustMarkEntries()).getFirst().trustMarkType())
         .isEqualTo("https://ta.example.com/tm/a");
 
     assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys).trustMark(otherSubject))

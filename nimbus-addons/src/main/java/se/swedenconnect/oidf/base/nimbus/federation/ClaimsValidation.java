@@ -185,6 +185,32 @@ final class ClaimsValidation {
   }
 
   /**
+   * Turns a value into a list of URIs.
+   *
+   * @param value the value, may be {@code null}
+   * @param name the claim name, for the error message
+   * @return the URIs, or {@code null} if the value is {@code null}
+   * @throws ParseException if the value is not an array of strings that are URIs
+   */
+  static @Nullable List<URI> toUris(final @Nullable Object value, final @NonNull String name)
+      throws ParseException {
+    final List<String> strings = toStrings(value, name);
+    if (strings == null) {
+      return null;
+    }
+    final List<URI> uris = new ArrayList<>();
+    for (final String string : strings) {
+      try {
+        uris.add(new URI(string));
+      }
+      catch (final URISyntaxException e) {
+        throw new ParseException("%s must be an array of URIs".formatted(name), e);
+      }
+    }
+    return List.copyOf(uris);
+  }
+
+  /**
    * Gets a required time claim, in seconds since the epoch.
    *
    * @param claims the claims

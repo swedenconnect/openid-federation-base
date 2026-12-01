@@ -19,8 +19,11 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.EntityConfigurationClaimsSet;
+import se.swedenconnect.oidf.base.nimbus.federation.SubordinateStatementClaimsSet;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkOwner;
 
 import java.util.List;
@@ -29,10 +32,17 @@ import java.util.Map;
 /**
  * An Entity Configuration: an Entity Statement that an entity issues about itself, where {@code iss} and {@code sub}
  * are the same (OpenID Federation 1.0, Sections 3.1.1 and 3.1.2).
+ * <p>
+ * A {@code registration_policy} claim, which OpenID Federation Registration Policy 1.0 does not allow in an Entity
+ * Configuration, is ignored and logged.
+ * </p>
  *
  * @author Martin Lindström
  */
 public class EntityConfigurationJwt extends EntityStatementJwt {
+
+  /** The logger. */
+  private static final Logger log = LoggerFactory.getLogger(EntityConfigurationJwt.class);
 
   /** The claims. */
   private final EntityConfigurationClaimsSet claimsSet;
@@ -62,6 +72,10 @@ public class EntityConfigurationJwt extends EntityStatementJwt {
       }
     }
     parseTrustMarks(this.claimsSet.getTrustMarkEntries());
+    if (this.claimsSet.getClaim(SubordinateStatementClaimsSet.REGISTRATION_POLICY_CLAIM_NAME) != null) {
+      log.info("The Entity Configuration of {} has a registration_policy claim, which is not allowed there "
+          + "and is ignored", this.claimsSet.getIssuer());
+    }
   }
 
   /**

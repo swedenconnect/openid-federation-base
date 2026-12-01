@@ -89,6 +89,8 @@ SubordinateStatementJwt statement = new SubordinateStatementBuilder(issuer, subo
 
 For a subordinate that does not publish its own Entity Configuration, `ecLocation` sets the `ec_location` claim of [OpenID Federation Entity Configuration Hosting 1.0](https://www.oidc.se/specifications/openid-federation-hosting-1_0.html). It takes either an `https` URL where the Entity Configuration is published, or the Entity Configuration itself, which is then written as a data URL. The claim is never listed in `crit`.
 
+`registrationPolicy` sets the `registration_policy` claim of [OpenID Federation Registration Policy 1.0](https://www.oidc.se/specifications/openid-federation-registration-policy-1_0.html): the URIs of the registration policies that the issuer applied when it registered the subordinate. Pass `true` as the second argument to list the claim in `crit`, so that a recipient that does not understand it rejects the statement. The claim must not be included in an Entity Configuration, and the Entity Configuration builders reject it.
+
 ## Trust Marks
 
 `TrustMarkBuilder` builds a trust mark signed with the issuer's keys. A trust mark has no default lifetime: choose `lifetime`, `expirationTime` or `noExpiration`, otherwise `build()` fails. A trust mark without an expiration time is valid until its status says otherwise.

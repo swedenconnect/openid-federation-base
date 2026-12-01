@@ -31,11 +31,15 @@ import java.util.Map;
 
 /**
  * The claims of a Subordinate Statement, the Entity Statement a superior issues about an Immediate Subordinate
- * ({@code iss} and {@code sub} differ). Adds the claims of OpenID Federation 1.0, Section 3.1.3.
+ * ({@code iss} and {@code sub} differ). Adds the claims of OpenID Federation 1.0, Section 3.1.3, and the
+ * {@code registration_policy} claim of OpenID Federation Registration Policy 1.0, Section 2.
  *
  * @author Martin Lindström
  */
 public class SubordinateStatementClaimsSet extends EntityStatementClaimsSet {
+
+  /** The {@code registration_policy} claim name. */
+  public static final String REGISTRATION_POLICY_CLAIM_NAME = "registration_policy";
 
   /** The claims that only an Entity Configuration may have. */
   private static final List<String> ENTITY_CONFIGURATION_CLAIMS = List.of(AUTHORITY_HINTS_CLAIM_NAME,
@@ -84,6 +88,7 @@ public class SubordinateStatementClaimsSet extends EntityStatementClaimsSet {
     ClaimsValidation.optionalObjectOfObjects(this.claims, METADATA_POLICY_CLAIM_NAME);
     ClaimsValidation.optionalStrings(this.claims, METADATA_POLICY_CRIT_CLAIM_NAME);
     ClaimsValidation.optionalUri(this.claims, SOURCE_ENDPOINT_CLAIM_NAME);
+    ClaimsValidation.toUris(this.claims.get(REGISTRATION_POLICY_CLAIM_NAME), REGISTRATION_POLICY_CLAIM_NAME);
   }
 
   /**
@@ -155,6 +160,35 @@ public class SubordinateStatementClaimsSet extends EntityStatementClaimsSet {
       throw new IllegalArgumentException("metadata_policy_crit must not be empty");
     }
     this.setClaim(METADATA_POLICY_CRIT_CLAIM_NAME, operators);
+  }
+
+  /**
+   * Gets the {@code registration_policy} claim: the registration policies that the issuer applied when it registered
+   * the subject.
+   *
+   * @return the registration policies, or {@code null}
+   */
+  public @Nullable List<URI> getRegistrationPolicy() {
+    try {
+      return ClaimsValidation.toUris(this.claims.get(REGISTRATION_POLICY_CLAIM_NAME), REGISTRATION_POLICY_CLAIM_NAME);
+    }
+    catch (final ParseException e) {
+      throw ClaimsValidation.invalidClaim(e);
+    }
+  }
+
+  /**
+   * Sets the {@code registration_policy} claim.
+   *
+   * @param registrationPolicy the registration policies, or {@code null} to remove the claim
+   * @throws IllegalArgumentException if the list is empty
+   */
+  public void setRegistrationPolicy(final @Nullable List<URI> registrationPolicy) {
+    if (registrationPolicy != null && registrationPolicy.isEmpty()) {
+      throw new IllegalArgumentException("registration_policy must not be empty");
+    }
+    this.setClaim(REGISTRATION_POLICY_CLAIM_NAME,
+        registrationPolicy == null ? null : registrationPolicy.stream().map(URI::toString).toList());
   }
 
   /**

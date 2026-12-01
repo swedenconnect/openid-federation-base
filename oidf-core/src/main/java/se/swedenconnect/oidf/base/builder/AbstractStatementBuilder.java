@@ -36,6 +36,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -94,6 +95,26 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
    * @return the claim names
    */
   protected abstract @NonNull Set<String> getDefinedClaimNames();
+
+  /**
+   * Gets the names of claims that must not be included in the type of statement. They are rejected by
+   * {@link #claim(String, Object)} and {@link #criticalClaim(String, Object)}. The default is none.
+   *
+   * @return the claim names
+   */
+  protected @NonNull Set<String> getForbiddenClaimNames() {
+    return Set.of();
+  }
+
+  /**
+   * Gets the names of claims set with the named methods of the builder that are to be listed in {@code crit}. The
+   * default is none.
+   *
+   * @return the claim names
+   */
+  protected @NonNull Set<String> getCriticalDefinedClaimNames() {
+    return Set.of();
+  }
 
   /**
    * Builds and signs the statement.
@@ -174,8 +195,10 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
       throws FederationSigningException {
     final JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder(claims);
     this.claims.forEach(builder::claim);
-    if (!this.criticalClaims.isEmpty()) {
-      builder.claim(CRIT_CLAIM_NAME, new ArrayList<>(this.criticalClaims));
+    final List<String> crit = new ArrayList<>(this.getCriticalDefinedClaimNames());
+    crit.addAll(this.criticalClaims);
+    if (!crit.isEmpty()) {
+      builder.claim(CRIT_CLAIM_NAME, crit);
     }
     return this.keys.sign(builder.build(), type);
   }
@@ -252,6 +275,9 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
     Objects.requireNonNull(name, "name must not be null");
     if (CRIT_CLAIM_NAME.equals(name) || this.getDefinedClaimNames().contains(name)) {
       throw new IllegalArgumentException("The claim %s is set with the named methods of the builder".formatted(name));
+    }
+    if (this.getForbiddenClaimNames().contains(name)) {
+      throw new IllegalArgumentException("The claim %s must not be included in this statement".formatted(name));
     }
   }
 

@@ -58,7 +58,24 @@ A caller that already has the subject's Entity Configuration, for example becaus
 
 `withMaxRequests` sets the maximum number of calls to the federation client in one build, 1000 by default. Calls answered from the cache count too. When the limit is reached, the build stops and returns the chains found so far, with `isRequestLimitReached()` set.
 
-The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements (Section 6.2) are checked while building. A path that breaks them cannot give a valid chain, and is given up. Top-down, this means that a branch whose constraints exclude the subject is not searched.
+The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements (Section 6.2), and the `registration_policy` constraint described below, are checked while building. A path that breaks them cannot give a valid chain, and is given up. Top-down, this means that a branch whose constraints exclude the subject is not searched.
+
+### Registration policies
+
+[OpenID Federation Registration Policy 1.0](https://www.oidc.se/specifications/openid-federation-registration-policy-1_0.html) lets a Trust Anchor or Intermediate require that its subordinates were registered under certain registration policies. The issuer of a Subordinate Statement lists the policies it applied in the statement's `registration_policy` claim, and a superior sets rules in the `registration_policy` constraint:
+
+```json
+"constraints": {
+  "registration_policy": [
+    { "policy": [ "https://example.com/policy/default" ] },
+    { "entity_types": [ "openid_relying_party" ], "policy": [ "https://example.com/policy/rp" ] }
+  ]
+}
+```
+
+A rule applies to the Subordinate Statement that holds the constraint and to all Subordinate Statements below it. With `entity_types`, it applies only to statements whose subject has one of the Entity Types. An Intermediate has the Entity Type `federation_entity`, and the subject of the chain the Entity Types of the metadata in its Entity Configuration. A rule is satisfied if the statement's `registration_policy` claim holds at least one of its policies, and all rules that apply must be satisfied.
+
+While building, a statement about an Intermediate is checked as soon as it is fetched, and the statement about the subject once the subject's Entity Configuration is known. The constraint is also checked when metadata is resolved, and by `ConstraintsValidationStep`. A `registration_policy` claim in an Entity Configuration, where it is not allowed, is ignored and logged.
 
 ### Failed paths
 
@@ -99,7 +116,7 @@ The chain must end at one of the trusted entities. The validation runs a list of
 2. Every claim listed in `crit` must be understood. The library understands `ec_location`.
 3. The time claims of all statements, then the signatures: the subject's Entity Configuration with its own keys, the last Entity Configuration with the configured keys of the trusted entity and with its own keys, and each statement with the keys in the statement about its issuer. A trusted entity that does not publish the key it signs with is rejected.
 
-The `constraints` of the Subordinate Statements (Section 6.2) are applied when the chain is resolved, not by the default steps. A caller that validates a chain without resolving it, for example a chain received from a resolver, can add `ConstraintsValidationStep`, which checks `max_path_length` and `naming_constraints`.
+The `constraints` of the Subordinate Statements (Section 6.2) are applied when the chain is resolved, not by the default steps. A caller that validates a chain without resolving it, for example a chain received from a resolver, can add `ConstraintsValidationStep`, which checks `max_path_length`, `naming_constraints` and `registration_policy`.
 
 ### Steps of your own
 
@@ -141,7 +158,7 @@ The class must be the one for the Entity Type, for example `OIDCClientMetadata` 
 
 Resolution goes through these steps:
 
-1. The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements are checked (Section 6.2).
+1. The `max_path_length`, `naming_constraints` and `registration_policy` constraints of the Subordinate Statements are checked (Section 6.2).
 2. The metadata in the subject's Entity Configuration is taken, and the parameters in the `metadata` claim of the Subordinate Statement about the subject override it, for the Entity Types the subject has.
 3. Entity Types that an `allowed_entity_types` constraint does not allow are removed, but never `federation_entity` (Section 6.2.3). If that leaves no metadata at all, resolution fails. Only `federation_entity` metadata left is a valid result, for example when a federation entity is resolved.
 4. The metadata policies of the Subordinate Statements are combined per Entity Type, from the Trust Anchor down, and the result is applied (Section 6.1.4). The operators listed in `metadata_policy_crit` in any statement of the chain must be understood wherever they are used in the chain.

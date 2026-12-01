@@ -60,6 +60,10 @@ import java.util.stream.Stream;
  * <p>
  * The {@code metadata_policy_crit} claim is never written as an empty array.
  * </p>
+ * <p>
+ * The builder also writes the {@code registration_policy} claim of OpenID Federation Registration Policy 1.0, and
+ * lists it in {@code crit} if asked to.
+ * </p>
  *
  * @author Martin Lindström
  */
@@ -83,6 +87,7 @@ public class SubordinateStatementBuilder
   static {
     final Set<String> names = new HashSet<>(SubordinateStatementClaimsSet.getStandardClaimNames());
     names.add(EC_LOCATION_CLAIM_NAME);
+    names.add(SubordinateStatementClaimsSet.REGISTRATION_POLICY_CLAIM_NAME);
     DEFINED_CLAIM_NAMES = Set.copyOf(names);
   }
 
@@ -109,6 +114,12 @@ public class SubordinateStatementBuilder
 
   /** The {@code ec_location}. */
   private @Nullable String ecLocation;
+
+  /** The registration policies. */
+  private @Nullable List<URI> registrationPolicy;
+
+  /** Whether {@code registration_policy} is listed in {@code crit}. */
+  private boolean registrationPolicyCritical;
 
   /**
    * Constructor.
@@ -137,11 +148,21 @@ public class SubordinateStatementBuilder
   }
 
   /**
-   * Gets the claim names of OpenID Federation 1.0, Section 3.1, and {@code ec_location}.
+   * Gets the claim names of OpenID Federation 1.0, Section 3.1, {@code ec_location} and {@code registration_policy}.
    */
   @Override
   protected @NonNull Set<String> getDefinedClaimNames() {
     return DEFINED_CLAIM_NAMES;
+  }
+
+  /**
+   * Gets {@code registration_policy} if it is to be listed in {@code crit}.
+   */
+  @Override
+  protected @NonNull Set<String> getCriticalDefinedClaimNames() {
+    return this.registrationPolicyCritical
+        ? Set.of(SubordinateStatementClaimsSet.REGISTRATION_POLICY_CLAIM_NAME)
+        : Set.of();
   }
 
   /**
@@ -195,6 +216,38 @@ public class SubordinateStatementBuilder
    */
   public @NonNull SubordinateStatementBuilder constraints(final @Nullable TrustChainConstraints constraints) {
     this.constraints = constraints;
+    return this;
+  }
+
+  /**
+   * Sets the {@code registration_policy} claim, the registration policies that the issuer applied when it registered
+   * the subject (OpenID Federation Registration Policy 1.0, Section 2). The claim is not listed in {@code crit}.
+   *
+   * @param registrationPolicy the registration policies, or {@code null} to remove the claim
+   * @return this builder
+   * @throws IllegalArgumentException if the list is empty
+   */
+  public @NonNull SubordinateStatementBuilder registrationPolicy(final @Nullable List<URI> registrationPolicy) {
+    return this.registrationPolicy(registrationPolicy, false);
+  }
+
+  /**
+   * Sets the {@code registration_policy} claim, the registration policies that the issuer applied when it registered
+   * the subject (OpenID Federation Registration Policy 1.0, Section 2).
+   *
+   * @param registrationPolicy the registration policies, or {@code null} to remove the claim
+   * @param critical whether the claim is listed in {@code crit}, so that a recipient that does not understand it
+   *     rejects the statement
+   * @return this builder
+   * @throws IllegalArgumentException if the list is empty
+   */
+  public @NonNull SubordinateStatementBuilder registrationPolicy(final @Nullable List<URI> registrationPolicy,
+      final boolean critical) {
+    if (registrationPolicy != null && registrationPolicy.isEmpty()) {
+      throw new IllegalArgumentException("registrationPolicy must not be empty");
+    }
+    this.registrationPolicy = registrationPolicy == null ? null : List.copyOf(registrationPolicy);
+    this.registrationPolicyCritical = registrationPolicy != null && critical;
     return this;
   }
 
@@ -265,6 +318,7 @@ public class SubordinateStatementBuilder
     claimsSet.setTrustChainConstraints(this.constraints);
     claimsSet.setSourceEndpoint(this.sourceEndpoint);
     claimsSet.setClaim(EC_LOCATION_CLAIM_NAME, this.ecLocation);
+    claimsSet.setRegistrationPolicy(this.registrationPolicy);
     return toStatement(SubordinateStatementJwt::new,
         this.sign(toJwtClaimsSet(claimsSet), EntityStatementJwt.TYPE));
   }
