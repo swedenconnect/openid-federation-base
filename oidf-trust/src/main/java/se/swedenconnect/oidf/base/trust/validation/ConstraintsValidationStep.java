@@ -19,8 +19,9 @@ import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 
 /**
- * Checks the {@code max_path_length} and {@code naming_constraints} constraints of the Subordinate Statements of a
- * trust chain (OpenID Federation 1.0, Section 6.2). The {@code allowed_entity_types} constraint is applied when the
+ * Checks the {@code max_path_length}, {@code naming_constraints} and {@code registration_policy} constraints of the
+ * Subordinate Statements of a trust chain (OpenID Federation 1.0, Section 6.2, and OpenID Federation Registration
+ * Policy 1.0, Section 3), see {@link ConstraintsCheck}. The {@code allowed_entity_types} constraint is applied when the
  * metadata is resolved (Section 6.2.3).
  * <p>
  * The constraints are applied when a chain is resolved, so this step is not among the default steps of

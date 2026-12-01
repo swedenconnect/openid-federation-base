@@ -28,6 +28,7 @@ import java.net.URI;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,6 +90,14 @@ class EntityStatementJwtTest {
   }
 
   @Test
+  void registrationPolicyInEntityConfigurationIsIgnored() throws Exception {
+    final Map<String, Object> claims = TestJwts.entityConfiguration(LEAF, this.key);
+    claims.put("registration_policy", List.of("https://example.com/policy/1"));
+    final EntityConfigurationJwt ec = EntityConfigurationJwt.parse(TestJwts.sign(TYPE, this.key, claims));
+    assertThat(ec.getSubject()).isEqualTo(new EntityID(LEAF));
+  }
+
+  @Test
   void trustAnchorConfiguration() throws Exception {
     final ECKey ownerKey = TestJwts.key("owner-1");
     final Map<String, Object> claims = TestJwts.entityConfiguration(TA, this.key);
@@ -98,7 +107,7 @@ class EntityStatementJwtTest {
     final EntityConfigurationJwt ec = EntityConfigurationJwt.parse(TestJwts.sign(TYPE, this.key, claims));
     assertThat(ec.getClaimsSet().getTrustMarkIssuers()).containsEntry(TM_TYPE, List.of(new EntityID(TMI)))
         .containsEntry("https://open.example.com", List.of());
-    final TrustMarkOwner owner = ec.getClaimsSet().getTrustMarkOwners().get(TM_TYPE);
+    final TrustMarkOwner owner = Objects.requireNonNull(ec.getClaimsSet().getTrustMarkOwners()).get(TM_TYPE);
     assertThat(owner.subject()).isEqualTo(new EntityID(OWNER));
     assertThat(owner.jwks().getKeyByKeyId("owner-1")).isNotNull();
   }
@@ -119,7 +128,7 @@ class EntityStatementJwtTest {
     assertThat(ss.getJwks().getKeyByKeyId("leaf-1")).isNotNull();
     assertThat(ss.getClaimsSet().getMetadataPolicies()).containsOnlyKeys("openid_relying_party");
     assertThat(ss.getClaimsSet().getMetadataPolicyCrit()).containsExactly("regexp");
-    assertThat(ss.getClaimsSet().getTrustChainConstraints().maxPathLength()).isEqualTo(1);
+    assertThat(Objects.requireNonNull(ss.getClaimsSet().getTrustChainConstraints()).maxPathLength()).isEqualTo(1);
     assertThat(ss.getClaimsSet().getSourceEndpoint()).isEqualTo(URI.create(IM + "/fetch"));
   }
 

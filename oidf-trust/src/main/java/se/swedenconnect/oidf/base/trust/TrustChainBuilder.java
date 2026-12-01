@@ -31,7 +31,6 @@ import se.swedenconnect.oidf.base.client.FederationEndpoint;
 import se.swedenconnect.oidf.base.client.SubordinateListingFilter;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
-import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
 import se.swedenconnect.oidf.base.trust.validation.ConstraintsCheck;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidationException;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
@@ -42,6 +41,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -65,8 +65,10 @@ import java.util.Set;
  * </ul>
  * <p>
  * Paths that break are given up and reported as {@link PathFailure}s; the build fails only if no chain is found. The
- * {@code max_path_length} and {@code naming_constraints} constraints of the Subordinate Statements are checked while
- * building, so that paths that cannot be valid are given up early. Signatures and time claims are only checked if
+ * {@code max_path_length}, {@code naming_constraints} and {@code registration_policy} constraints of the Subordinate
+ * Statements are checked while building, so that paths that cannot be valid are given up early. A statement about an
+ * Intermediate is checked against the {@code registration_policy} rules when it is fetched, and the statement about
+ * the subject when the subject's Entity Configuration is known. Signatures and time claims are only checked if
  * the options have a validator ({@link TrustChainBuildOptions#withValidation(TrustChainValidator, EntityTrust)});
  * otherwise the chains must be validated before they are used.
  * </p>
@@ -273,8 +275,8 @@ public class TrustChainBuilder {
         final EntityConfigurationJwt hostConfiguration = this.entityConfiguration(hostingEntity);
         final SubordinateStatementJwt statement = this.subordinateStatement(hostConfiguration, this.subject);
         final List<SubordinateStatementJwt> statements = List.of(statement);
-        this.checkConstraints(path, statements);
         final EntityConfigurationJwt subjectConfiguration = this.subjectConfiguration(statement);
+        this.checkConstraints(path, statements, subjectConfiguration);
         if (trustAnchor) {
           this.addChain(subjectConfiguration, statements, hostConfiguration);
         }
@@ -348,7 +350,7 @@ public class TrustChainBuilder {
           final EntityConfigurationJwt superiorConfiguration = this.entityConfiguration(superior);
           final List<SubordinateStatementJwt> superiorStatements =
               append(statements, this.subordinateStatement(superiorConfiguration, current));
-          this.checkConstraints(superiorPath, superiorStatements);
+          this.checkConstraints(superiorPath, superiorStatements, subjectConfiguration);
           if (trustAnchor) {
             this.addChain(subjectConfiguration, superiorStatements, superiorConfiguration);
           }
@@ -438,10 +440,10 @@ public class TrustChainBuilder {
               append(statements, this.subordinateStatement(currentConfiguration, intermediate));
           final List<EntityID> leafFirst = new ArrayList<>(intermediatePath.reversed());
           leafFirst.addFirst(this.subject);
-          final List<@Nullable TrustChainConstraints> constraints = new ArrayList<>();
-          constraints.add(null);
-          constraints.addAll(constraintsOf(intermediateStatements.reversed()));
-          final String broken = ConstraintsCheck.check(leafFirst, constraints);
+          final List<@Nullable SubordinateStatementJwt> leafFirstStatements = new ArrayList<>();
+          leafFirstStatements.add(null);
+          leafFirstStatements.addAll(intermediateStatements.reversed());
+          final String broken = ConstraintsCheck.check(leafFirst, leafFirstStatements, null);
           if (broken != null) {
             log.trace("Not descending into {}: {}", intermediate, broken);
             continue;
@@ -521,8 +523,9 @@ public class TrustChainBuilder {
         final SubordinateStatementJwt statement = this.subordinateStatement(superiorConfiguration, this.subject);
         final List<SubordinateStatementJwt> leafFirst = new ArrayList<>(statements.reversed());
         leafFirst.addFirst(statement);
-        this.checkConstraints(subjectPath.reversed(), leafFirst);
-        this.addChain(this.subjectConfiguration(statement), leafFirst, trustAnchorConfiguration);
+        final EntityConfigurationJwt subjectConfiguration = this.subjectConfiguration(statement);
+        this.checkConstraints(subjectPath.reversed(), leafFirst, subjectConfiguration);
+        this.addChain(subjectConfiguration, leafFirst, trustAnchorConfiguration);
       }
       catch (final PathBroken e) {
         this.fail(subjectPath, this.subject, e);
@@ -639,11 +642,15 @@ public class TrustChainBuilder {
      *
      * @param path the entities of the path, the subject first
      * @param statements the Subordinate Statements of the path, the one about the subject first
+     * @param subjectConfiguration the subject's Entity Configuration, which gives its Entity Types
      * @throws PathBroken if a constraint fails
      */
     private void checkConstraints(final @NonNull List<EntityID> path,
-        final @NonNull List<SubordinateStatementJwt> statements) throws PathBroken {
-      final String broken = ConstraintsCheck.check(path, constraintsOf(statements));
+        final @NonNull List<SubordinateStatementJwt> statements,
+        final @NonNull EntityConfigurationJwt subjectConfiguration) throws PathBroken {
+      final Map<String, Map<String, Object>> metadata = subjectConfiguration.getClaimsSet().getMetadata();
+      final String broken = ConstraintsCheck.check(path, new ArrayList<>(statements),
+          metadata == null ? Set.of() : metadata.keySet());
       if (broken != null) {
         throw new PathBroken(PathFailure.Reason.CONSTRAINTS, broken, null);
       }
@@ -699,21 +706,6 @@ public class TrustChainBuilder {
       log.debug("Building trust chains for '{}': {}", this.subject, failure);
       this.failures.add(failure);
     }
-  }
-
-  /**
-   * Gets the constraints of statements.
-   *
-   * @param statements the statements
-   * @return the constraints, {@code null} for a statement without
-   */
-  private static @NonNull List<@Nullable TrustChainConstraints> constraintsOf(
-      final @NonNull List<SubordinateStatementJwt> statements) {
-    final List<@Nullable TrustChainConstraints> constraints = new ArrayList<>();
-    for (final SubordinateStatementJwt statement : statements) {
-      constraints.add(statement.getClaimsSet().getTrustChainConstraints());
-    }
-    return constraints;
   }
 
   /**

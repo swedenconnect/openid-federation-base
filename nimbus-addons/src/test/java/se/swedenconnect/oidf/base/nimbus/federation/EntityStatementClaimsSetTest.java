@@ -44,6 +44,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -110,8 +111,9 @@ class EntityStatementClaimsSetTest {
     final EntityConfigurationClaimsSet ec = new EntityConfigurationClaimsSet(JWTClaimsSet.parse(claims));
     assertThat(ec.getTrustMarkIssuers()).containsEntry(TM_TYPE, List.of(new EntityID(TMI)))
         .containsEntry("https://open.example.com", List.of());
-    assertThat(ec.getTrustMarkOwners().get(TM_TYPE).subject()).isEqualTo(new EntityID(OWNER));
-    assertThat(ec.getTrustMarkOwners().get(TM_TYPE).jwks().getKeyByKeyId("owner-1")).isNotNull();
+    final TrustMarkOwner owner = Objects.requireNonNull(ec.getTrustMarkOwners()).get(TM_TYPE);
+    assertThat(owner.subject()).isEqualTo(new EntityID(OWNER));
+    assertThat(owner.jwks().getKeyByKeyId("owner-1")).isNotNull();
 
     // Deprecated Nimbus method reads the claim of the final specification
     assertThat(ec.getTrustMarksIssuers()).containsEntry(new Identifier(TM_TYPE), List.of(new Issuer(TMI)));
@@ -138,7 +140,7 @@ class EntityStatementClaimsSetTest {
 
     // Deprecated Nimbus methods read the claims of the final specification
     assertThat(ss.getCriticalPolicyExtensions()).containsExactly("regexp");
-    assertThat(ss.getConstraints().getMaxPathLength()).isEqualTo(1);
+    assertThat(Objects.requireNonNull(ss.getConstraints()).getMaxPathLength()).isEqualTo(1);
     assertThat(ss.getConstraints().getLeafEntityTypeConstraint().getAllowedAsStringList())
         .containsExactly("openid_provider");
     assertThat(ss.getConstraints().getPermittedEntityIDs()).extracting(Object::toString)
@@ -152,7 +154,7 @@ class EntityStatementClaimsSetTest {
         "client_registration_types", new LinkedHashMap<>(Map.of("value", "automatic")),
         "contacts", Map.of("regexp", ".*"))));
     final SubordinateStatementClaimsSet ss = new SubordinateStatementClaimsSet(JWTClaimsSet.parse(claims));
-    final MetadataPolicy policy = ss.getMetadataPolicy(EntityType.OPENID_RELYING_PARTY);
+    final MetadataPolicy policy = Objects.requireNonNull(ss.getMetadataPolicy(EntityType.OPENID_RELYING_PARTY));
     assertThat(policy.getEntry("client_registration_types").getPolicyOperations())
         .hasOnlyElementsOfType(ValueOperation.class);
     assertThat(policy.getEntry("contacts")).isNull();
@@ -180,7 +182,7 @@ class EntityStatementClaimsSetTest {
 
   @ParameterizedTest
   @ValueSource(strings = { "constraints", "metadata_policy", "metadata_policy_crit", "source_endpoint" })
-  void subordinateStatementClaimInEntityConfiguration(final String claim) throws Exception {
+  void subordinateStatementClaimInEntityConfiguration(final String claim) {
     final Map<String, Object> claims = ec(LEAF);
     claims.put(claim, "metadata_policy_crit".equals(claim) ? List.of("x") : "source_endpoint".equals(claim)
         ? IM + "/fetch"
@@ -192,7 +194,7 @@ class EntityStatementClaimsSetTest {
   @ParameterizedTest
   @ValueSource(strings = { "authority_hints", "trust_anchor_hints", "trust_marks", "trust_mark_issuers",
       "trust_mark_owners" })
-  void entityConfigurationClaimInSubordinateStatement(final String claim) throws Exception {
+  void entityConfigurationClaimInSubordinateStatement(final String claim) {
     final Map<String, Object> claims = ss();
     claims.put(claim, claim.endsWith("hints") || "trust_marks".equals(claim) ? List.of() : Map.of());
     assertThatThrownBy(() -> EntityStatementClaimsSet.parse(JWTClaimsSet.parse(claims)))
@@ -200,7 +202,7 @@ class EntityStatementClaimsSetTest {
   }
 
   @Test
-  void kindMustMatch() throws Exception {
+  void kindMustMatch() {
     assertThatThrownBy(() -> new SubordinateStatementClaimsSet(JWTClaimsSet.parse(ec(LEAF))))
         .isInstanceOf(ParseException.class);
     assertThatThrownBy(() -> new EntityConfigurationClaimsSet(JWTClaimsSet.parse(ss())))
@@ -241,6 +243,34 @@ class EntityStatementClaimsSetTest {
     claims.put("constraints", Map.of("max_path_length", -1));
     assertThatThrownBy(() -> EntityStatementClaimsSet.parse(JWTClaimsSet.parse(claims)))
         .isInstanceOf(ParseException.class);
+  }
+
+  @Test
+  void registrationPolicy() throws Exception {
+    final Map<String, Object> claims = ss();
+    claims.put("registration_policy", List.of("https://example.com/policy/1", "https://example.com/policy/2"));
+    final SubordinateStatementClaimsSet ss = (SubordinateStatementClaimsSet) EntityStatementClaimsSet.parse(
+        JWTClaimsSet.parse(claims));
+    assertThat(ss.getRegistrationPolicy()).containsExactly(URI.create("https://example.com/policy/1"),
+        URI.create("https://example.com/policy/2"));
+
+    final SubordinateStatementClaimsSet without = (SubordinateStatementClaimsSet) EntityStatementClaimsSet.parse(
+        JWTClaimsSet.parse(ss()));
+    assertThat(without.getRegistrationPolicy()).isNull();
+
+    for (final Object invalid : List.of("https://example.com/policy/1", List.of(1), List.of("not a uri"))) {
+      final Map<String, Object> invalidClaims = ss();
+      invalidClaims.put("registration_policy", invalid);
+      assertThatThrownBy(() -> EntityStatementClaimsSet.parse(JWTClaimsSet.parse(invalidClaims)))
+          .as(invalid.toString()).isInstanceOf(ParseException.class);
+    }
+
+    without.setRegistrationPolicy(List.of(URI.create("https://example.com/policy/1")));
+    assertThat(new SubordinateStatementClaimsSet(without.toJWTClaimsSet()).getRegistrationPolicy())
+        .containsExactly(URI.create("https://example.com/policy/1"));
+    without.setRegistrationPolicy(null);
+    assertThat(without.getRegistrationPolicy()).isNull();
+    assertThatThrownBy(() -> without.setRegistrationPolicy(List.of())).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

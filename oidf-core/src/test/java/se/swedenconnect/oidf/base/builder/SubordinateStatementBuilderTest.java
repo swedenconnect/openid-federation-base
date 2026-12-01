@@ -99,6 +99,34 @@ class SubordinateStatementBuilderTest {
   }
 
   @Test
+  void registrationPolicy() throws Exception {
+    final URI policy = URI.create("https://example.com/policy/verified");
+    final SubordinateStatementJwt statement = this.builder().registrationPolicy(List.of(policy)).build();
+    assertThat(statement.getClaimsSet().getRegistrationPolicy()).containsExactly(policy);
+    assertThat(statement.getClaimsSet().getCriticalExtensionClaims()).isNull();
+
+    final SubordinateStatementJwt critical = this.builder()
+        .registrationPolicy(List.of(policy), true)
+        .criticalClaim("https://example.com/must", true)
+        .build();
+    assertThat(critical.getClaimsSet().getRegistrationPolicy()).containsExactly(policy);
+    assertThat(critical.getClaimsSet().getCriticalExtensionClaims())
+        .containsExactly("registration_policy", "https://example.com/must");
+
+    final SubordinateStatementJwt removed = this.builder().registrationPolicy(List.of(policy), true)
+        .registrationPolicy(null, true).build();
+    assertThat(removed.getClaimsSet().getRegistrationPolicy()).isNull();
+    assertThat(removed.getClaimsSet().getCriticalExtensionClaims()).isNull();
+
+    assertThatThrownBy(() -> this.builder().registrationPolicy(List.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> this.builder().claim("registration_policy", List.of(policy.toString())))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> this.builder().criticalClaim("registration_policy", List.of(policy.toString())))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void ecLocation() throws Exception {
     final SubordinateStatementJwt https = this.builder()
         .ecLocation(URI.create("https://ta.example.com/hosted/rp"))

@@ -20,10 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.nimbus.federation.RegistrationPolicyRule;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions.Direction;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
+import java.net.URI;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,6 +52,8 @@ class TrustChainBuilderTest {
   private static final String LEAF = "https://rp.example.com";
 
   private static final String OTHER = "https://other.example.com";
+
+  private static final String POLICY = "https://example.com/policy/default";
 
   private static final TrustChainBuildOptions OPTIONS = TrustChainBuildOptions.of(id(TA));
 
@@ -283,6 +287,56 @@ class TrustChainBuilderTest {
   }
 
   @Test
+  void registrationPolicyBottomUp() throws Exception {
+    this.federation.subordinate(TA, IM1, registrationPolicy(null)).subordinate(IM1, LEAF)
+        .registrationPolicy(TA, IM1, POLICY);
+    final TrustChainException e =
+        catchThrowableOfType(TrustChainException.class, () -> this.builder.build(id(LEAF), OPTIONS));
+    assertThat(e.getFailures()).extracting(PathFailure::getReason).containsExactly(PathFailure.Reason.CONSTRAINTS);
+    assertThat(e.getFailures().getFirst().getMessage()).contains("about " + LEAF);
+
+    this.federation.registrationPolicy(IM1, LEAF, POLICY);
+    assertThat(this.builder.build(id(LEAF), OPTIONS).getChains()).hasSize(1);
+  }
+
+  @Test
+  void registrationPolicyForTheSubjectsEntityTypes() throws Exception {
+    this.federation.subordinate(TA, IM1, registrationPolicy(List.of("openid_relying_party")))
+        .subordinate(IM1, LEAF).entityType(LEAF, "openid_relying_party");
+    assertThatThrownBy(() -> this.builder.build(id(LEAF), OPTIONS)).isInstanceOf(TrustChainException.class);
+    assertThatThrownBy(() -> this.builder.build(id(LEAF), TOP_DOWN)).isInstanceOf(TrustChainException.class);
+
+    this.federation.registrationPolicy(IM1, LEAF, POLICY);
+    assertThat(this.builder.build(id(LEAF), OPTIONS).getChains()).hasSize(1);
+    assertThat(this.builder.build(id(LEAF), TOP_DOWN).getChains()).hasSize(1);
+    assertThat(this.builder.build(id(IM1), OPTIONS).getChains()).hasSize(1);
+  }
+
+  @Test
+  void topDownPrunesOnRegistrationPolicyOfIntermediates() {
+    this.federation.subordinate(TA, IM1, registrationPolicy(List.of("federation_entity")))
+        .subordinate(IM1, LEAF).entityType(LEAF, "openid_relying_party");
+
+    assertThatThrownBy(() -> this.builder.build(id(LEAF), TOP_DOWN)).isInstanceOf(TrustChainException.class);
+    assertThat(this.federation.calls()).doesNotContain("list " + IM1);
+  }
+
+  @Test
+  void registrationPolicyOfHostedSubject() throws Exception {
+    this.federation.subordinate(TA, IM1, registrationPolicy(List.of("openid_relying_party")))
+        .hosted(IM1, LEAF, false).entityType(LEAF, "openid_relying_party").subordinate(TA, IM2)
+        .subordinate(IM2, OTHER);
+    final TrustChainBuildOptions hint = OPTIONS.withHostingEntities(ids(IM1));
+    final TrustChainException e =
+        catchThrowableOfType(TrustChainException.class, () -> this.builder.build(id(LEAF), hint));
+    assertThat(e.getFailures()).extracting(PathFailure::getReason).contains(PathFailure.Reason.CONSTRAINTS);
+
+    this.federation.registrationPolicy(IM1, LEAF, POLICY);
+    assertThat(this.builder.build(id(LEAF), hint).getChains()).hasSize(1);
+    assertThat(this.builder.build(id(LEAF), TOP_DOWN).getChains()).hasSize(1);
+  }
+
+  @Test
   void topDownBrokenBranch() throws Exception {
     this.federation.subordinate(TA, IM1).subordinate(IM1, LEAF).subordinate(TA, IM2).subordinate(IM2, OTHER)
         .unavailable(IM2);
@@ -406,6 +460,11 @@ class TrustChainBuilderTest {
     //noinspection HttpUrlsUsage
     assertThatThrownBy(() -> this.builder.build(new EntityID("http://rp.example.com"), OPTIONS))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static TrustChainConstraints registrationPolicy(final List<String> entityTypes) {
+    return new TrustChainConstraints(null, null, null, null,
+        List.of(new RegistrationPolicyRule(List.of(URI.create(POLICY)), entityTypes)));
   }
 
 }

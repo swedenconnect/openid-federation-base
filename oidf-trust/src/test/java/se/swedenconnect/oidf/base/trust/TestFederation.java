@@ -61,6 +61,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -130,6 +131,10 @@ public class TestFederation implements FederationClient {
 
   private final Map<List<EntityID>, Map<String, Map<String, Object>>> policies = new HashMap<>();
 
+  private final Map<List<EntityID>, List<URI>> registrationPolicies = new HashMap<>();
+
+  private final Map<EntityID, String> entityTypes = new HashMap<>();
+
   /**
    * How a superior registers a subordinate.
    */
@@ -190,6 +195,23 @@ public class TestFederation implements FederationClient {
       final Map<String, Object> policy) {
     this.policies.computeIfAbsent(List.of(id(superior), id(subject)), k -> new LinkedHashMap<>())
         .put(entityType, policy);
+  }
+
+  /**
+   * Puts a {@code registration_policy} claim in the superior's statement about the subject.
+   */
+  public TestFederation registrationPolicy(final String superior, final String subject, final String... policies) {
+    this.registrationPolicies.put(List.of(id(superior), id(subject)),
+        Arrays.stream(policies).map(URI::create).toList());
+    return this;
+  }
+
+  /**
+   * Gives an entity metadata of the given Entity Type instead of {@code federation_entity} metadata.
+   */
+  public TestFederation entityType(final String entity, final String entityType) {
+    this.entityTypes.put(id(entity), entityType);
+    return this;
   }
 
   /**
@@ -486,7 +508,10 @@ public class TestFederation implements FederationClient {
 
   private <B extends AbstractEntityConfigurationBuilder<B>> EntityConfigurationJwt complete(final B builder,
       final EntityID entityId) throws Exception {
-    builder.clockSettings(this.clock).metadata(EntityType.FEDERATION_ENTITY, this.federationEntityMetadata(entityId));
+    final String entityType = this.entityTypes.get(entityId);
+    builder.clockSettings(this.clock).metadata(
+        entityType != null ? new EntityType(entityType) : EntityType.FEDERATION_ENTITY,
+        entityType != null ? Map.of("client_name", "Leaf") : this.federationEntityMetadata(entityId));
     final String critical = this.criticalClaims.get(entityId);
     if (critical != null) {
       builder.criticalClaim(critical, true);
@@ -549,7 +574,8 @@ public class TestFederation implements FederationClient {
           .clockSettings(this.expired.contains(List.of(superior, subject))
               ? ClockSettings.defaults().withClock(Clock.fixed(NOW.minus(Duration.ofDays(8)), ZoneOffset.UTC))
               : this.clock)
-          .constraints(subordinate.constraints());
+          .constraints(subordinate.constraints())
+          .registrationPolicy(this.registrationPolicies.get(List.of(superior, subject)));
       this.policies.getOrDefault(List.of(superior, subject), Map.of())
           .forEach((type, policy) -> builder.metadataPolicy(new EntityType(type), policy));
       if (subordinate.ecLocation() != null) {

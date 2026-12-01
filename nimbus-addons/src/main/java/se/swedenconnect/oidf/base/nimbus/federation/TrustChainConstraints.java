@@ -19,13 +19,15 @@ import com.nimbusds.oauth2.sdk.ParseException;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code constraints} claim of a Subordinate Statement (OpenID Federation 1.0, Section 6.2). Constraint
- * parameters that are not defined by the specification are ignored.
+ * The {@code constraints} claim of a Subordinate Statement (OpenID Federation 1.0, Section 6.2), with the
+ * {@code registration_policy} constraint of OpenID Federation Registration Policy 1.0, Section 3. Other constraint
+ * parameters are ignored.
  * <p>
  * Replaces {@link com.nimbusds.openid.connect.sdk.federation.trust.constraints.TrustChainConstraints}, which uses the
  * parameter {@code allowed_leaf_entity_types} of an earlier draft instead of {@code allowed_entity_types}, and cannot
@@ -36,13 +38,41 @@ import java.util.Map;
  * @param permitted the {@code permitted} names of {@code naming_constraints}, or {@code null} if not set
  * @param excluded the {@code excluded} names of {@code naming_constraints}, or {@code null} if not set
  * @param allowedEntityTypes {@code allowed_entity_types}, or {@code null} if not set
+ * @param registrationPolicy the rules of {@code registration_policy}, or {@code null} if not set
  * @author Martin Lindström
  */
 public record TrustChainConstraints(
     @Nullable Integer maxPathLength,
     @Nullable List<String> permitted,
     @Nullable List<String> excluded,
-    @Nullable List<String> allowedEntityTypes) {
+    @Nullable List<String> allowedEntityTypes,
+    @Nullable List<RegistrationPolicyRule> registrationPolicy) {
+
+  /**
+   * Constructor.
+   *
+   * @param maxPathLength {@code max_path_length}, or {@code null} if not set
+   * @param permitted the {@code permitted} names of {@code naming_constraints}, or {@code null} if not set
+   * @param excluded the {@code excluded} names of {@code naming_constraints}, or {@code null} if not set
+   * @param allowedEntityTypes {@code allowed_entity_types}, or {@code null} if not set
+   * @param registrationPolicy the rules of {@code registration_policy}, or {@code null} if not set
+   */
+  public TrustChainConstraints {
+    registrationPolicy = registrationPolicy == null ? null : List.copyOf(registrationPolicy);
+  }
+
+  /**
+   * Constructor for constraints without {@code registration_policy}.
+   *
+   * @param maxPathLength {@code max_path_length}, or {@code null} if not set
+   * @param permitted the {@code permitted} names of {@code naming_constraints}, or {@code null} if not set
+   * @param excluded the {@code excluded} names of {@code naming_constraints}, or {@code null} if not set
+   * @param allowedEntityTypes {@code allowed_entity_types}, or {@code null} if not set
+   */
+  public TrustChainConstraints(final @Nullable Integer maxPathLength, final @Nullable List<String> permitted,
+      final @Nullable List<String> excluded, final @Nullable List<String> allowedEntityTypes) {
+    this(maxPathLength, permitted, excluded, allowedEntityTypes, null);
+  }
 
   /**
    * Parses the {@code constraints} claim.
@@ -69,8 +99,19 @@ public record TrustChainConstraints(
       permitted = ClaimsValidation.optionalStrings(naming, "permitted");
       excluded = ClaimsValidation.optionalStrings(naming, "excluded");
     }
+    List<RegistrationPolicyRule> registrationPolicy = null;
+    final Object rules = constraints.get("registration_policy");
+    if (rules != null) {
+      if (!(rules instanceof final List<?> list)) {
+        throw new ParseException("registration_policy must be an array of rules");
+      }
+      registrationPolicy = new ArrayList<>();
+      for (final Object rule : list) {
+        registrationPolicy.add(RegistrationPolicyRule.parse(ClaimsValidation.toObject(rule, "registration_policy")));
+      }
+    }
     return new TrustChainConstraints(maxPathLength, permitted, excluded,
-        ClaimsValidation.optionalStrings(constraints, "allowed_entity_types"));
+        ClaimsValidation.optionalStrings(constraints, "allowed_entity_types"), registrationPolicy);
   }
 
   /**
@@ -95,6 +136,9 @@ public record TrustChainConstraints(
     }
     if (this.allowedEntityTypes != null) {
       map.put("allowed_entity_types", this.allowedEntityTypes);
+    }
+    if (this.registrationPolicy != null) {
+      map.put("registration_policy", this.registrationPolicy.stream().map(RegistrationPolicyRule::toMap).toList());
     }
     return map;
   }

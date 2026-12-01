@@ -24,6 +24,7 @@ import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.EntityConfigurationClaimsSet;
+import se.swedenconnect.oidf.base.nimbus.federation.SubordinateStatementClaimsSet;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkEntry;
 
 import java.time.Instant;
@@ -31,13 +32,16 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Base class for the Entity Configuration builders, one for each role of an entity (OpenID Federation 1.0, Sections
  * 3.1.1 and 3.1.2). The {@code jwks} claim is the published keys of the {@link FederationEntityKeys}, which also sign
  * the Entity Configuration.
  * <p>
- * The {@code authority_hints} and {@code trust_anchor_hints} claims are never written as empty arrays.
+ * The {@code authority_hints} and {@code trust_anchor_hints} claims are never written as empty arrays. The
+ * {@code registration_policy} claim of OpenID Federation Registration Policy 1.0 must not be included in an Entity
+ * Configuration, and is rejected.
  * </p>
  *
  * @param <B> the type of the builder
@@ -45,6 +49,10 @@ import java.util.Objects;
  */
 public abstract class AbstractEntityConfigurationBuilder<B extends AbstractEntityConfigurationBuilder<B>>
     extends AbstractEntityStatementBuilder<B, EntityConfigurationJwt> {
+
+  /** The claims that must not be included in an Entity Configuration. */
+  private static final Set<String> FORBIDDEN_CLAIM_NAMES =
+      Set.of(SubordinateStatementClaimsSet.REGISTRATION_POLICY_CLAIM_NAME);
 
   /** The entity identifier, both {@code iss} and {@code sub}. */
   private final EntityID entityId;
@@ -193,6 +201,14 @@ public abstract class AbstractEntityConfigurationBuilder<B extends AbstractEntit
     }
     entityIds.forEach(e -> checkEntityId(e, name));
     return List.copyOf(entityIds);
+  }
+
+  /**
+   * Gets the claims that must not be included in an Entity Configuration: {@code registration_policy}.
+   */
+  @Override
+  protected @NonNull Set<String> getForbiddenClaimNames() {
+    return FORBIDDEN_CLAIM_NAMES;
   }
 
 }

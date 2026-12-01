@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.builder.SubordinateStatementBuilder;
+import se.swedenconnect.oidf.base.nimbus.federation.SubordinateStatementClaimsSet;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
@@ -62,7 +63,8 @@ public class TrustChainValidator {
   private static final Logger log = LoggerFactory.getLogger(TrustChainValidator.class);
 
   /** The extension claims that the library processes. */
-  private static final Set<String> LIBRARY_CLAIMS = Set.of(SubordinateStatementBuilder.EC_LOCATION_CLAIM_NAME);
+  private static final Set<String> LIBRARY_CLAIMS = Set.of(SubordinateStatementBuilder.EC_LOCATION_CLAIM_NAME,
+      SubordinateStatementClaimsSet.REGISTRATION_POLICY_CLAIM_NAME);
 
   /** The clock settings. */
   private final ClockSettings clockSettings;

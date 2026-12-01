@@ -168,6 +168,44 @@ class OtherClaimsSetsTest {
   }
 
   @Test
+  void registrationPolicyConstraint() throws Exception {
+    final TrustChainConstraints constraints = TrustChainConstraints.parse(Map.of("registration_policy", List.of(
+        Map.of("policy", List.of("https://example.com/policy/default")),
+        Map.of("entity_types", List.of("openid_provider", "oauth_authorization_server"),
+            "policy", List.of("https://example.com/policy/1", "https://example.com/policy/2")))));
+    final RegistrationPolicyRule all = new RegistrationPolicyRule(
+        List.of(URI.create("https://example.com/policy/default")), null);
+    final RegistrationPolicyRule providers = new RegistrationPolicyRule(
+        List.of(URI.create("https://example.com/policy/1"), URI.create("https://example.com/policy/2")),
+        List.of("openid_provider", "oauth_authorization_server"));
+    assertThat(constraints.registrationPolicy()).containsExactly(all, providers);
+    assertThat(TrustChainConstraints.parse(constraints.toMap())).isEqualTo(constraints);
+    assertThat(new TrustChainConstraints(null, null, null, null).registrationPolicy()).isNull();
+
+    assertThat(all.appliesTo(List.of("openid_relying_party"))).isTrue();
+    assertThat(providers.appliesTo(List.of("openid_relying_party", "federation_entity"))).isFalse();
+    assertThat(providers.appliesTo(List.of("federation_entity", "openid_provider"))).isTrue();
+    assertThat(providers.isSatisfiedBy(List.of(URI.create("https://example.com/policy/2")))).isTrue();
+    assertThat(providers.isSatisfiedBy(List.of(URI.create("https://example.com/policy/default")))).isFalse();
+    assertThat(providers.isSatisfiedBy(null)).isFalse();
+
+    for (final Object invalid : List.of(
+        Map.of("policy", List.of("https://example.com/policy/1")),
+        List.of(Map.of()),
+        List.of(Map.of("policy", List.of())),
+        List.of(Map.of("policy", List.of("not a uri"))),
+        List.of(Map.of("policy", List.of("https://example.com/policy/1"), "entity_types", List.of())),
+        List.of("x"))) {
+      assertThatThrownBy(() -> TrustChainConstraints.parse(Map.of("registration_policy", invalid)))
+          .as(invalid.toString()).isInstanceOf(ParseException.class);
+    }
+    assertThatThrownBy(() -> new RegistrationPolicyRule(List.of(), null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new RegistrationPolicyRule(List.of(URI.create("https://example.com/policy/1")),
+        List.of())).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void trustMarkEntryAndOwner() throws Exception {
     final TrustMarkEntry entry = TrustMarkEntry.parse(Map.of("trust_mark_type", TM_TYPE, "trust_mark", trustMark()));
     assertThat(TrustMarkEntry.parse(entry.toMap())).isEqualTo(entry);
