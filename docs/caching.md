@@ -136,6 +136,18 @@ The entries are put in the cache as they are. A cache that keeps objects in memo
 
 The store's writes are atomic within one store, also when it records a failed fetch. When the cache is shared by several nodes, an entry written by another node at the same moment may be replaced.
 
+### The Redis Store
+
+For an application that runs several instances, `oidf-spring` has [RedisCacheStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/cache/RedisCacheStore.java), which keeps the entries in Redis through Spring Data Redis. Spring Data Redis is an optional dependency of `oidf-spring`, so add it, and a Redis driver such as Lettuce, to your application. The store takes a `StringRedisTemplate`, which Spring Boot provides:
+
+```java
+CacheStore store = new RedisCacheStore(stringRedisTemplate, null, ClockSettings.defaults());
+```
+
+An entry is stored as the JSON object shown in [Writing Your Own Store](#writing-your-own-store), under its cache key with a prefix, `oidf:` by default. Another prefix can be given to the constructor, or an empty one for none. The time to live of the key is the time until the entry expires, so Redis removes it by itself. An entry that does not expire is stored without a time to live.
+
+When a fetch fails, the error is recorded in a Redis transaction, so that a value that another instance writes at the same moment is not replaced. If the entry changes during the transaction, the update is tried again, at most three times.
+
 ## Writing Your Own Store
 
 To use another cache, implement `get`, `put` and `remove` of `CacheStore`. The store should remove entries when they expire. `put` is given the entry with its metadata, so a store on a cache with time to live can use `metadata().expirationTime()` as the time to live of the key. When it is `null`, the entry is kept without a time to live.

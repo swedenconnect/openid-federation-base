@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 /**
- * Cache stores for the federation client on Spring's cache support,
- * {@link se.swedenconnect.oidf.base.spring.cache.SpringCacheStore}.
+ * Cache stores for the federation client: on Spring's cache support,
+ * {@link se.swedenconnect.oidf.base.spring.cache.SpringCacheStore}, and on Spring Data Redis,
+ * {@link se.swedenconnect.oidf.base.spring.cache.RedisCacheStore}.
  */
 package se.swedenconnect.oidf.base.spring.cache;
