@@ -22,6 +22,7 @@ import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.cache.CacheEntry;
+import se.swedenconnect.oidf.base.cache.CacheEntryMetadata;
 import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
 import se.swedenconnect.oidf.base.cache.MutableClock;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
@@ -315,6 +316,42 @@ class FederationClientCachingTest {
   }
 
   @Test
+  void responseThatDoesNotMatchIsNotCached() throws Exception {
+    final URI fetch = URI.create(IM + "/fetch?sub=https%3A%2F%2Frp.example.com");
+    this.client.respond(fetch, this.subordinateStatement(TMI));
+    this.assertError(() -> this.client.fetch(URI.create(IM + "/fetch"), LEAF_ID), FetchError.Type.INVALID_RESPONSE);
+    assertThat(Objects.requireNonNull(this.store.get(fetch.toString())).value()).isNull();
+
+    this.client.respond(fetch, this.subordinateStatement(LEAF));
+    this.clock.advance(CacheSettings.DEFAULT_RETRY_DELAY);
+    assertThat(this.client.fetch(URI.create(IM + "/fetch"), LEAF_ID).getSubject()).isEqualTo(LEAF_ID);
+    assertThat(this.client.calls(fetch)).isEqualTo(2);
+  }
+
+  @Test
+  void cachedValueThatDoesNotMatchIsNotUsed() throws Exception {
+    final URI endpoint = URI.create(TMI + "/tm");
+    final URI tm = URI.create(TMI + "/tm?trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified"
+        + "&sub=https%3A%2F%2Frp.example.com");
+    this.store.put(tm.toString(), new CacheEntry(this.trustMark(IM, TM_TYPE),
+        CacheEntryMetadata.fetched(NOW.plusSeconds(3600), NOW)));
+    this.client.respond(tm, "application/trust-mark+jwt", this.trustMark(LEAF, TM_TYPE));
+    assertThat(this.client.trustMark(endpoint, TM_TYPE, LEAF_ID).getSubject()).isEqualTo(LEAF_ID);
+
+    this.store.put(tm.toString(), new CacheEntry(this.trustMark(LEAF, "https://ta.example.com/tm/other"),
+        CacheEntryMetadata.fetched(NOW.plusSeconds(3600), NOW)));
+    assertThat(this.client.trustMark(endpoint, TM_TYPE, LEAF_ID).getTrustMarkType()).isEqualTo(TM_TYPE);
+    assertThat(this.client.calls(tm)).isEqualTo(2);
+
+    final URI fetch = URI.create(IM + "/fetch?sub=https%3A%2F%2Frp.example.com");
+    this.store.put(fetch.toString(), new CacheEntry(this.subordinateStatement(TMI),
+        CacheEntryMetadata.fetched(NOW.plusSeconds(3600), NOW)));
+    this.client.respond(fetch, this.subordinateStatement(LEAF));
+    assertThat(this.client.fetch(URI.create(IM + "/fetch"), LEAF_ID).getSubject()).isEqualTo(LEAF_ID);
+    assertThat(this.client.calls(fetch)).isEqualTo(1);
+  }
+
+  @Test
   void dataUrlIsNotCached() throws Exception {
     this.client.entityConfiguration(LEAF_ID,
         "data:application/entity-statement+jwt," + this.entityConfiguration(NOW));
@@ -418,6 +455,18 @@ class FederationClientCachingTest {
     claims.put("trust_mark", trustMark.serialize());
     claims.put("status", "active");
     return TestJwts.sign("trust-mark-status-response+jwt", this.key, claims);
+  }
+
+  private String subordinateStatement(final String subject) {
+    final Map<String, Object> claims = TestJwts.claims(IM, subject);
+    claims.put("jwks", TestJwts.jwks(this.key));
+    return TestJwts.sign("entity-statement+jwt", this.key, claims);
+  }
+
+  private String trustMark(final String subject, final String type) {
+    final Map<String, Object> claims = TestJwts.claims(TMI, subject);
+    claims.put("trust_mark_type", type);
+    return TestJwts.sign("trust-mark+jwt", this.key, claims);
   }
 
 }

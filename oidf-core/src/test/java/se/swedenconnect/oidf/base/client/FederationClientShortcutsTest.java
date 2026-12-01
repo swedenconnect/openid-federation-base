@@ -109,6 +109,26 @@ class FederationClientShortcutsTest {
   }
 
   @Test
+  void issuerIsChecked() throws Exception {
+    final EntityConfigurationJwt superior = EntityConfigurationJwt.parse(
+        this.entityConfiguration(IM, Map.of("federation_fetch_endpoint", IM + "/fetch")));
+    final Map<String, Object> ssClaims = TestJwts.claims(TA, LEAF);
+    ssClaims.put("jwks", TestJwts.jwks(this.key));
+    this.client.respond(FETCH, TestJwts.sign("entity-statement+jwt", this.key, ssClaims));
+    assertThat(this.assertInvalid(() -> this.client.fetch(superior, LEAF_ID)).message()).contains(TA);
+
+    final EntityConfigurationJwt issuer = EntityConfigurationJwt.parse(
+        this.entityConfiguration(TMI, Map.of("federation_trust_mark_endpoint", TMI + "/tm")));
+    final Map<String, Object> tmClaims = TestJwts.claims(TA, LEAF);
+    tmClaims.put("trust_mark_type", TM_TYPE);
+    this.client.respond(URI.create(TMI + "/tm?trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified"
+        + "&sub=https%3A%2F%2Frp.example.com"), "application/trust-mark+jwt",
+        TestJwts.sign("trust-mark+jwt", this.key, tmClaims));
+    assertThat(this.assertInvalid(() -> this.client.trustMark(issuer, TM_TYPE, LEAF_ID)).message()).contains(TA);
+    this.assertInvalid(() -> this.client.withCacheMode(CacheMode.NO_CACHE).trustMark(issuer, TM_TYPE, LEAF_ID));
+  }
+
+  @Test
   void subordinateListing() throws Exception {
     final URI list = URI.create(IM + "/list");
     final URI filtered = URI.create(IM + "/list?entity_type=openid_relying_party");
@@ -261,6 +281,17 @@ class FederationClientShortcutsTest {
     verify(mock).fetch(URI.create(IM + "/fetch"), LEAF_ID);
     assertThat(mock.subordinateListing(IM_ID)).containsExactly(LEAF_ID);
     verify(mock).subordinateListing(URI.create(IM + "/list"), SubordinateListingFilter.NONE);
+
+    final EntityConfigurationJwt other = EntityConfigurationJwt.parse(
+        this.entityConfiguration(TA, Map.of("federation_fetch_endpoint", IM + "/fetch")));
+    this.assertInvalid(() -> mock.fetch(other, LEAF_ID));
+  }
+
+  private FetchError assertInvalid(final Executable call) {
+    final FederationFetchException e = catchThrowableOfType(FederationFetchException.class, call::execute);
+    assertThat(e).isNotNull();
+    assertThat(e.getError().type()).isEqualTo(FetchError.Type.INVALID_RESPONSE);
+    return e.getError();
   }
 
   private FetchError assertNoEndpoint(final Executable call) {

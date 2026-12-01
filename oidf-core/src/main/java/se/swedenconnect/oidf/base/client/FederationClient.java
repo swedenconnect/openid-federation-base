@@ -54,8 +54,12 @@ import java.util.List;
  * {@link se.swedenconnect.oidf.base.FetchError.Type#NO_ENDPOINT}.
  * </p>
  * <p>
- * The responses are parsed into the statement types. They are not validated: signatures and time claims are checked
- * with {@link se.swedenconnect.oidf.base.FederationJwtVerifier FederationJwtVerifier}.
+ * The responses are parsed into the statement types. A statement whose claims do not match the request, for example
+ * a Subordinate Statement about another entity than the one asked for, is rejected with
+ * {@link FetchError.Type#INVALID_RESPONSE}, so that a wrong answer is neither cached nor returned. This only compares
+ * the claims with the request. The responses are not validated: signatures, time claims and trust are checked by the
+ * caller, for example with {@link se.swedenconnect.oidf.base.FederationJwtVerifier FederationJwtVerifier}, and a
+ * caller that validates a response must make its own checks of the claims too.
  * </p>
  * <p>
  * An implementation normally caches the responses. The caching is configured when the client is created; for the
@@ -101,11 +105,14 @@ public interface FederationClient {
 
   /**
    * Fetches a Subordinate Statement from a {@code federation_fetch_endpoint} (OpenID Federation 1.0, Section 8.1).
+   * The statement must be about the requested subject, otherwise the call fails with
+   * {@link FetchError.Type#INVALID_RESPONSE}. The issuer is not known from the endpoint,
+   * and is not checked.
    *
    * @param endpoint the fetch endpoint
    * @param subject the entity the statement is about
    * @return the Subordinate Statement
-   * @throws FederationFetchException if the statement cannot be fetched
+   * @throws FederationFetchException if the statement cannot be fetched, or is about another entity
    */
   @NonNull SubordinateStatementJwt fetch(final @NonNull URI endpoint, final @NonNull EntityID subject)
       throws FederationFetchException;
@@ -127,16 +134,24 @@ public interface FederationClient {
 
   /**
    * Fetches the Subordinate Statement about an entity from its superior, at the {@code federation_fetch_endpoint} of
-   * the given Entity Configuration.
+   * the given Entity Configuration. The statement must be issued by the superior, otherwise the call fails with
+   * {@link FetchError.Type#INVALID_RESPONSE}.
    *
    * @param superior the Entity Configuration of the superior
    * @param subject the entity the statement is about
    * @return the Subordinate Statement
-   * @throws FederationFetchException if the statement cannot be fetched
+   * @throws FederationFetchException if the statement cannot be fetched, or is not issued by the superior about the
+   *     subject
    */
   default @NonNull SubordinateStatementJwt fetch(final @NonNull EntityConfigurationJwt superior,
       final @NonNull EntityID subject) throws FederationFetchException {
-    return this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject);
+    final SubordinateStatementJwt statement = this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject);
+    if (!superior.getSubject().equals(statement.getIssuer())) {
+      throw new FederationFetchException(FetchError.invalidResponse(
+          "Expected a Subordinate Statement from %s but got one from %s"
+              .formatted(superior.getSubject(), statement.getIssuer())));
+    }
+    return statement;
   }
 
   /**
@@ -217,13 +232,16 @@ public interface FederationClient {
   }
 
   /**
-   * Gets a trust mark from a {@code federation_trust_mark_endpoint} (OpenID Federation 1.0, Section 8.6).
+   * Gets a trust mark from a {@code federation_trust_mark_endpoint} (OpenID Federation 1.0, Section 8.6). The trust
+   * mark must have the requested subject and trust mark type, otherwise the call fails with
+   * {@link FetchError.Type#INVALID_RESPONSE}. The issuer is not known from the endpoint,
+   * and is not checked.
    *
    * @param endpoint the trust mark endpoint
    * @param trustMarkType the trust mark type
    * @param subject the entity the trust mark is issued to
    * @return the trust mark
-   * @throws FederationFetchException if the trust mark cannot be fetched
+   * @throws FederationFetchException if the trust mark cannot be fetched, or has another subject or type
    */
   @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
       final @NonNull EntityID subject) throws FederationFetchException;
@@ -246,17 +264,25 @@ public interface FederationClient {
 
   /**
    * Gets a trust mark from its issuer, at the {@code federation_trust_mark_endpoint} of the given Entity
-   * Configuration.
+   * Configuration. The trust mark must be issued by that entity, otherwise the call fails with
+   * {@link FetchError.Type#INVALID_RESPONSE}.
    *
    * @param issuer the Entity Configuration of the trust mark issuer
    * @param trustMarkType the trust mark type
    * @param subject the entity the trust mark is issued to
    * @return the trust mark
-   * @throws FederationFetchException if the trust mark cannot be fetched
+   * @throws FederationFetchException if the trust mark cannot be fetched, or does not have the issuer, subject and
+   *     type
    */
   default @NonNull TrustMarkJwt trustMark(final @NonNull EntityConfigurationJwt issuer,
       final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
-    return this.trustMark(FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject);
+    final TrustMarkJwt trustMark =
+        this.trustMark(FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject);
+    if (!issuer.getSubject().equals(trustMark.getIssuer())) {
+      throw new FederationFetchException(FetchError.invalidResponse(
+          "Expected a trust mark from %s but got one from %s".formatted(issuer.getSubject(), trustMark.getIssuer())));
+    }
+    return trustMark;
   }
 
   /**
@@ -350,14 +376,17 @@ public interface FederationClient {
   }
 
   /**
-   * Resolves an entity at a {@code federation_resolve_endpoint} (OpenID Federation 1.0, Section 8.3).
+   * Resolves an entity at a {@code federation_resolve_endpoint} (OpenID Federation 1.0, Section 8.3). The response
+   * must be about the requested subject, otherwise the call fails with
+   * {@link FetchError.Type#INVALID_RESPONSE}. The other claims of the response are not
+   * checked.
    *
    * @param endpoint the resolve endpoint
    * @param subject the entity to resolve
    * @param trustAnchors the Trust Anchors to resolve against, at least one
    * @param entityTypes the Entity Types to resolve metadata for, empty for all
    * @return the resolve response
-   * @throws FederationFetchException if the entity cannot be resolved
+   * @throws FederationFetchException if the entity cannot be resolved, or the response is about another entity
    */
   @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
       final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes)

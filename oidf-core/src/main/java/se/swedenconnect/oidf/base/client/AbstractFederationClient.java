@@ -464,9 +464,9 @@ public abstract class AbstractFederationClient implements FederationClient {
     checkEntityId(subject, "subject");
     final URI uri = withQuery(endpoint, new RequestParameters().add("sub", subject.getValue()));
     return this.cached(FederationEndpoint.FETCH, cacheMode, uri.toString(), Caches::subordinateStatements,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE),
-            SubordinateStatementJwt::parse),
-        AbstractFederationJwt::getExpirationTime, cached -> true);
+        () -> checkSubject(uri, subject, this.parse(uri,
+            this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE), SubordinateStatementJwt::parse)),
+        AbstractFederationJwt::getExpirationTime, cached -> subject.equals(cached.getSubject()));
   }
 
   /**
@@ -527,8 +527,10 @@ public abstract class AbstractFederationClient implements FederationClient {
     final URI uri = withQuery(endpoint,
         new RequestParameters().add("trust_mark_type", trustMarkType).add("sub", subject.getValue()));
     return this.cached(FederationEndpoint.TRUST_MARK, cacheMode, uri.toString(), Caches::trustMarks,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), TRUST_MARK_CONTENT_TYPE), TrustMarkJwt::parse),
-        AbstractFederationJwt::getExpirationTime, cached -> true);
+        () -> checkTrustMark(uri, trustMarkType, subject,
+            this.parse(uri, this.call(uri, () -> this.get(uri), TRUST_MARK_CONTENT_TYPE), TrustMarkJwt::parse)),
+        AbstractFederationJwt::getExpirationTime,
+        cached -> subject.equals(cached.getSubject()) && trustMarkType.equals(cached.getTrustMarkType()));
   }
 
   /**
@@ -609,9 +611,9 @@ public abstract class AbstractFederationClient implements FederationClient {
     }
     final URI uri = withQuery(endpoint, parameters);
     return this.cached(FederationEndpoint.RESOLVE, cacheMode, uri.toString(), Caches::resolveResponses,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), RESOLVE_RESPONSE_CONTENT_TYPE),
-            ResolveResponseJwt::parse),
-        AbstractFederationJwt::getExpirationTime, cached -> true);
+        () -> checkResolveSubject(uri, subject, this.parse(uri,
+            this.call(uri, () -> this.get(uri), RESOLVE_RESPONSE_CONTENT_TYPE), ResolveResponseJwt::parse)),
+        AbstractFederationJwt::getExpirationTime, cached -> subject.equals(cached.getSubject()));
   }
 
   /**
@@ -852,6 +854,64 @@ public abstract class AbstractFederationClient implements FederationClient {
               .formatted(entityId, entityConfiguration.getIssuer(), entityConfiguration.getSubject())));
     }
     return entityConfiguration;
+  }
+
+  /**
+   * Checks that a Subordinate Statement is about the requested subject.
+   *
+   * @param uri the request URL, for the error message
+   * @param subject the requested subject
+   * @param statement the Subordinate Statement
+   * @return the Subordinate Statement
+   * @throws FederationFetchException if it is about another entity
+   */
+  private static @NonNull SubordinateStatementJwt checkSubject(final @NonNull URI uri, final @NonNull EntityID subject,
+      final @NonNull SubordinateStatementJwt statement) throws FederationFetchException {
+    if (!subject.equals(statement.getSubject())) {
+      throw new FederationFetchException(FetchError.invalidResponse(
+          "Expected a Subordinate Statement about %s from %s but got one about %s"
+              .formatted(subject, uri, statement.getSubject())));
+    }
+    return statement;
+  }
+
+  /**
+   * Checks that a trust mark has the requested subject and trust mark type.
+   *
+   * @param uri the request URL, for the error message
+   * @param trustMarkType the requested trust mark type
+   * @param subject the requested subject
+   * @param trustMark the trust mark
+   * @return the trust mark
+   * @throws FederationFetchException if it has another subject or trust mark type
+   */
+  private static @NonNull TrustMarkJwt checkTrustMark(final @NonNull URI uri, final @NonNull String trustMarkType,
+      final @NonNull EntityID subject, final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+    if (!subject.equals(trustMark.getSubject()) || !trustMarkType.equals(trustMark.getTrustMarkType())) {
+      throw new FederationFetchException(FetchError.invalidResponse(
+          "Expected a trust mark of type %s about %s from %s but got one of type %s about %s"
+              .formatted(trustMarkType, subject, uri, trustMark.getTrustMarkType(), trustMark.getSubject())));
+    }
+    return trustMark;
+  }
+
+  /**
+   * Checks that a resolve response is about the requested subject.
+   *
+   * @param uri the request URL, for the error message
+   * @param subject the requested subject
+   * @param response the resolve response
+   * @return the resolve response
+   * @throws FederationFetchException if it is about another entity
+   */
+  private static @NonNull ResolveResponseJwt checkResolveSubject(final @NonNull URI uri,
+      final @NonNull EntityID subject, final @NonNull ResolveResponseJwt response) throws FederationFetchException {
+    if (!subject.equals(response.getSubject())) {
+      throw new FederationFetchException(FetchError.invalidResponse(
+          "Expected a resolve response about %s from %s but got one about %s"
+              .formatted(subject, uri, response.getSubject())));
+    }
+    return response;
   }
 
   /**

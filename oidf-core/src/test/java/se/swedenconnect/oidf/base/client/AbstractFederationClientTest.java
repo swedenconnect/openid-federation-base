@@ -254,6 +254,35 @@ class AbstractFederationClientTest {
   }
 
   @Test
+  void responseMustMatchTheRequest() {
+    final URI fetch = URI.create(IM + "/fetch?sub=https%3A%2F%2Frp.example.com");
+    final Map<String, Object> ssClaims = TestJwts.claims(IM, TMI);
+    ssClaims.put("jwks", TestJwts.jwks(this.key));
+    this.client.respond(fetch, ok(STATEMENT, TestJwts.sign("entity-statement+jwt", this.key, ssClaims)));
+    assertThat(this.assertError(() -> this.client.fetch(FETCH, LEAF_ID), FetchError.Type.INVALID_RESPONSE)
+        .message()).contains("about " + TMI);
+
+    final URI endpoint = URI.create(TMI + "/tm");
+    final URI tm = URI.create(TMI + "/tm?trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified"
+        + "&sub=https%3A%2F%2Frp.example.com");
+    final Map<String, Object> otherSubject = TestJwts.claims(TMI, IM);
+    otherSubject.put("trust_mark_type", TM_TYPE);
+    this.client.respond(tm, ok("application/trust-mark+jwt", TestJwts.sign("trust-mark+jwt", this.key, otherSubject)));
+    this.assertError(() -> this.client.trustMark(endpoint, TM_TYPE, LEAF_ID), FetchError.Type.INVALID_RESPONSE);
+    final Map<String, Object> otherType = TestJwts.claims(TMI, LEAF);
+    otherType.put("trust_mark_type", "https://ta.example.com/tm/other");
+    this.client.respond(tm, ok("application/trust-mark+jwt", TestJwts.sign("trust-mark+jwt", this.key, otherType)));
+    assertThat(this.assertError(() -> this.client.trustMark(endpoint, TM_TYPE, LEAF_ID),
+        FetchError.Type.INVALID_RESPONSE).message()).contains("https://ta.example.com/tm/other");
+
+    final URI resolve = URI.create(IM + "/resolve?sub=https%3A%2F%2Frp.example.com"
+        + "&trust_anchor=https%3A%2F%2Fta.example.com");
+    this.client.respond(resolve, ok("application/resolve-response+jwt", this.resolveResponseAboutIm()));
+    this.assertError(() -> this.client.resolve(URI.create(IM + "/resolve"), LEAF_ID, List.of(new EntityID(TA)),
+        List.of()), FetchError.Type.INVALID_RESPONSE);
+  }
+
+  @Test
   void trustMarkedListing() throws Exception {
     final URI endpoint = URI.create(TMI + "/marked");
     final URI all = URI.create(TMI + "/marked?trust_mark_type=https%3A%2F%2Fta.example.com%2Ftm%2Fcertified");
@@ -335,6 +364,16 @@ class AbstractFederationClientTest {
 
   private String entityConfiguration(final String entityId) {
     return TestJwts.sign("entity-statement+jwt", this.key, TestJwts.entityConfiguration(entityId, this.key));
+  }
+
+  private String resolveResponseAboutIm() {
+    final Map<String, Object> ssClaims = TestJwts.claims(TA, IM);
+    ssClaims.put("jwks", TestJwts.jwks(this.key));
+    final Map<String, Object> claims = TestJwts.claims(IM, IM);
+    claims.put("metadata", Map.of("federation_entity", Map.of()));
+    claims.put("trust_chain", List.of(this.entityConfiguration(IM),
+        TestJwts.sign("entity-statement+jwt", this.key, ssClaims), this.entityConfiguration(TA)));
+    return TestJwts.sign("resolve-response+jwt", this.key, claims);
   }
 
   private String trustMarkJwt() {

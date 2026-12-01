@@ -133,8 +133,11 @@ class FederationResolverClientTest {
   void wrongSubject() throws Exception {
     this.federation.resolveResponse(this.sign(RESOLVER, ResolveResponseJwt.TYPE,
         this.claims(RESOLVER, OTHER, NOW, EXP, OTHER), null));
-    assertThatThrownBy(this::resolveLeaf).isInstanceOf(FederationValidationException.class)
-        .hasMessageContaining("has sub " + OTHER);
+    final FederationResolverClient withoutChecks =
+        new FederationResolverClient(this.federation, new ResolverTrustManager(this.federation, null, null, CLOCK));
+    assertThatThrownBy(() -> withoutChecks.resolve(id(RESOLVER), id(LEAF), id(TA),
+        List.of(EntityType.OPENID_RELYING_PARTY), EntityTrust.of("test", this.federation.trusted(TA))))
+        .isInstanceOf(FederationValidationException.class).hasMessageContaining("has sub " + OTHER);
   }
 
   @Test

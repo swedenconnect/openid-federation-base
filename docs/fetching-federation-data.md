@@ -23,7 +23,9 @@ SubordinateStatementJwt statement = client.fetch(fetchEndpoint, new EntityID("ht
 
 The shortcut methods below do the lookup of the endpoint for you.
 
-The client checks that a response is what was asked for: that it can be parsed and that a statement has the right `typ`. It does not validate the statements. Signatures and time claims are checked with `FederationJwtVerifier`, see [Reading and Verifying Statements](reading-and-verifying-statements.html).
+The client checks that a response is what was asked for: that it can be parsed, that a statement has the right `typ`, and that its claims match the request. An Entity Configuration must be issued by and about the requested entity, a Subordinate Statement and a resolve response must be about the requested subject, and a trust mark must have the requested subject and trust mark type. The shortcut methods that are given the Entity Configuration of the superior or the trust mark issuer also check that the statement is issued by that entity. A response that does not match is an invalid response, and is neither cached nor returned.
+
+These checks only compare the claims with the request. The client does not validate the statements: signatures, time claims and trust are checked by the caller, with `FederationJwtVerifier` or when a trust chain is validated, see [Reading and Verifying Statements](reading-and-verifying-statements.html). A caller that validates a statement makes its own checks of the claims too.
 
 ## Shortcut Methods
 
