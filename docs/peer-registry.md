@@ -8,7 +8,7 @@
 
 ## What the Registry Is
 
-An OpenID Provider needs to know the Relying Parties it can accept, and a Relying Party the OpenID Providers it can use. Resolving the peer on every request is slow and fails when the federation cannot be reached. The [PeerRegistry](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerRegistry.java) holds the peers of an application: their effective metadata, their trust mark types, and data of the application's own, and keeps them up to date.
+An OpenID Provider needs to know the Relying Parties it can accept, and a Relying Party the OpenID Providers it can use. Resolving the peer on every request is slow and fails when the federation cannot be reached. The [PeerRegistry](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerRegistry.java) holds the peers of an application: their effective metadata, their trust mark types, and data of the application's own, and keeps them up to date.
 
 The registry is generic in the type of the application's data, `D`. An OpenID Provider may keep the keys it fetched from a Relying Party's `jwks_uri`; an application with no data of its own uses `Void`.
 
@@ -25,7 +25,7 @@ Map<String, Object> metadata = peer.getMetadata().getMetadata(EntityType.OPENID_
 
 ## Peer Records and Their States
 
-A [PeerRecord](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerRecord.java) is in one of four states:
+A [PeerRecord](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerRecord.java) is in one of four states:
 
 - Valid – The peer is accepted by the filters and the validator, and may be used.
 - Invalid – The peer is accepted by the filters, but the validator rejected it, with a reason.
@@ -40,13 +40,13 @@ The trust mark types of a peer are those of its verified trust marks that have n
 
 The registry asks its sources in order, and the first source that knows a peer wins. A source that gives a not-found record does not know the peer, so the next source is asked. Listing all peers gives the union of the sources with the same precedence.
 
-- [FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/FederationPeerSource.java) – Peers resolved in the federation, kept in a peer store.
-- [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation.
-- Your own – Implement [PeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerSource.java), for example on a database.
+- [FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSource.java) – Peers resolved in the federation, kept in a peer store.
+- [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation.
+- Your own – Implement [PeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerSource.java), for example on a database.
 
 ## Federation Peers
 
-The federation source resolves a peer through a [PeerResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerResolver.java): `LocalPeerResolver` resolves it locally with an `EntityResolver`, and `ResolverPeerResolver` asks a federation resolver. A peer resolver tells "the federation does not know this entity" from "it could not be found out". Only the first gives a not-found record; a failure never changes a record.
+The federation source resolves a peer through a [PeerResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerResolver.java): `LocalPeerResolver` resolves it locally with an `EntityResolver`, and `ResolverPeerResolver` asks a federation resolver. A peer resolver tells "the federation does not know this entity" from "it could not be found out". Only the first gives a not-found record; a failure never changes a record.
 
 ```java
 FederationPeerSource<RpData> federationSource = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
@@ -59,13 +59,13 @@ FederationPeerSource<RpData> federationSource = FederationPeerSource.builder(Ent
 
 When the source has several Trust Anchors, they are tried in the configured order. The next Trust Anchor is asked only when the peer is not found under the one before; a failure stops the search.
 
-A peer that is not held is resolved when it is looked up, unless that is turned off in [FederationPeerSettings](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/FederationPeerSettings.java); then only peers added by discovery or by `resolve` are held. `resolve` resolves one peer now, with an optional known path from a Trust Anchor down to the peer's superior.
+A peer that is not held is resolved when it is looked up, unless that is turned off in [FederationPeerSettings](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSettings.java); then only peers added by discovery or by `resolve` are held. `resolve` resolves one peer now, with an optional known path from a Trust Anchor down to the peer's superior.
 
 A resolved peer goes through the plugins, the filter and the validator, in that order:
 
-- Plugins ([PeerPlugin](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerPlugin.java)) compute the effective metadata and the locally assigned trust mark types from the downloaded data. A plugin never edits stored data, so its changes are made again at every renewal, while the rest follows the peer's own updates.
+- Plugins ([PeerPlugin](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerPlugin.java)) compute the effective metadata and the locally assigned trust mark types from the downloaded data. A plugin never edits stored data, so its changes are made again at every renewal, while the rest follows the peer's own updates.
 - The filter decides whether the peer is held at all. A peer without metadata of the registry's Entity Type is always rejected.
-- The validator ([PeerValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerValidator.java)) is the application's check, and the place where it attaches its data. It sees the previous record, so that it can keep data that cannot be fetched again, and may ask for an invalid peer to be checked again at an earlier time.
+- The validator ([PeerValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerValidator.java)) is the application's check, and the place where it attaches its data. It sees the previous record, so that it can keep data that cannot be fetched again, and may ask for an invalid peer to be checked again at an earlier time.
 
 `updateData` changes a peer's data atomically, for example after new keys have been fetched.
 
@@ -81,7 +81,7 @@ When a peer is read after it has expired, within the threshold, it is resolved a
 
 ## Filters
 
-A [PeerFilter](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerFilter.java) answers yes or no, with a reason for no. Filters are combined with `allOf`, `anyOf` and `not`. The ready-made filters are an allow list, a block list, required trust mark types, and `under`, which accepts a peer whose trust chain passes through a given entity.
+A [PeerFilter](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerFilter.java) answers yes or no, with a reason for no. Filters are combined with `allOf`, `anyOf` and `not`. The ready-made filters are an allow list, a block list, required trust mark types, and `under`, which accepts a peer whose trust chain passes through a given entity.
 
 ```java
 PeerFilter filter = PeerFilter.allOf(
@@ -93,7 +93,7 @@ The filter runs when a peer is resolved, and again each time a peer is read, so 
 
 ## Background Jobs
 
-[FederationPeerJobs](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/FederationPeerJobs.java) has the background work of the federation source. The libraries start no threads; the application schedules the jobs.
+[FederationPeerJobs](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerJobs.java) has the background work of the federation source. The libraries start no threads; the application schedules the jobs.
 
 - `renew` – Resolves again the peers that the update strategy finds due, and removes records that can no longer be used. The ready-made strategies renew a peer when a share of its Entity Configuration's lifetime remains (half by default), or at a fixed interval.
 - `discover` – Runs the discoveries and resolves the entities found that are not held. The ready-made discoveries are a fixed list, a subordinate listing (one level, or recursive with limits), and the trust-marked entities listing. When every discovery is complete, held peers that were not found are resolved again; a peer is never removed only because it is not listed.
@@ -114,12 +114,12 @@ Each job runs on one node at a time, under the lock of the peer store, and retur
 
 ## Peer Stores
 
-The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
+The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
 
 - `InMemoryPeerStore` – Keeps the records in memory, limits the number of not-found records, and can be backed by a file that is read at startup and written after each background job and when the store is closed.
 - `RedisPeerStore` in `oidf-spring` – Keeps the records in Redis, for several instances of an application. Each key's time to live is the record's own end plus a margin, so that the renewal normally removes it first. Spring Data Redis and `oidf-trust` are optional dependencies of `oidf-spring`, and must be added by the application.
 
-Records are stored as JSON. The application's data is written with a [PeerDataCodec](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/registry/PeerDataCodec.java), which is needed when the records have data and the store saves them outside memory.
+Records are stored as JSON. The application's data is written with a [PeerDataCodec](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerDataCodec.java), which is needed when the records have data and the store saves them outside memory.
 
 -----
 
