@@ -16,10 +16,10 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - `oidf-core` - Statement types, the federation client, caching, statement builders and trust mark checks.
 
-- `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, and resolving entities locally or through a federation resolver.
+- `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, and the peer registry.
 
 
-- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, and cache stores on Spring's cache support and on Spring Data Redis.
+- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, and a peer store on Spring Data Redis.
 
 ## Documentation
 
@@ -32,6 +32,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 - [Trust Chains and Local Resolution](trust-chains-and-resolution.html) - Building and validating trust chains, metadata policy, trust marks and resolving an entity locally.
 
 - [Using a Federation Resolver](federation-resolver.html) - Resolving entities through a federation resolver, and trusting its keys.
+
+- [The Peer Registry](peer-registry.html) - Holding the peers of a Relying Party or an OpenID Provider: sources, filters, the validator and plugins, expiry, background jobs and peer stores.
 
 - [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, Entity Configurations, Subordinate Statements, trust marks and the metadata builders.
 

@@ -32,9 +32,6 @@ import java.time.Duration;
 @FunctionalInterface
 public interface TrustMarkStatusPolicy {
 
-  /** The longest age of a status of a trust mark without expiration time in the default policy, 24 hours. */
-  Duration DEFAULT_MAX_STATUS_AGE = Duration.ofHours(24);
-
   /**
    * Gets the longest acceptable age of the status of a trust mark.
    *
@@ -45,14 +42,16 @@ public interface TrustMarkStatusPolicy {
   @Nullable Duration getMaxStatusAge(final @NonNull TrustMarkJwt trustMark);
 
   /**
-   * Gets the default policy: the status of a trust mark without expiration time is checked, and may be
-   * {@link #DEFAULT_MAX_STATUS_AGE} old, as OpenID Federation 1.0, Section 7.3, recommends a status mechanism for such
-   * trust marks. The status of a trust mark with an expiration time is not checked.
+   * Gets the default policy, a {@link LifetimeTrustMarkStatusPolicy} with its default values: the status of a trust
+   * mark that lives less than 7 days is not checked, and the status of a trust mark that lives 7 days or longer, or
+   * has no expiration time, may be one day old. OpenID Federation 1.0, Section 7.3, recommends a status mechanism for
+   * trust marks without expiration time; a long-lived trust mark is checked too, so that a revocation is seen before
+   * it expires.
    *
    * @return the default policy
    */
   static @NonNull TrustMarkStatusPolicy defaultPolicy() {
-    return trustMark -> trustMark.getExpirationTime() == null ? DEFAULT_MAX_STATUS_AGE : null;
+    return new LifetimeTrustMarkStatusPolicy(null, null);
   }
 
 }

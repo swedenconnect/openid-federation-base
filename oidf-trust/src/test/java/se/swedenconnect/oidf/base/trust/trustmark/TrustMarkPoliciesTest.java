@@ -80,8 +80,8 @@ class TrustMarkPoliciesTest {
     final TypeTrustMarkStatusPolicy policy = TypeTrustMarkStatusPolicy.builder()
         .check(TYPE, Duration.ofHours(1)).build();
     assertThat(policy.getMaxStatusAge(withoutExp)).isEqualTo(Duration.ofHours(1));
-    assertThat(policy.getMaxStatusAge(otherWithExp)).isNull();
-    assertThat(policy.getMaxStatusAge(otherWithoutExp)).isEqualTo(TrustMarkStatusPolicy.DEFAULT_MAX_STATUS_AGE);
+    assertThat(policy.getMaxStatusAge(otherWithExp)).isEqualTo(LifetimeTrustMarkStatusPolicy.DEFAULT_MAX_STATUS_AGE);
+    assertThat(policy.getMaxStatusAge(otherWithoutExp)).isEqualTo(LifetimeTrustMarkStatusPolicy.DEFAULT_MAX_STATUS_AGE);
 
     final TypeTrustMarkStatusPolicy changed = TypeTrustMarkStatusPolicy.builder()
         .check(TYPE, Duration.ofHours(1)).noCheck(TYPE).otherTypes(trustMark -> Duration.ZERO).build();

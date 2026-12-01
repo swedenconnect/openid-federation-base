@@ -101,6 +101,10 @@ public class TestFederation implements FederationClient {
 
   private final Set<EntityID> noIntermediateFilter = new HashSet<>();
 
+  private final Set<EntityID> unknownIntermediates = new HashSet<>();
+
+  private final Set<EntityID> noEntityTypeFilter = new HashSet<>();
+
   private final List<String> calls = new ArrayList<>();
 
   private final Map<EntityID, String> criticalClaims = new HashMap<>();
@@ -226,6 +230,21 @@ public class TestFederation implements FederationClient {
    */
   public void noIntermediateFilter(final String entity) {
     this.noIntermediateFilter.add(id(entity));
+  }
+
+  /**
+   * Makes the listing endpoint of an entity accept the {@code intermediate} filter without applying it, as a
+   * responder that does not know which subordinates are Intermediates.
+   */
+  public void unknownIntermediates(final String entity) {
+    this.unknownIntermediates.add(id(entity));
+  }
+
+  /**
+   * Makes the listing endpoint of an entity reject the {@code entity_type} filter.
+   */
+  public void noEntityTypeFilter(final String entity) {
+    this.noEntityTypeFilter.add(id(entity));
   }
 
   /**
@@ -595,11 +614,13 @@ public class TestFederation implements FederationClient {
     final boolean intermediates = Boolean.TRUE.equals(filter.intermediate());
     this.calls.add((intermediates ? "list-intermediates " : "list ") + entity.getValue());
     this.checkAvailable(entity);
-    if (intermediates && this.noIntermediateFilter.contains(entity)) {
+    if (intermediates && this.noIntermediateFilter.contains(entity)
+        || !filter.entityTypes().isEmpty() && this.noEntityTypeFilter.contains(entity)) {
       throw new FederationFetchException(FetchError.httpStatus(400, "unsupported_parameter", "Unsupported"));
     }
+    final boolean filterIntermediates = intermediates && !this.unknownIntermediates.contains(entity);
     return this.subordinates.getOrDefault(entity, Map.of()).keySet().stream()
-        .filter(s -> !intermediates || this.subordinates.containsKey(s))
+        .filter(s -> !filterIntermediates || this.subordinates.containsKey(s))
         .toList();
   }
 
@@ -611,7 +632,7 @@ public class TestFederation implements FederationClient {
     this.checkAvailable(issuer);
     return this.heldByIssuers.getOrDefault(issuer, List.of()).stream()
         .filter(t -> t.getTrustMarkType().equals(trustMarkType) && t.getSubject().equals(subject))
-        .findFirst()
+        .reduce((first, second) -> second)
         .orElseThrow(() -> new FederationFetchException(FetchError.httpStatus(404, "not_found", "No trust mark")));
   }
 

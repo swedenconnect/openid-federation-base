@@ -173,7 +173,7 @@ class EntityResolverTest {
     this.federation.subordinate(TA, IM).subordinate(IM, LEAF).subordinate(TA, TMI).statusEndpoint(TMI)
         .trustMarkIssuers(TA, TYPE, TMI);
     this.federation.issueTrustMark(TMI, LEAF, TYPE, null);
-    this.federation.issueTrustMark(TMI, LEAF, TYPE, MONTH);
+    this.federation.issueTrustMark(TMI, LEAF, TYPE, Duration.ofDays(1));
     final CachingTestClient client = new CachingTestClient(this.federation);
     final EntityResolver resolver = this.resolver(client);
 

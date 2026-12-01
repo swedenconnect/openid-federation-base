@@ -190,7 +190,7 @@ A policy of your own implements `TrustMarkIssuerPolicy`. It gets the Entity Conf
 
 The status policy gives, per trust mark, how old a known status may be, judged by the `iat` of the status response, or that the status is not checked. A cached status response is used while it is young enough; otherwise the issuer is asked again. `Duration.ZERO` asks the issuer every time.
 
-The default checks the status of trust marks without an expiration time, accepting a status up to 24 hours old, as Section 7.3 recommends a status mechanism for such trust marks. Trust marks with an expiration time are not checked. [TypeTrustMarkStatusPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TypeTrustMarkStatusPolicy.java) sets this per trust mark type:
+The default, [LifetimeTrustMarkStatusPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/LifetimeTrustMarkStatusPolicy.java), goes by how long a trust mark lives, from its `iat` to its `exp`. A trust mark that lives less than 7 days is not checked, since it soon expires anyway. A trust mark that lives 7 days or longer, or has no expiration time, is checked, accepting a status up to one day old, so that a revocation is seen before the trust mark expires. Both values can be given to its constructor. [TypeTrustMarkStatusPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TypeTrustMarkStatusPolicy.java) sets this per trust mark type:
 
 ```java
 TrustMarkStatusPolicy statusPolicy = TypeTrustMarkStatusPolicy.builder()
