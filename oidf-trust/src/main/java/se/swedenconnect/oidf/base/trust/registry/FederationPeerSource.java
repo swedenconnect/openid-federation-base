@@ -329,6 +329,33 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   }
 
   /**
+   * Gets the store.
+   *
+   * @return the store
+   */
+  @NonNull PeerStore<D> getStore() {
+    return this.store;
+  }
+
+  /**
+   * Gets the trusted entities.
+   *
+   * @return the trusted entities
+   */
+  @NonNull EntityTrust getEntityTrust() {
+    return this.entityTrust;
+  }
+
+  /**
+   * Gets the trust mark collector.
+   *
+   * @return the trust mark collector, or {@code null}
+   */
+  @Nullable TrustMarkCollector getTrustMarkCollector() {
+    return this.trustMarkCollector;
+  }
+
+  /**
    * Gets the Entity Type of the peers.
    *
    * @return the Entity Type
@@ -378,10 +405,34 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       updated = this.store.update(entityId, current -> this.notFound(entityId, current, now));
     }
     else {
-      final PeerRecord<D> candidate = this.found(entityId, resolved, previous, now);
+      final PeerRecord<D> candidate = this.evaluate(entityId, resolved, previous, now, now, null);
       updated = this.store.update(entityId, current -> carryOver(candidate, current, now));
     }
     return Objects.requireNonNull(updated, "The store removed the new record of " + entityId);
+  }
+
+  /**
+   * Applies the plugins, the filter and the validator again to a held valid or invalid peer, without resolving it,
+   * for example after the configuration of a plugin has changed. If the peer is resolved again meanwhile, the new
+   * record is kept.
+   *
+   * @param entityId the entity identifier
+   * @return whether the record was evaluated again
+   */
+  boolean reevaluate(final @NonNull EntityID entityId) {
+    final PeerRecord<D> current = this.store.get(entityId);
+    if (current == null || current.getResolvedEntity() == null || current.getResolvedAt() == null
+        || current.getState() != PeerState.VALID && current.getState() != PeerState.INVALID) {
+      return false;
+    }
+    final Instant now = this.clockSettings.now();
+    final PeerRecord<D> candidate = this.evaluate(entityId, current.getResolvedEntity(), current, now,
+        current.getResolvedAt(), current.getRetainedSince());
+    final PeerRecord<D> updated = this.store.update(entityId, latest ->
+        latest != null && current.getResolvedAt().equals(latest.getResolvedAt())
+            ? carryOver(candidate, latest, now)
+            : latest);
+    return updated != null && current.getResolvedAt().equals(updated.getResolvedAt());
   }
 
   /**
@@ -391,11 +442,16 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    * @param resolved the resolved entity
    * @param previous the previous record, or {@code null}
    * @param now the current time
+   * @param resolvedAt when the peer was resolved
+   * @param retainedSince when the federation stopped knowing the peer, or {@code null}
    * @return the record
    */
-  private @NonNull PeerRecord<D> found(final @NonNull EntityID entityId, final @NonNull ResolvedEntity resolved,
-      final @Nullable PeerRecord<D> previous, final @NonNull Instant now) {
+  private @NonNull PeerRecord<D> evaluate(final @NonNull EntityID entityId, final @NonNull ResolvedEntity resolved,
+      final @Nullable PeerRecord<D> previous, final @NonNull Instant now, final @NonNull Instant resolvedAt,
+      final @Nullable Instant retainedSince) {
     final Instant expirationTime = resolved.getTrustChain().getSubjectConfiguration().getExpirationTime();
+    final Instant removalTime =
+        retainedSince != null ? expirationTime : expirationTime.plus(this.settings.getExpiryThreshold());
     if (resolved.getMetadata().getMetadata(this.entityType) == null) {
       return rejected(entityId, "Has no %s metadata".formatted(this.entityType.getValue()), now, expirationTime);
     }
@@ -416,7 +472,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
         .toList();
     final PeerRecord<D> candidate = carryOver(new PeerRecord<>(entityId, PeerState.VALID,
         PeerRecord.FEDERATION_SOURCE, changes.metadata(), changes.trustMarkTypes(), resolved, trustMarks, Map.of(),
-        now, expirationTime, expirationTime.plus(this.settings.getExpiryThreshold()), null, null, null,
+        resolvedAt, expirationTime, removalTime, null, null, retainedSince,
         previous != null ? previous.getData() : null), previous, now);
     final String rejection = this.filter.check(candidate, now);
     if (rejection != null) {
@@ -428,9 +484,9 @@ public class FederationPeerSource<D> implements PeerSource<D> {
         : PeerValidation.valid(null);
     final PeerRecord<D> result = new PeerRecord<>(entityId, validation.valid() ? PeerState.VALID : PeerState.INVALID,
         PeerRecord.FEDERATION_SOURCE, candidate.getMetadata(), candidate.getAssignedTrustMarkTypes(), resolved,
-        candidate.getTrustMarks(), Map.of(), now, expirationTime, candidate.getRemovalTime(), validation.reason(),
-        validation.recheckTime(), null, validation.data());
-    log.debug("Resolved {}: {}", entityId, result);
+        candidate.getTrustMarks(), candidate.getMissingTrustMarkTypes(), resolvedAt, expirationTime, removalTime,
+        validation.reason(), validation.recheckTime(), retainedSince, validation.data());
+    log.debug("Evaluated {}: {}", entityId, result);
     return result;
   }
 
@@ -476,7 +532,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
 
   /**
    * Carries the trust marks that were fetched outside resolution over to a new record of a valid or invalid peer,
-   * while they have not expired and the new resolution does not give the same type itself.
+   * while they have not expired and the new resolution does not give the same type itself, and the trust mark types
+   * that were found missing.
    *
    * @param peer the new record
    * @param previous the record before, or {@code null}
@@ -499,7 +556,10 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     previous.getTrustMarks().stream()
         .filter(t -> t.isFetched() && !t.isExpired(now) && !resolvedTypes.contains(t.getTrustMarkType()))
         .forEach(trustMarks::add);
-    return peer.withTrustMarks(trustMarks, peer.getMissingTrustMarkTypes());
+    final Map<String, Instant> missing = new HashMap<>(previous.getMissingTrustMarkTypes());
+    missing.putAll(peer.getMissingTrustMarkTypes());
+    resolvedTypes.forEach(missing::remove);
+    return peer.withTrustMarks(trustMarks, missing);
   }
 
   /**

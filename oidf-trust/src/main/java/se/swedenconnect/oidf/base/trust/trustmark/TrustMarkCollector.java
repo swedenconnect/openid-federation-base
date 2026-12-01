@@ -474,21 +474,58 @@ public class TrustMarkCollector {
     if (maxAge == null) {
       return;
     }
+    final TrustMarkStatusResponseJwt response = this.status(trustMark, issuer, maxAge);
+    if (response != null && !TrustMarkStatus.ACTIVE.equals(response.getStatus())) {
+      throw new FederationValidationException("The status of the trust mark of type %s from %s is %s"
+          .formatted(trustMark.getTrustMarkType(), trustMark.getIssuer(), response.getStatus().value()));
+    }
+  }
+
+  /**
+   * Gets the status of a trust mark at its issuer's status endpoint, for a trust mark that is held outside the
+   * collection, for example by a peer registry. A status response from the cache of the federation client is used if
+   * it is not older than the given age.
+   *
+   * @param chain the validated trust chain of the trust mark's subject
+   * @param entityTrust the trusted entities of the context, used to establish trust in the issuer
+   * @param trustMark the trust mark
+   * @param maxAge the longest acceptable age of the status
+   * @return the checked status response, or {@code null} if the issuer publishes no status endpoint
+   * @throws FederationException if the status cannot be obtained, or the response is not valid
+   */
+  public @Nullable TrustMarkStatusResponseJwt status(final @NonNull TrustChain chain,
+      final @NonNull EntityTrust entityTrust, final @NonNull TrustMarkJwt trustMark, final @NonNull Duration maxAge)
+      throws FederationException {
+    Objects.requireNonNull(trustMark, "trustMark must not be null");
+    Objects.requireNonNull(maxAge, "maxAge must not be null");
+    return this.status(trustMark, this.issuerTrust(trustMark.getIssuer(), Objects.requireNonNull(chain,
+        "chain must not be null"), Objects.requireNonNull(entityTrust, "entityTrust must not be null"),
+        new HashMap<>()), maxAge);
+  }
+
+  /**
+   * Gets the status of a trust mark, from the cache of the federation client if it is not older than the given age.
+   *
+   * @param trustMark the trust mark
+   * @param issuer the issuer's trust chain and metadata
+   * @param maxAge the longest acceptable age of the status
+   * @return the checked status response, or {@code null} if the issuer publishes no status endpoint
+   * @throws FederationException if the status cannot be obtained, or the response is not valid
+   */
+  private @Nullable TrustMarkStatusResponseJwt status(final @NonNull TrustMarkJwt trustMark,
+      final @NonNull IssuerTrust issuer, final @NonNull Duration maxAge) throws FederationException {
     final URI endpoint = endpoint(issuer.metadata(), STATUS_ENDPOINT);
     if (endpoint == null) {
       log.debug("The trust mark issuer {} publishes no status endpoint, the status of the trust mark of type {} is "
           + "not checked", trustMark.getIssuer(), trustMark.getTrustMarkType());
-      return;
+      return null;
     }
     final JWKSet issuerKeys = issuer.chain().getSubjectConfiguration().getJwks();
-    TrustMarkStatusResponseJwt response = this.status(endpoint, trustMark, issuerKeys, CacheMode.USE_CACHE);
+    final TrustMarkStatusResponseJwt response = this.status(endpoint, trustMark, issuerKeys, CacheMode.USE_CACHE);
     if (Duration.between(response.getIssueTime(), this.clockSettings.now()).compareTo(maxAge) > 0) {
-      response = this.status(endpoint, trustMark, issuerKeys, CacheMode.REFRESH);
+      return this.status(endpoint, trustMark, issuerKeys, CacheMode.REFRESH);
     }
-    if (!TrustMarkStatus.ACTIVE.equals(response.getStatus())) {
-      throw new FederationValidationException("The status of the trust mark of type %s from %s is %s"
-          .formatted(trustMark.getTrustMarkType(), trustMark.getIssuer(), response.getStatus().value()));
-    }
+    return response;
   }
 
   /**

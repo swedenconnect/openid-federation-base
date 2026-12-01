@@ -73,6 +73,14 @@ public interface PeerStore<D> {
   @NonNull Collection<EntityID> getEntityIds();
 
   /**
+   * Gets the lock that makes a background job of the registry run on one node at a time. Nodes that share the store
+   * share the lock.
+   *
+   * @return the lock
+   */
+  @NonNull PeerJobLock getJobLock();
+
+  /**
    * Writes changes that are not yet saved, for a store that saves its records somewhere else, such as a file. The
    * background methods of the registry call it after a run. The default does nothing.
    */

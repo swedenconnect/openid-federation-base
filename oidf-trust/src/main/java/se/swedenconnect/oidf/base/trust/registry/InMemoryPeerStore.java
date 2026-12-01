@@ -97,6 +97,9 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
   /** Whether something has changed since the file was written. */
   private final AtomicBoolean changed = new AtomicBoolean();
 
+  /** The job lock. */
+  private final PeerJobLock jobLock;
+
   /**
    * Creates a store without a file, holding at most {@value #DEFAULT_MAX_NOT_FOUND} not-found records.
    *
@@ -126,6 +129,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
     this.file = file;
     this.serializer = file != null ? new PeerRecordSerializer<>(codec) : null;
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
+    this.jobLock = new LocalPeerJobLock(this.clockSettings);
     if (this.file != null) {
       this.read();
     }
@@ -172,6 +176,14 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
   @Override
   public @NonNull Collection<EntityID> getEntityIds() {
     return List.copyOf(this.records.keySet());
+  }
+
+  /**
+   * Gives a {@link LocalPeerJobLock}, since the store is not shared between nodes.
+   */
+  @Override
+  public @NonNull PeerJobLock getJobLock() {
+    return this.jobLock;
   }
 
   /**
