@@ -15,12 +15,15 @@
  */
 package se.swedenconnect.oidf.base.trust.peer;
 
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.client.SubordinateListingFilter;
 import se.swedenconnect.oidf.base.trust.TestFederation;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -53,12 +56,12 @@ class PeerDiscoveryTest {
   @Test
   void listing() {
     final PeerDiscoveryResult oneLevel =
-        new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null).discover();
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null, null).discover();
     assertThat(oneLevel.getEntityIds()).containsExactlyInAnyOrder(id(RESOLVER), id(LEAF), id(IM));
     assertThat(oneLevel.isComplete()).isTrue();
 
     final PeerDiscoveryResult recursive =
-        new ListingPeerDiscovery(this.federation, id(TA), null, 1, null, null).discover();
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, 1, null, null).discover();
     assertThat(recursive.getEntityIds()).containsExactlyInAnyOrder(id(RESOLVER), id(LEAF), id(IM), id(LEAF2));
     assertThat(recursive.isComplete()).isTrue();
   }
@@ -66,16 +69,16 @@ class PeerDiscoveryTest {
   @Test
   void listingLimits() {
     final PeerDiscoveryResult requests =
-        new ListingPeerDiscovery(this.federation, id(TA), null, 1, null, 2).discover();
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, 1, null, 2).discover();
     assertThat(requests.getEntityIds()).doesNotContain(id(LEAF2));
     assertThat(requests.isComplete()).isFalse();
 
     final PeerDiscoveryResult entities =
-        new ListingPeerDiscovery(this.federation, id(TA), null, null, 2, null).discover();
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, null, 2, null).discover();
     assertThat(entities.getEntityIds()).hasSize(2);
     assertThat(entities.isComplete()).isFalse();
 
-    assertThatThrownBy(() -> new ListingPeerDiscovery(this.federation, id(TA), null, -1, null, null))
+    assertThatThrownBy(() -> new ListingPeerDiscovery(this.federation, id(TA), null, null, -1, null, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -83,15 +86,47 @@ class PeerDiscoveryTest {
   void listingFailures() {
     this.federation.noIntermediateFilter(TA);
     final PeerDiscoveryResult noFilter =
-        new ListingPeerDiscovery(this.federation, id(TA), null, 1, null, null).discover();
-    assertThat(noFilter.getEntityIds()).hasSize(3);
-    assertThat(noFilter.isComplete()).isFalse();
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, 1, null, null).discover();
+    assertThat(noFilter.getEntityIds()).containsExactlyInAnyOrder(id(RESOLVER), id(LEAF), id(IM), id(LEAF2));
+    assertThat(noFilter.isComplete()).isTrue();
 
     this.federation.unavailable(TA);
-    final PeerDiscoveryResult down = new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null)
-        .discover();
+    final PeerDiscoveryResult down =
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null, null).discover();
     assertThat(down.getEntityIds()).isEmpty();
     assertThat(down.isComplete()).isFalse();
+
+    final PeerDiscoveryResult noEndpoint =
+        new ListingPeerDiscovery(this.federation, id(LEAF), null, null, null, null, null).discover();
+    assertThat(noEndpoint.isComplete()).isFalse();
+  }
+
+  @Test
+  void intermediatesNotKnown() {
+    this.federation.unknownIntermediates(TA);
+    final PeerDiscoveryResult result = new ListingPeerDiscovery(this.federation, id(TA), null,
+        SubordinateListingFilter.of(EntityType.OPENID_RELYING_PARTY), 1, null, null).discover();
+    assertThat(result.getEntityIds()).containsExactlyInAnyOrder(id(RESOLVER), id(LEAF), id(IM), id(LEAF2));
+    assertThat(result.isComplete()).isTrue();
+    assertThat(this.federation.calls()).contains("list-intermediates " + TA, "list " + IM)
+        .doesNotContain("list " + LEAF, "list " + RESOLVER);
+  }
+
+  @Test
+  void entityTypeFilterNotSupported() {
+    this.federation.noEntityTypeFilter(TA);
+    final PeerDiscoveryResult result = new ListingPeerDiscovery(this.federation, id(TA), null,
+        SubordinateListingFilter.of(EntityType.OPENID_RELYING_PARTY), null, null, null).discover();
+    assertThat(result.getEntityIds()).containsExactlyInAnyOrder(id(RESOLVER), id(LEAF), id(IM));
+    assertThat(result.isComplete()).isTrue();
+  }
+
+  @Test
+  void explicitEndpoint() {
+    final PeerDiscoveryResult result = new ListingPeerDiscovery(this.federation, id(TA),
+        URI.create(TA + "/list"), null, null, null, null).discover();
+    assertThat(result.getEntityIds()).containsExactlyInAnyOrder(id(RESOLVER), id(LEAF), id(IM));
+    assertThat(this.federation.calls()).containsExactly("list " + TA);
   }
 
   @Test

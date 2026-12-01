@@ -139,7 +139,7 @@ class FederationPeerJobsTest {
   @Test
   void discover() {
     final FederationPeerJobs<Void> listing = this.jobs(List.of(
-        new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null)));
+        new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null, null)));
     final PeerJobResult result = listing.discover();
     assertThat(result.isComplete()).isTrue();
     assertThat(result.getProcessed()).isEqualTo(3);

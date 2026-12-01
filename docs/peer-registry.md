@@ -102,7 +102,7 @@ The filter runs when a peer is resolved, and again each time a peer is read, so 
 
 ```java
 FederationPeerJobs<RpData> jobs = new FederationPeerJobs<>(federationSource, null,
-    List.of(new ListingPeerDiscovery(client, trustAnchorId, null, 2, null, null)), null, null, null);
+    List.of(new ListingPeerDiscovery(client, trustAnchorId, null, null, 2, null, null)), null, null, null);
 
 @Scheduled(fixedDelayString = "PT5M")
 void renew() {
