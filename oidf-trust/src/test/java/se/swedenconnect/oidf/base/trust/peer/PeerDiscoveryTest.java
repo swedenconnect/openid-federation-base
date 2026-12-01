@@ -132,17 +132,33 @@ class PeerDiscoveryTest {
   @Test
   void trustMarked() throws Exception {
     final FederationClient client = mock(FederationClient.class);
-    when(client.trustMarkedListing(id(TA), TYPE, null)).thenReturn(List.of(id(LEAF)));
-    final PeerDiscoveryResult result = new TrustMarkedPeerDiscovery(client, id(TA), TYPE).discover();
-    assertThat(result.getEntityIds()).containsExactly(id(LEAF));
+    when(client.trustMarkedListing(id(TA), TYPE, null)).thenReturn(List.of(id(LEAF), id(RESOLVER)));
+    final PeerDiscoveryResult result = new TrustMarkedPeerDiscovery(client, id(TA), TYPE, null).discover();
+    assertThat(result.getEntityIds()).containsExactlyInAnyOrder(id(LEAF), id(RESOLVER));
     assertThat(result.isComplete()).isTrue();
+
+    when(client.entityConfiguration(id(LEAF))).thenReturn(this.federation.entityConfiguration(id(LEAF), null));
+    when(client.entityConfiguration(id(RESOLVER)))
+        .thenReturn(this.federation.entityConfiguration(id(RESOLVER), null));
+    final PeerDiscoveryResult relyingParties =
+        new TrustMarkedPeerDiscovery(client, id(TA), TYPE, EntityType.OPENID_RELYING_PARTY).discover();
+    assertThat(relyingParties.getEntityIds()).containsExactly(id(LEAF));
+    assertThat(relyingParties.isComplete()).isTrue();
+
+    when(client.entityConfiguration(id(RESOLVER)))
+        .thenThrow(new FederationFetchException(FetchError.connectionError("down")));
+    final PeerDiscoveryResult partial =
+        new TrustMarkedPeerDiscovery(client, id(TA), TYPE, EntityType.OPENID_RELYING_PARTY).discover();
+    assertThat(partial.getEntityIds()).containsExactly(id(LEAF));
+    assertThat(partial.isComplete()).isFalse();
 
     when(client.trustMarkedListing(id(TA), TYPE, null))
         .thenThrow(new FederationFetchException(FetchError.connectionError("down")));
-    assertThat(new TrustMarkedPeerDiscovery(client, id(TA), TYPE).discover().isComplete()).isFalse();
+    assertThat(new TrustMarkedPeerDiscovery(client, id(TA), TYPE, null).discover().isComplete()).isFalse();
 
     assertThat(PeerDiscovery.of(List.of(id(LEAF))).discover().getEntityIds()).containsExactly(id(LEAF));
   }
+
 
   @Test
   void updateStrategies() throws Exception {
