@@ -64,6 +64,17 @@ public final class ResolvedMetadata {
   }
 
   /**
+   * Creates resolved metadata from metadata by Entity Type Identifier, for example metadata that a store has saved, or
+   * metadata that a plugin of the peer registry has changed. Nothing is checked.
+   *
+   * @param metadata the metadata by Entity Type Identifier
+   * @return the resolved metadata
+   */
+  public static @NonNull ResolvedMetadata of(final @NonNull Map<String, Map<String, Object>> metadata) {
+    return new ResolvedMetadata(metadata);
+  }
+
+  /**
    * Gets the resolved metadata.
    *
    * @return the metadata by Entity Type Identifier, may be empty

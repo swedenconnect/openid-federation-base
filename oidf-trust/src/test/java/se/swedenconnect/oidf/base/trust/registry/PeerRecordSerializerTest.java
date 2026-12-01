@@ -1,0 +1,161 @@
+/*
+ * Copyright 2026 Sweden Connect
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package se.swedenconnect.oidf.base.trust.registry;
+
+import org.jspecify.annotations.NonNull;
+import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.model.TrustMarkJwt;
+import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
+
+import java.text.ParseException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.swedenconnect.oidf.base.trust.TestFederation.NOW;
+import static se.swedenconnect.oidf.base.trust.TestFederation.id;
+import static se.swedenconnect.oidf.base.trust.registry.TestPeers.LEAF;
+import static se.swedenconnect.oidf.base.trust.registry.TestPeers.TA;
+import static se.swedenconnect.oidf.base.trust.registry.TestPeers.TYPE;
+
+/**
+ * Test cases for {@link PeerRecordSerializer}.
+ *
+ * @author Martin Lindström
+ */
+class PeerRecordSerializerTest {
+
+  /** A codec that writes the text in upper case. */
+  private static final PeerDataCodec<String> CODEC = new PeerDataCodec<>() {
+    @Override
+    public @NonNull String encode(final @NonNull String data) {
+      return data.toUpperCase();
+    }
+
+    @Override
+    public @NonNull String decode(final @NonNull String text) {
+      return text.toLowerCase();
+    }
+  };
+
+  private final TestFederation federation = TestPeers.federation();
+
+  private final PeerRecordSerializer<String> serializer = new PeerRecordSerializer<>(CODEC);
+
+  @Test
+  void locallyResolvedPeer() throws Exception {
+    final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
+    final TrustMarkJwt fetched = this.federation.issueTrustMark(TA, LEAF, "https://ta.example.com/tm/fetched", null);
+    final PeerRecord<String> base = TestPeers.valid(resolved, "data");
+    final List<HeldTrustMark> trustMarks = List.of(base.getTrustMarks().getFirst().withStatusTime(NOW),
+        TestPeers.held(fetched, true));
+    final PeerRecord<String> peer = new PeerRecord<>(base.getEntityId(), PeerState.VALID, base.getSource(),
+        TestPeers.metadata("Changed by a plugin"), Set.of("https://example.com/local"), resolved, trustMarks,
+        Map.of("https://ta.example.com/tm/missing", NOW), NOW, base.getExpirationTime(), base.getRemovalTime(),
+        null, null, NOW.minusSeconds(60), "data");
+
+    final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(peer));
+    assertThat(read.getEntityId()).isEqualTo(id(LEAF));
+    assertThat(read.getState()).isEqualTo(PeerState.VALID);
+    assertThat(read.getSource()).isEqualTo(PeerRecord.FEDERATION_SOURCE);
+    assertThat(Objects.requireNonNull(read.getMetadata()).getMetadata())
+        .isEqualTo(TestPeers.metadata("Changed by a plugin").getMetadata());
+    assertThat(read.getAssignedTrustMarkTypes()).containsExactly("https://example.com/local");
+    final ResolvedEntity readResolved = Objects.requireNonNull(read.getResolvedEntity());
+    assertThat(readResolved.getResolveResponse()).isNull();
+    assertThat(readResolved.getTrustChain().getStatements()).hasSameSizeAs(resolved.getTrustChain().getStatements());
+    assertThat(readResolved.getMetadata().getMetadata()).isEqualTo(resolved.getMetadata().getMetadata());
+    assertThat(readResolved.getTrustMarks()).extracting(TrustMarkJwt::serialize)
+        .containsExactlyElementsOf(resolved.getTrustMarks().stream().map(TrustMarkJwt::serialize).toList());
+    assertThat(read.getTrustMarks()).hasSize(2);
+    assertThat(read.getTrustMarks().get(0).getStatusTime()).isEqualTo(NOW);
+    assertThat(read.getTrustMarks().get(1).isFetched()).isTrue();
+    assertThat(read.getMissingTrustMarkTypes()).containsEntry("https://ta.example.com/tm/missing", NOW);
+    assertThat(read.getResolvedAt()).isEqualTo(NOW);
+    assertThat(read.getExpirationTime()).isEqualTo(peer.getExpirationTime());
+    assertThat(read.getRemovalTime()).isEqualTo(peer.getRemovalTime());
+    assertThat(read.getRetainedSince()).isEqualTo(NOW.minusSeconds(60));
+    assertThat(read.getData()).isEqualTo("data");
+  }
+
+  @Test
+  void peerResolvedByResolver() throws Exception {
+    final ResolvedEntity resolved = TestPeers.resolvedByResolver(this.federation);
+    final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
+    final ResolvedEntity readResolved = Objects.requireNonNull(read.getResolvedEntity());
+    assertThat(Objects.requireNonNull(readResolved.getResolveResponse()).serialize())
+        .isEqualTo(Objects.requireNonNull(resolved.getResolveResponse()).serialize());
+    assertThat(read.getData()).isNull();
+  }
+
+  @Test
+  void otherStates() throws Exception {
+    final PeerRecord<String> notFound = this.serializer.parse(
+        this.serializer.serialize(TestPeers.notFound(id(LEAF), NOW.plusSeconds(300))));
+    assertThat(notFound.getState()).isEqualTo(PeerState.NOT_FOUND);
+    assertThat(notFound.getRemovalTime()).isEqualTo(NOW.plusSeconds(300));
+    assertThat(notFound.getMetadata()).isNull();
+
+    final PeerRecord<String> rejected =
+        this.serializer.parse(this.serializer.serialize(TestPeers.rejected(id(LEAF), NOW)));
+    assertThat(rejected.getReason()).isEqualTo("Not on the allow list");
+
+    final PeerRecord<String> invalid = new PeerRecord<>(id(LEAF), PeerState.INVALID, "static",
+        TestPeers.metadata("Static"), Set.of(TYPE), null, List.of(), Map.of(), null, null, null, "Broken",
+        NOW.plusSeconds(60), null, null);
+    final PeerRecord<String> readInvalid = this.serializer.parse(this.serializer.serialize(invalid));
+    assertThat(readInvalid.getRecheckTime()).isEqualTo(NOW.plusSeconds(60));
+    assertThat(readInvalid.getSource()).isEqualTo("static");
+  }
+
+  @Test
+  void dataNeedsCodec() throws Exception {
+    final PeerRecordSerializer<String> withoutCodec = new PeerRecordSerializer<>(null);
+    final PeerRecord<String> withData = TestPeers.valid(TestPeers.resolveLocally(this.federation), "data");
+    assertThatThrownBy(() -> withoutCodec.serialize(withData)).isInstanceOf(IllegalStateException.class);
+    final String json = this.serializer.serialize(withData);
+    assertThatThrownBy(() -> withoutCodec.parse(json)).isInstanceOf(ParseException.class);
+  }
+
+  @Test
+  void invalidRecords() {
+    for (final String json : List.of("{}", "{\"entity_id\":\"" + LEAF + "\",\"state\":\"VALID\",\"source\":\"x\"}",
+        "{\"entity_id\":\"" + LEAF + "\",\"state\":\"UNKNOWN\",\"source\":\"x\"}",
+        "{\"entity_id\":\"" + LEAF + "\",\"state\":\"NOT_FOUND\",\"source\":\"x\",\"resolved\":"
+            + "{\"resolve_response\":\"a.b.c\"}}",
+        "{\"entity_id\":\"" + LEAF + "\",\"state\":\"NOT_FOUND\",\"source\":\"x\",\"trust_marks\":"
+            + "[{\"trust_mark\":\"a.b.c\"}]}",
+        "{\"entity_id\":\"" + LEAF + "\",\"state\":\"NOT_FOUND\",\"source\":\"x\",\"resolved\":{}}",
+        "not json")) {
+      assertThatThrownBy(() -> this.serializer.parse(json)).as(json).isInstanceOf(ParseException.class);
+    }
+  }
+
+  @Test
+  void trustMarkWithoutStatus() throws Exception {
+    final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
+    final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
+    assertThat(read.getTrustMarks()).hasSize(1);
+    assertThat(read.getTrustMarks().getFirst().getStatusTime()).isNull();
+    assertThat(read.getTrustMarkTypes(NOW.plus(Duration.ofDays(1)))).contains(TYPE);
+  }
+
+}

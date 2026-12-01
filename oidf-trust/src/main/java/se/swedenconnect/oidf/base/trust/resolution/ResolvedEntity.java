@@ -108,6 +108,23 @@ public final class ResolvedEntity {
   }
 
   /**
+   * Restores a resolved entity that was saved, for example by a store of the peer registry. Nothing is validated, so
+   * the parts must come from an entity that was resolved before.
+   *
+   * @param trustChain the trust chain
+   * @param metadata the resolved metadata
+   * @param trustMarks the valid trust marks
+   * @param resolveResponse the response of the federation resolver, or {@code null} if the entity was resolved
+   *     locally
+   * @return the resolved entity
+   */
+  public static @NonNull ResolvedEntity restore(final @NonNull TrustChain trustChain,
+      final @NonNull ResolvedMetadata metadata, final @NonNull List<TrustMarkJwt> trustMarks,
+      final @Nullable ResolveResponseJwt resolveResponse) {
+    return new ResolvedEntity(trustChain, metadata, trustMarks, resolveResponse);
+  }
+
+  /**
    * Gets the entity identifier of the resolved entity.
    *
    * @return the subject of the trust chain
