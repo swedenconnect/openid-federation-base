@@ -19,7 +19,7 @@ ResolvedEntity entity = resolverClient.resolve(resolverId, entityId, trustAnchor
 
 The resolve endpoint is read from the resolver's Entity Configuration. Each response is checked: its `typ`, its signature with the resolver's keys (see below), that it was not issued in the future and has not expired, that it is issued by the resolver, and that it is about the requested entity. The trust chain, metadata and trust marks of the response are taken on the resolver's word; that is the point of using a resolver.
 
-A resolver that cannot be called, or that answers with an error, gives a `FederationFetchException`, whose `FetchError` holds the HTTP status and the resolver's `error` code. A response that cannot be parsed, for example one with the wrong `typ`, is reported the same way, as an invalid response. A response that fails the other checks gives a `FederationValidationException`.
+A resolver that cannot be called, or that answers with an error, gives a `FederationFetchException`, whose `FetchError` holds the HTTP status and the resolver's `error` code. A response that cannot be parsed, for example one with the wrong `typ`, is reported the same way, as an invalid response, and so is a response about another entity, which the federation clients of the library already reject. A response that fails the other checks gives a `FederationValidationException`.
 
 The federation client caches the response until its `exp`, so a second call for the same entity and Trust Anchor is answered from the cache. The `exp` of a response is the time when the entity must be resolved again, and it is what `ResolvedEntity.getExpirationTime()` gives. `getResolveResponse()` gives the signed response itself, for example to log it or pass it on.
 
