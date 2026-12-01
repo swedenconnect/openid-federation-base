@@ -19,6 +19,7 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.store.InMemoryPeerStore;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
 import java.time.Duration;

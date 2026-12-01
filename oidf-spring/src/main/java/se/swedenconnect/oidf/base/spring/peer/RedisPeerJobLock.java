@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
-import se.swedenconnect.oidf.base.trust.peer.PeerJobLock;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
 
 import java.time.Duration;
 import java.util.List;

@@ -29,10 +29,10 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.trust.peer.PeerDataCodec;
-import se.swedenconnect.oidf.base.trust.peer.PeerJobLock;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecordSerializer;
 import se.swedenconnect.oidf.base.trust.peer.PeerState;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 
 import java.text.ParseException;
@@ -49,8 +49,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 

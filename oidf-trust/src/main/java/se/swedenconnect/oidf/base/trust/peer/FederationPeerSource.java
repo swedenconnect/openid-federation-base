@@ -26,6 +26,9 @@ import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
+import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolutionException;
+import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolver;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerStore;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 

@@ -29,10 +29,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.types.Expiration;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.trust.peer.PeerDataCodec;
-import se.swedenconnect.oidf.base.trust.peer.PeerJobLock;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecordSerializer;
-import se.swedenconnect.oidf.base.trust.peer.PeerStore;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerStore;
 
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;

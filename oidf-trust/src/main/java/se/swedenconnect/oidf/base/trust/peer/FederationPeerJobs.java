@@ -25,6 +25,9 @@ import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatus;
 import se.swedenconnect.oidf.base.trust.TrustChain;
+import se.swedenconnect.oidf.base.trust.peer.discovery.PeerDiscovery;
+import se.swedenconnect.oidf.base.trust.peer.discovery.PeerDiscoveryResult;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkStatusPolicy;
 

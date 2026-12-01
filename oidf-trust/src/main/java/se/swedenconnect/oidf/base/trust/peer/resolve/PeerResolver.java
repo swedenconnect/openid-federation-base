@@ -13,12 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.trust.peer;
+package se.swedenconnect.oidf.base.trust.peer.resolve;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.trust.peer.FederationPeerSource;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
 import java.util.List;

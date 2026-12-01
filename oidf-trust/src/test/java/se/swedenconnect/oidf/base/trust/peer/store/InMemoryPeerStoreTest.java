@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.trust.peer;
+package se.swedenconnect.oidf.base.trust.peer.store;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
@@ -21,6 +21,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers;
+import se.swedenconnect.oidf.base.trust.peer.PeerDataCodec;
+import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Files;

@@ -45,15 +45,15 @@ import static se.swedenconnect.oidf.base.trust.TestFederation.id;
  *
  * @author Martin Lindström
  */
-final class TestPeers {
+public final class TestPeers {
 
-  static final String TA = "https://ta.example.com";
+  public static final String TA = "https://ta.example.com";
 
-  static final String RESOLVER = "https://resolver.example.com";
+  public static final String RESOLVER = "https://resolver.example.com";
 
-  static final String LEAF = "https://rp.example.com";
+  public static final String LEAF = "https://rp.example.com";
 
-  static final String TYPE = "https://ta.example.com/tm/certified";
+  public static final String TYPE = "https://ta.example.com/tm/certified";
 
   private TestPeers() {
   }
@@ -62,7 +62,7 @@ final class TestPeers {
    * A federation with a Trust Anchor, a resolver and a leaf holding a trust mark of {@link #TYPE} from the Trust
    * Anchor that lives 30 days.
    */
-  static TestFederation federation() {
+  public static TestFederation federation() {
     final TestFederation federation = new TestFederation().subordinate(TA, RESOLVER).subordinate(TA, LEAF)
         .entityType(LEAF, "openid_relying_party");
     federation.issueTrustMark(TA, LEAF, TYPE, Duration.ofDays(30));
@@ -72,7 +72,7 @@ final class TestPeers {
   /**
    * Resolves the leaf locally.
    */
-  static ResolvedEntity resolveLocally(final TestFederation federation) throws Exception {
+  public static ResolvedEntity resolveLocally(final TestFederation federation) throws Exception {
     return new EntityResolver(federation, null, null, null, null, CLOCK)
         .resolve(id(LEAF), EntityTrust.of("test", federation.trusted(TA)));
   }
@@ -80,7 +80,7 @@ final class TestPeers {
   /**
    * Makes a resolve response about the leaf, signed by the resolver.
    */
-  static ResolvedEntity resolvedByResolver(final TestFederation federation) throws Exception {
+  public static ResolvedEntity resolvedByResolver(final TestFederation federation) throws Exception {
     final Map<String, Object> claims = new LinkedHashMap<>();
     claims.put("iss", RESOLVER);
     claims.put("sub", LEAF);
@@ -96,7 +96,7 @@ final class TestPeers {
   /**
    * A valid federation peer for a resolved entity.
    */
-  static <D> PeerRecord<D> valid(final ResolvedEntity resolved, final @Nullable D data) {
+  public static <D> PeerRecord<D> valid(final ResolvedEntity resolved, final @Nullable D data) {
     final Instant exp = resolved.getTrustChain().getSubjectConfiguration().getExpirationTime();
     return new PeerRecord<>(resolved.getSubject(), PeerState.VALID, PeerRecord.FEDERATION_SOURCE,
         resolved.getMetadata(), Set.of("https://example.com/local"), resolved,
@@ -107,7 +107,7 @@ final class TestPeers {
   /**
    * A not-found record that may be removed at the given time.
    */
-  static <D> PeerRecord<D> notFound(final EntityID entityId, final Instant removalTime) {
+  public static <D> PeerRecord<D> notFound(final EntityID entityId, final Instant removalTime) {
     return new PeerRecord<>(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, Set.of(), null,
         List.of(), Map.of(), NOW, null, removalTime, null, null, null, null);
   }
@@ -115,7 +115,7 @@ final class TestPeers {
   /**
    * A rejected record.
    */
-  static <D> PeerRecord<D> rejected(final EntityID entityId, final Instant removalTime) {
+  public static <D> PeerRecord<D> rejected(final EntityID entityId, final Instant removalTime) {
     return new PeerRecord<>(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, Set.of(), null,
         List.of(), Map.of(), NOW, null, removalTime, "Not on the allow list", null, null, null);
   }
@@ -123,32 +123,32 @@ final class TestPeers {
   /**
    * Gives a record that the test knows is there.
    */
-  static <D> PeerRecord<D> nonNull(final @Nullable PeerRecord<D> peer) {
+  public static <D> PeerRecord<D> nonNull(final @Nullable PeerRecord<D> peer) {
     return Objects.requireNonNull(peer);
   }
 
   /**
    * A held trust mark.
    */
-  static HeldTrustMark held(final TrustMarkJwt trustMark, final boolean fetched) {
+  public static HeldTrustMark held(final TrustMarkJwt trustMark, final boolean fetched) {
     return new HeldTrustMark(trustMark, fetched, null);
   }
 
   /**
    * Metadata with a client name.
    */
-  static ResolvedMetadata metadata(final String clientName) {
+  public static ResolvedMetadata metadata(final String clientName) {
     return ResolvedMetadata.of(Map.of("openid_relying_party", Map.of("client_name", clientName)));
   }
 
   /**
    * A clock that stands still until it is moved forward.
    */
-  static final class MovableClock extends Clock {
+  public static final class MovableClock extends Clock {
 
     private Instant now = NOW;
 
-    void advance(final Duration duration) {
+    public void advance(final Duration duration) {
       this.now = this.now.plus(duration);
     }
 

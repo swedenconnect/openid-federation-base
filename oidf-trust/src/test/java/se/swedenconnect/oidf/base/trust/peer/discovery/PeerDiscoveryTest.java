@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.trust.peer;
+package se.swedenconnect.oidf.base.trust.peer.discovery;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
@@ -22,18 +22,15 @@ import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.client.SubordinateListingFilter;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers;
 
 import java.net.URI;
-import java.time.Duration;
 import java.util.List;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static se.swedenconnect.oidf.base.trust.TestFederation.CLOCK;
-import static se.swedenconnect.oidf.base.trust.TestFederation.NOW;
 import static se.swedenconnect.oidf.base.trust.TestFederation.id;
 import static se.swedenconnect.oidf.base.trust.peer.TestPeers.LEAF;
 import static se.swedenconnect.oidf.base.trust.peer.TestPeers.RESOLVER;
@@ -41,7 +38,7 @@ import static se.swedenconnect.oidf.base.trust.peer.TestPeers.TA;
 import static se.swedenconnect.oidf.base.trust.peer.TestPeers.TYPE;
 
 /**
- * Test cases for the discoveries, the update strategies and the local job lock.
+ * Test cases for the discoveries.
  *
  * @author Martin Lindström
  */
@@ -157,52 +154,6 @@ class PeerDiscoveryTest {
     assertThat(new TrustMarkedPeerDiscovery(client, id(TA), TYPE, null).discover().isComplete()).isFalse();
 
     assertThat(PeerDiscovery.of(List.of(id(LEAF))).discover().getEntityIds()).containsExactly(id(LEAF));
-  }
-
-
-  @Test
-  void updateStrategies() throws Exception {
-    final PeerRecord<Void> peer = TestPeers.valid(TestPeers.resolveLocally(this.federation), null);
-    final PeerUpdateStrategy half = PeerUpdateStrategy.defaultStrategy();
-    assertThat(half.isDue(peer, NOW.plus(Duration.ofHours(83)))).isFalse();
-    assertThat(half.isDue(peer, NOW.plus(Duration.ofHours(84)))).isTrue();
-    assertThat(PeerUpdateStrategy.lifetimeFactor(1).isDue(peer, NOW)).isTrue();
-    assertThat(PeerUpdateStrategy.interval(Duration.ofHours(1)).isDue(peer, NOW.plusSeconds(3599))).isFalse();
-    assertThat(PeerUpdateStrategy.interval(Duration.ofHours(1)).isDue(peer, NOW.plusSeconds(3600))).isTrue();
-
-    final PeerRecord<Void> configured =
-        PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Leaf"), Set.of(), null);
-    assertThat(half.isDue(configured, NOW)).isFalse();
-    assertThat(PeerUpdateStrategy.interval(Duration.ofHours(1)).isDue(configured, NOW)).isTrue();
-
-    assertThatThrownBy(() -> PeerUpdateStrategy.lifetimeFactor(0)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> PeerUpdateStrategy.lifetimeFactor(1.5)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> PeerUpdateStrategy.interval(Duration.ofSeconds(-1)))
-        .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void localLock() {
-    final TestPeers.MovableClock clock = new TestPeers.MovableClock();
-    final LocalPeerJobLock lock = new LocalPeerJobLock(CLOCK.withClock(clock));
-    final PeerJobLock.Lease lease = lock.tryAcquire("job", Duration.ofMinutes(1));
-    assertThat(lease).isNotNull();
-    assertThat(lock.tryAcquire("job", Duration.ofMinutes(1))).isNull();
-    assertThat(lock.tryAcquire("other", Duration.ofMinutes(1))).isNotNull();
-
-    clock.advance(Duration.ofSeconds(50));
-    assertThat(lease.extend()).isTrue();
-    clock.advance(Duration.ofSeconds(50));
-    assertThat(lock.tryAcquire("job", Duration.ofMinutes(1))).isNull();
-
-    clock.advance(Duration.ofSeconds(10));
-    final PeerJobLock.Lease taken = lock.tryAcquire("job", Duration.ofMinutes(1));
-    assertThat(taken).isNotNull();
-    assertThat(lease.extend()).isFalse();
-    lease.close();
-    assertThat(lock.tryAcquire("job", Duration.ofMinutes(1))).isNull();
-    taken.close();
-    assertThat(lock.tryAcquire("job", Duration.ofMinutes(1))).isNotNull();
   }
 
 }

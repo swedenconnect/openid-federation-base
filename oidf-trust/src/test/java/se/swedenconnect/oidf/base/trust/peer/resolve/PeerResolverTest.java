@@ -13,12 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.trust.peer;
+package se.swedenconnect.oidf.base.trust.peer.resolve;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers;
 import se.swedenconnect.oidf.base.trust.resolution.EntityResolver;
 import se.swedenconnect.oidf.base.trust.resolution.FederationResolverClient;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;

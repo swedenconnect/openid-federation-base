@@ -46,7 +46,7 @@ The registry asks its sources in order, and the first source that knows a peer w
 
 ## Federation Peers
 
-The federation source resolves a peer through a [PeerResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerResolver.java): `LocalPeerResolver` resolves it locally with an `EntityResolver`, and `ResolverPeerResolver` asks a federation resolver. A peer resolver tells "the federation does not know this entity" from "it could not be found out". Only the first gives a not-found record; a failure never changes a record.
+The federation source resolves a peer through a [PeerResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/resolve/PeerResolver.java): `LocalPeerResolver` resolves it locally with an `EntityResolver`, and `ResolverPeerResolver` asks a federation resolver. A peer resolver tells "the federation does not know this entity" from "it could not be found out". Only the first gives a not-found record; a failure never changes a record.
 
 ```java
 FederationPeerSource<RpData> federationSource = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
@@ -114,7 +114,7 @@ Each job runs on one node at a time, under the lock of the peer store, and retur
 
 ## Peer Stores
 
-The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
+The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/store/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
 
 - `InMemoryPeerStore` – Keeps the records in memory, limits the number of not-found records, and can be backed by a file that is read at startup and written after each background job and when the store is closed.
 - `RedisPeerStore` in `oidf-spring` – Keeps the records in Redis, for several instances of an application. Each key's time to live is the record's own end plus a margin, so that the renewal normally removes it first. Spring Data Redis and `oidf-trust` are optional dependencies of `oidf-spring`, and must be added by the application.

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package se.swedenconnect.oidf.base.trust.peer;
+package se.swedenconnect.oidf.base.trust.peer.store;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
@@ -22,6 +22,10 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.trust.peer.PeerDataCodec;
+import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
+import se.swedenconnect.oidf.base.trust.peer.PeerRecordSerializer;
+import se.swedenconnect.oidf.base.trust.peer.PeerState;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
