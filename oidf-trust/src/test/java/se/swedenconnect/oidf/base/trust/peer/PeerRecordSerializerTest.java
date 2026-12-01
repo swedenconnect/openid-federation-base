@@ -22,7 +22,6 @@ import se.swedenconnect.oidf.base.trust.TestFederation;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
 import java.text.ParseException;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -155,7 +154,7 @@ class PeerRecordSerializerTest {
     final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
     assertThat(read.getTrustMarks()).hasSize(1);
     assertThat(read.getTrustMarks().getFirst().getStatusTime()).isNull();
-    assertThat(read.getTrustMarkTypes(NOW.plus(Duration.ofDays(1)))).contains(TYPE);
+    assertThat(read.getTrustMarkTypes()).contains(TYPE);
   }
 
 }

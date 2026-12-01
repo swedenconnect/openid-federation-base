@@ -56,8 +56,10 @@ class PeerRecordTest {
     assertThat(peer.getData()).isEqualTo("data");
     assertThat(peer.isRetained()).isFalse();
     assertThat(peer.toString()).contains(LEAF).contains("VALID");
-    assertThat(peer.getTrustMarkTypes(NOW)).containsExactlyInAnyOrder(TYPE, "https://example.com/local");
-    assertThat(peer.getTrustMarkTypes(NOW.plus(Duration.ofDays(31)))).containsExactly("https://example.com/local");
+    assertThat(peer.getTrustMarkTypes()).containsExactlyInAnyOrder(TYPE, "https://example.com/local");
+    assertThat(peer.withoutExpiredTrustMarks(NOW)).isSameAs(peer);
+    assertThat(peer.withoutExpiredTrustMarks(NOW.plus(Duration.ofDays(31))).getTrustMarkTypes())
+        .containsExactly("https://example.com/local");
   }
 
   @Test
@@ -83,7 +85,7 @@ class PeerRecordTest {
         PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Static"), Set.of(TYPE), null);
     assertThat(valid.getState()).isEqualTo(PeerState.VALID);
     assertThat(valid.isFederationPeer()).isFalse();
-    assertThat(valid.getTrustMarkTypes(NOW)).containsExactly(TYPE);
+    assertThat(valid.getTrustMarkTypes()).containsExactly(TYPE);
     assertThat(valid.getAssignedTrustMarkTypes()).containsExactly(TYPE);
     assertThat(valid.getResolvedEntity()).isNull();
     assertThat(valid.getExpirationTime()).isNull();

@@ -29,6 +29,7 @@ import se.swedenconnect.oidf.base.trust.TrustedEntity;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,7 +52,8 @@ import java.util.function.UnaryOperator;
  * a failure stops the search. A resolved peer goes through the plugins, the filters of the registry and the validator,
  * and is stored as valid, invalid or rejected. A peer the federation does not know is stored as not found for a while,
  * and a held peer the federation no longer knows is kept until it expires, marked as retained, or becomes not found at
- * once, as configured. A failure never changes a record.
+ * once, as configured. A failure never changes a record. The records the source gives hold no trust marks that
+ * have expired.
  * </p>
  * <p>
  * A peer expires at the {@code exp} of its own Entity Configuration. When it is read after that, within the
@@ -181,6 +183,18 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    */
   @Override
   public @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) throws PeerRegistryException {
+    final PeerRecord<D> peer = this.read(entityId);
+    return peer != null ? this.current(peer) : null;
+  }
+
+  /**
+   * Gets the record of a peer, as {@link #get(EntityID)} does, but with the trust marks that have expired.
+   *
+   * @param entityId the entity identifier
+   * @return the record, or {@code null}
+   * @throws PeerRegistryException if a peer that is not held could not be resolved
+   */
+  private @Nullable PeerRecord<D> read(final @NonNull EntityID entityId) throws PeerRegistryException {
     Objects.requireNonNull(entityId, "entityId must not be null");
     final PeerRecord<D> peer = this.store.get(entityId);
     if (peer == null) {
@@ -239,12 +253,12 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     final CompletableFuture<PeerRecord<D>> future = new CompletableFuture<>();
     final CompletableFuture<PeerRecord<D>> ongoing = this.resolutions.putIfAbsent(entityId, future);
     if (ongoing != null) {
-      return await(entityId, ongoing);
+      return this.current(await(entityId, ongoing));
     }
     try {
       final PeerRecord<D> peer = this.doResolve(entityId, knownPath);
       future.complete(peer);
-      return peer;
+      return this.current(peer);
     }
     catch (final PeerRegistryException | RuntimeException e) {
       future.completeExceptionally(e);
@@ -275,7 +289,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       return peer;
     }
     final Instant now = this.clockSettings.now();
-    if (peer.getTrustMarkTypes(now).contains(type)) {
+    if (peer.getTrustMarkTypes().contains(type)) {
       return peer;
     }
     final Instant missing = peer.getMissingTrustMarkTypes().get(type);
@@ -311,7 +325,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     });
     log.debug("Requested a trust mark of type {} for {}: {}", type, entityId,
         trustMark.isPresent() ? "obtained" : "not issued");
-    return updated;
+    return updated != null ? this.current(updated) : null;
   }
 
   /**
@@ -324,8 +338,9 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   public @Nullable PeerRecord<D> updateData(final @NonNull EntityID entityId,
       final @NonNull UnaryOperator<@Nullable D> change) {
     Objects.requireNonNull(change, "change must not be null");
-    return this.store.update(entityId, current -> current != null ? current.withData(change.apply(current.getData()))
-        : null);
+    final PeerRecord<D> updated = this.store.update(entityId,
+        current -> current != null ? current.withData(change.apply(current.getData())) : null);
+    return updated != null ? this.current(updated) : null;
   }
 
   /**
@@ -374,6 +389,16 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   }
 
   /**
+   * Gives a record as it is now, without the trust marks that have expired.
+   *
+   * @param peer the record
+   * @return the current record
+   */
+  private @NonNull PeerRecord<D> current(final @NonNull PeerRecord<D> peer) {
+    return peer.withoutExpiredTrustMarks(this.clockSettings.now());
+  }
+
+  /**
    * Resolves a peer against the Trust Anchors in turn, and stores the result.
    *
    * @param entityId the entity identifier
@@ -409,6 +434,79 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       updated = this.store.update(entityId, current -> carryOver(candidate, current, now));
     }
     return Objects.requireNonNull(updated, "The store removed the new record of " + entityId);
+  }
+
+  /**
+   * Fetches again the trust marks of a held valid or invalid peer that were fetched outside resolution, when half of
+   * their lifetime has passed, so that they are renewed before they expire. A trust mark is asked for at the issuers
+   * that the Trust Anchor lists for its type, as when it was requested. A trust mark that cannot be renewed is kept
+   * until it expires.
+   *
+   * @param entityId the entity identifier
+   * @return whether a trust mark was renewed
+   * @throws PeerRegistryException if an issuer could not be asked; the trust marks that were renewed are kept
+   */
+  boolean renewFetchedTrustMarks(final @NonNull EntityID entityId) throws PeerRegistryException {
+    final PeerRecord<D> peer = this.store.get(entityId);
+    if (this.trustMarkCollector == null || peer == null || peer.getResolvedEntity() == null
+        || peer.getState() != PeerState.VALID && peer.getState() != PeerState.INVALID) {
+      return false;
+    }
+    final Instant now = this.clockSettings.now();
+    final Map<String, TrustMarkJwt> renewed = new HashMap<>();
+    FederationException failure = null;
+    for (final HeldTrustMark held : peer.getTrustMarks()) {
+      if (!held.isFetched() || held.isExpired(now) || !isHalfwayThrough(held.getTrustMark(), now)) {
+        continue;
+      }
+      try {
+        this.trustMarkCollector.fetch(peer.getResolvedEntity().getTrustChain(), this.entityTrust,
+                held.getTrustMarkType(), null)
+            .filter(t -> !t.serialize().equals(held.getTrustMark().serialize()))
+            .ifPresent(t -> renewed.put(held.getTrustMark().serialize(), t));
+      }
+      catch (final FederationException e) {
+        log.debug("The trust mark of type {} for {} could not be renewed: {}", held.getTrustMarkType(), entityId,
+            e.getMessage());
+        failure = e;
+      }
+    }
+    if (!renewed.isEmpty()) {
+      this.store.update(entityId, current -> {
+        if (current == null || current.getState() != PeerState.VALID && current.getState() != PeerState.INVALID) {
+          return current;
+        }
+        final List<HeldTrustMark> trustMarks = current.getTrustMarks().stream()
+            .map(t -> {
+              final TrustMarkJwt replacement = renewed.get(t.getTrustMark().serialize());
+              return replacement != null ? new HeldTrustMark(replacement, true, null) : t;
+            })
+            .toList();
+        return current.withTrustMarks(trustMarks, current.getMissingTrustMarkTypes());
+      });
+      log.debug("Renewed {} fetched trust marks of {}", renewed.size(), entityId);
+    }
+    if (failure != null) {
+      throw new PeerRegistryException("A fetched trust mark of %s could not be renewed: %s"
+          .formatted(entityId, failure.getMessage()), failure);
+    }
+    return !renewed.isEmpty();
+  }
+
+  /**
+   * Tells whether half of the lifetime of a trust mark has passed. A trust mark without {@code exp} is never renewed.
+   *
+   * @param trustMark the trust mark
+   * @param now the current time
+   * @return whether half of its lifetime has passed
+   */
+  private static boolean isHalfwayThrough(final @NonNull TrustMarkJwt trustMark, final @NonNull Instant now) {
+    final Instant expirationTime = trustMark.getExpirationTime();
+    if (expirationTime == null) {
+      return false;
+    }
+    final Duration lifetime = Duration.between(trustMark.getIssueTime(), expirationTime);
+    return !now.isBefore(trustMark.getIssueTime().plus(lifetime.dividedBy(2)));
   }
 
   /**
@@ -474,7 +572,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
         PeerRecord.FEDERATION_SOURCE, changes.metadata(), changes.trustMarkTypes(), resolved, trustMarks, Map.of(),
         resolvedAt, expirationTime, removalTime, null, null, retainedSince,
         previous != null ? previous.getData() : null), previous, now);
-    final String rejection = this.filter.check(candidate, now);
+    final String rejection = this.filter.check(candidate.withoutExpiredTrustMarks(now));
     if (rejection != null) {
       log.debug("{} is rejected by the filter: {}", entityId, rejection);
       return rejected(entityId, rejection, now, expirationTime);

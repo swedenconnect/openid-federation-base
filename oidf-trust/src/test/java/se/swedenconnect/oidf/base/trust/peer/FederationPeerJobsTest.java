@@ -54,6 +54,8 @@ class FederationPeerJobsTest {
 
   private static final String UNKNOWN = "https://unknown.example.com";
 
+  private static final String OTHER_TYPE = "https://ta.example.com/tm/other";
+
   private static final Duration HALF_LIFETIME = Duration.ofHours(84);
 
   private final TestPeers.MovableClock clock = new TestPeers.MovableClock();
@@ -202,6 +204,33 @@ class FederationPeerJobsTest {
   }
 
   @Test
+  void fetchedTrustMarkIsRenewed() throws Exception {
+    this.federation.trustMarkIssuers(TA, OTHER_TYPE, TA).trustMarkEndpoint(TA);
+    this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(2));
+    this.source.get(id(LEAF));
+    this.source.requestTrustMark(id(LEAF), OTHER_TYPE);
+    final FederationPeerJobs<Void> jobs = this.jobs(null);
+
+    assertThat(jobs.renew().getChanged()).isZero();
+    assertThat(this.federation.calls()).filteredOn(c -> c.startsWith("trust-mark")).hasSize(1);
+
+    this.clock.advance(Duration.ofDays(1));
+    this.federation.clock(ClockSettings.defaults().withClock(this.clock));
+    this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(2));
+    this.federation.clock(CLOCK);
+    final PeerJobResult renewed = jobs.renew();
+    assertThat(renewed.getChanged()).isEqualTo(1);
+    assertThat(renewed.getFailed()).isZero();
+    final HeldTrustMark held = this.fetched();
+    assertThat(held.getTrustMark().getIssueTime()).isEqualTo(NOW.plus(Duration.ofDays(1)));
+
+    this.clock.advance(Duration.ofDays(1));
+    this.federation.unavailable(TA);
+    assertThat(jobs.renew().getFailed()).isEqualTo(1);
+    assertThat(this.fetched().getTrustMark().serialize()).isEqualTo(held.getTrustMark().serialize());
+  }
+
+  @Test
   void applyPlugins() throws Exception {
     this.source.get(id(LEAF));
     this.source.get(id(UNKNOWN));
@@ -215,6 +244,13 @@ class FederationPeerJobsTest {
     assertThat(peer.getResolvedAt()).isEqualTo(NOW);
     assertThatThrownBy(() -> new FederationPeerJobs<>(this.source, null, null, null, Duration.ZERO, null))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private HeldTrustMark fetched() {
+    return TestPeers.nonNull(this.store.get(id(LEAF))).getTrustMarks().stream()
+        .filter(HeldTrustMark::isFetched)
+        .findFirst()
+        .orElseThrow();
   }
 
   private FederationPeerJobs<Void> jobs(final @Nullable List<PeerDiscovery> discoveries) {

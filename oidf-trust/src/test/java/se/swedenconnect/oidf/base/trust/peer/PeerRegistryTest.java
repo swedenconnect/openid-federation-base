@@ -143,26 +143,26 @@ class PeerRegistryTest {
     final PeerFilter allow = PeerFilter.allowList(List.of(id(LEAF)));
     final PeerFilter block = PeerFilter.blockList(List.of(id(LEAF)));
 
-    assertThat(PeerFilter.acceptAll().check(peer, NOW)).isNull();
-    assertThat(allow.check(peer, NOW)).isNull();
-    assertThat(PeerFilter.allowList(List.of(id(STATIC))).check(peer, NOW)).isEqualTo("Not on the allow list");
-    assertThat(block.check(peer, NOW)).isEqualTo("On the block list");
-    assertThat(PeerFilter.allOf().check(peer, NOW)).isNull();
-    assertThat(PeerFilter.allOf(allow, block).check(peer, NOW)).isEqualTo("On the block list");
-    assertThat(PeerFilter.anyOf().check(peer, NOW)).isNotNull();
-    assertThat(PeerFilter.anyOf(block, allow).check(peer, NOW)).isNull();
-    assertThat(PeerFilter.anyOf(block, PeerFilter.trustMark("x")).check(peer, NOW))
+    assertThat(PeerFilter.acceptAll().check(peer)).isNull();
+    assertThat(allow.check(peer)).isNull();
+    assertThat(PeerFilter.allowList(List.of(id(STATIC))).check(peer)).isEqualTo("Not on the allow list");
+    assertThat(block.check(peer)).isEqualTo("On the block list");
+    assertThat(PeerFilter.allOf().check(peer)).isNull();
+    assertThat(PeerFilter.allOf(allow, block).check(peer)).isEqualTo("On the block list");
+    assertThat(PeerFilter.anyOf().check(peer)).isNotNull();
+    assertThat(PeerFilter.anyOf(block, allow).check(peer)).isNull();
+    assertThat(PeerFilter.anyOf(block, PeerFilter.trustMark("x")).check(peer))
         .contains("On the block list").contains("[x]");
-    assertThat(PeerFilter.not(block, "Blocked").check(peer, NOW)).isNull();
-    assertThat(PeerFilter.not(allow, "Allowed").check(peer, NOW)).isEqualTo("Allowed");
-    assertThat(PeerFilter.trustMarks(List.of(List.of("x", TYPE))).check(peer, NOW)).isNull();
-    assertThat(PeerFilter.trustMarks(List.of(List.of("x", TYPE), List.of("y"))).check(peer, NOW)).isNotNull();
+    assertThat(PeerFilter.not(block, "Blocked").check(peer)).isNull();
+    assertThat(PeerFilter.not(allow, "Allowed").check(peer)).isEqualTo("Allowed");
+    assertThat(PeerFilter.trustMarks(List.of(List.of("x", TYPE))).check(peer)).isNull();
+    assertThat(PeerFilter.trustMarks(List.of(List.of("x", TYPE), List.of("y"))).check(peer)).isNotNull();
     assertThatThrownBy(() -> PeerFilter.trustMarks(List.of(List.of()))).isInstanceOf(IllegalArgumentException.class);
 
-    assertThat(PeerFilter.under(id(TA)).check(peer, NOW)).contains("no trust chain");
+    assertThat(PeerFilter.under(id(TA)).check(peer)).contains("no trust chain");
     final PeerRecord<Void> federationPeer = TestPeers.valid(TestPeers.resolveLocally(this.federation), null);
-    assertThat(PeerFilter.under(id(TA)).check(federationPeer, NOW)).isNull();
-    assertThat(PeerFilter.under(id("https://im.example.com")).check(federationPeer, NOW)).isNotNull();
+    assertThat(PeerFilter.under(id(TA)).check(federationPeer)).isNull();
+    assertThat(PeerFilter.under(id("https://im.example.com")).check(federationPeer)).isNotNull();
   }
 
   @Test

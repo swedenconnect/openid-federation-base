@@ -121,7 +121,8 @@ public class FederationPeerJobs<D> {
   /**
    * Renews the federation peers: resolves again the valid and invalid peers that have expired, whose recheck time
    * has passed, or that the update strategy finds due, and removes the records that can no longer be used. A failed
-   * resolution leaves the record as it was.
+   * resolution leaves the record as it was. The trust marks that were fetched outside resolution are fetched again when
+   * half of their lifetime has passed.
    *
    * @return the result
    */
@@ -138,8 +139,20 @@ public class FederationPeerJobs<D> {
           run.removed++;
           continue;
         }
-        if (isHeldFederationPeer(peer) && this.isDue(peer, now)) {
+        if (!isHeldFederationPeer(peer)) {
+          continue;
+        }
+        final int changedBefore = run.changed;
+        if (this.isDue(peer, now)) {
           this.resolve(run, entityId, knownPath(peer));
+        }
+        try {
+          if (this.source.renewFetchedTrustMarks(entityId) && run.changed == changedBefore) {
+            run.changed++;
+          }
+        }
+        catch (final PeerRegistryException e) {
+          run.failed++;
         }
       }
       return true;

@@ -21,7 +21,6 @@ import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -36,7 +35,7 @@ import java.util.Set;
  * <p>
  * Filters are applied when a federation peer is resolved, and again each time a peer is read, so that a stricter rule
  * takes effect at once. They see the peer's entity identifier, metadata, trust mark types and, for a federation peer,
- * its trust chain.
+ * its trust chain. The record a filter gets holds no trust marks that have expired.
  * </p>
  *
  * @author Martin Lindström
@@ -48,10 +47,9 @@ public interface PeerFilter {
    * Checks a peer.
    *
    * @param peer the peer, valid or invalid
-   * @param now the current time, which decides which trust marks have expired
    * @return {@code null} if the peer is accepted, or why it is rejected
    */
-  @Nullable String check(final @NonNull PeerRecord<?> peer, final @NonNull Instant now);
+  @Nullable String check(final @NonNull PeerRecord<?> peer);
 
   /**
    * Gives a filter that accepts every peer.
@@ -59,7 +57,7 @@ public interface PeerFilter {
    * @return the filter
    */
   static @NonNull PeerFilter acceptAll() {
-    return (peer, now) -> null;
+    return peer -> null;
   }
 
   /**
@@ -70,9 +68,9 @@ public interface PeerFilter {
    */
   static @NonNull PeerFilter allOf(final @NonNull PeerFilter... filters) {
     final List<PeerFilter> list = List.of(filters);
-    return (peer, now) -> {
+    return peer -> {
       for (final PeerFilter filter : list) {
-        final String reason = filter.check(peer, now);
+        final String reason = filter.check(peer);
         if (reason != null) {
           return reason;
         }
@@ -90,10 +88,10 @@ public interface PeerFilter {
    */
   static @NonNull PeerFilter anyOf(final @NonNull PeerFilter... filters) {
     final List<PeerFilter> list = List.of(filters);
-    return (peer, now) -> {
+    return peer -> {
       final List<String> reasons = new ArrayList<>();
       for (final PeerFilter filter : list) {
-        final String reason = filter.check(peer, now);
+        final String reason = filter.check(peer);
         if (reason == null) {
           return null;
         }
@@ -113,7 +111,7 @@ public interface PeerFilter {
   static @NonNull PeerFilter not(final @NonNull PeerFilter filter, final @NonNull String reason) {
     Objects.requireNonNull(filter, "filter must not be null");
     Objects.requireNonNull(reason, "reason must not be null");
-    return (peer, now) -> filter.check(peer, now) == null ? reason : null;
+    return peer -> filter.check(peer) == null ? reason : null;
   }
 
   /**
@@ -124,7 +122,7 @@ public interface PeerFilter {
    */
   static @NonNull PeerFilter allowList(final @NonNull Collection<EntityID> entityIds) {
     final Set<EntityID> listed = Set.copyOf(entityIds);
-    return (peer, now) -> listed.contains(peer.getEntityId()) ? null : "Not on the allow list";
+    return peer -> listed.contains(peer.getEntityId()) ? null : "Not on the allow list";
   }
 
   /**
@@ -135,13 +133,13 @@ public interface PeerFilter {
    */
   static @NonNull PeerFilter blockList(final @NonNull Collection<EntityID> entityIds) {
     final Set<EntityID> listed = Set.copyOf(entityIds);
-    return (peer, now) -> listed.contains(peer.getEntityId()) ? "On the block list" : null;
+    return peer -> listed.contains(peer.getEntityId()) ? "On the block list" : null;
   }
 
   /**
    * Gives a filter that accepts a peer holding the required trust mark types, given as groups: the peer must hold at
    * least one type of every group. {@code [[A, B], [C]]} means "A or B, and C". The types are those of
-   * {@link PeerRecord#getTrustMarkTypes(Instant)}: assigned locally, or of verified trust marks that have not expired.
+   * {@link PeerRecord#getTrustMarkTypes()}: assigned locally, or of verified trust marks that have not expired.
    *
    * @param groups the groups of trust mark types
    * @return the filter
@@ -152,8 +150,8 @@ public interface PeerFilter {
     if (required.stream().anyMatch(List::isEmpty)) {
       throw new IllegalArgumentException("A group of trust mark types must not be empty");
     }
-    return (peer, now) -> {
-      final Set<String> held = peer.getTrustMarkTypes(now);
+    return peer -> {
+      final Set<String> held = peer.getTrustMarkTypes();
       for (final List<String> group : required) {
         if (group.stream().noneMatch(held::contains)) {
           return "Holds none of the trust mark types " + group;
@@ -182,7 +180,7 @@ public interface PeerFilter {
    */
   static @NonNull PeerFilter under(final @NonNull EntityID entityId) {
     Objects.requireNonNull(entityId, "entityId must not be null");
-    return (peer, now) -> {
+    return peer -> {
       final ResolvedEntity resolved = peer.getResolvedEntity();
       if (resolved == null) {
         return "Has no trust chain, so it is not under " + entityId;

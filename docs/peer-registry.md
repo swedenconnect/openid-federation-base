@@ -34,7 +34,7 @@ A [PeerRecord](https://github.com/swedenconnect/openid-federation-base/blob/main
 
 A valid or invalid federation peer also holds what was downloaded: the trust chain, the resolved metadata, the verified trust marks, and the resolve response when a federation resolver was used. A peer that the federation no longer knows may be kept until it expires, and is then marked as retained.
 
-The trust mark types of a peer are those of its verified trust marks that have not expired, and those assigned locally by a plugin or a configured peer. A locally assigned type has no trust mark behind it.
+`getTrustMarkTypes()` gives the trust mark types of a peer: those of its verified trust marks, and those assigned locally by a plugin or a configured peer. A locally assigned type has no trust mark behind it. A record read from the registry is always current: trust marks that have expired are removed before the record is returned, so the caller never has to check expiry.
 
 ## Sources
 
@@ -77,7 +77,7 @@ When a peer is read after it has expired, within the threshold, it is resolved a
 
 ### Trust marks outside resolution
 
-`requestTrustMark` fetches a trust mark of a type for a peer from its issuer, for example when a login needs a trust mark that the peer does not present itself. A type the issuer has not issued is remembered for a while, and fetched trust marks are carried over when the peer is renewed.
+`requestTrustMark` fetches a trust mark of a type for a peer from its issuer, for example when a login needs a trust mark that the peer does not present itself. A type the issuer has not issued is remembered for a while. Fetched trust marks are carried over when the peer is renewed, and the renewal job fetches them again when half of their lifetime has passed.
 
 ## Filters
 
@@ -95,7 +95,7 @@ The filter runs when a peer is resolved, and again each time a peer is read, so 
 
 [FederationPeerJobs](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerJobs.java) has the background work of the federation source. The libraries start no threads; the application schedules the jobs.
 
-- `renew` – Resolves again the peers that the update strategy finds due, and removes records that can no longer be used. The ready-made strategies renew a peer when a share of its Entity Configuration's lifetime remains (half by default), or at a fixed interval.
+- `renew` – Resolves again the peers that the update strategy finds due, and removes records that can no longer be used. The ready-made strategies renew a peer when a share of its Entity Configuration's lifetime remains (half by default), or at a fixed interval. Trust marks fetched with `requestTrustMark` are fetched again when half of their lifetime has passed.
 - `discover` – Runs the discoveries and resolves the entities found that are not held. The ready-made discoveries are a fixed list, a subordinate listing (one level, or recursive with limits), and the trust-marked entities listing. When every discovery is complete, held peers that were not found are resolved again; a peer is never removed only because it is not listed.
 - `checkTrustMarkStatus` – Checks the status of the held trust marks as the status policy decides, and removes those that are no longer active. A status that cannot be obtained keeps the trust mark until the next check.
 - `applyPlugins` – Applies the plugins, the filter and the validator again without resolving, for example after a plugin's configuration has changed.

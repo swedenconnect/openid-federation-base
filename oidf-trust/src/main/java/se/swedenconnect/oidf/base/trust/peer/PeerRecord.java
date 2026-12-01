@@ -233,18 +233,14 @@ public final class PeerRecord<D> {
   }
 
   /**
-   * Gets the trust mark types of the peer: those assigned locally, and those of the verified trust marks that have not
-   * expired.
+   * Gets the trust mark types of the peer: those assigned locally, and those of the verified trust marks it holds. A
+   * record read from the {@link PeerRegistry} holds no trust marks that have expired.
    *
-   * @param now the current time
    * @return the trust mark types
    */
-  public @NonNull Set<String> getTrustMarkTypes(final @NonNull Instant now) {
+  public @NonNull Set<String> getTrustMarkTypes() {
     final Set<String> types = new LinkedHashSet<>(this.assignedTrustMarkTypes);
-    this.trustMarks.stream()
-        .filter(t -> !t.isExpired(now))
-        .map(HeldTrustMark::getTrustMarkType)
-        .forEach(types::add);
+    this.trustMarks.stream().map(HeldTrustMark::getTrustMarkType).forEach(types::add);
     return Set.copyOf(types);
   }
 
@@ -377,6 +373,20 @@ public final class PeerRecord<D> {
     return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
         this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt, this.expirationTime,
         this.removalTime, this.reason, this.recheckTime, this.retainedSince, newData);
+  }
+
+  /**
+   * Gives the record without the held trust marks that have expired.
+   *
+   * @param now the current time
+   * @return the record itself if no trust mark has expired, or a copy without the expired ones
+   */
+  @NonNull PeerRecord<D> withoutExpiredTrustMarks(final @NonNull Instant now) {
+    if (this.trustMarks.stream().noneMatch(t -> t.isExpired(now))) {
+      return this;
+    }
+    return this.withTrustMarks(this.trustMarks.stream().filter(t -> !t.isExpired(now)).toList(),
+        this.missingTrustMarkTypes);
   }
 
   /**

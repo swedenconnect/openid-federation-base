@@ -95,7 +95,7 @@ public final class HeldTrustMark {
    * @param now the current time
    * @return whether the trust mark has an {@code exp} that has passed
    */
-  public boolean isExpired(final @NonNull Instant now) {
+  boolean isExpired(final @NonNull Instant now) {
     final Instant expirationTime = this.trustMark.getExpirationTime();
     return expirationTime != null && !now.isBefore(expirationTime);
   }

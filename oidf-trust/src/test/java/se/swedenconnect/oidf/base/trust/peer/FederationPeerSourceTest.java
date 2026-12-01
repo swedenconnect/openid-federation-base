@@ -281,7 +281,7 @@ class FederationPeerSourceTest {
     this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(1));
     this.clock.advance(FederationPeerSettings.DEFAULT_MISSING_TRUST_MARK_TIME);
     final PeerRecord<String> obtained = TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE));
-    assertThat(obtained.getTrustMarkTypes(this.clock.instant())).contains(OTHER_TYPE);
+    assertThat(obtained.getTrustMarkTypes()).contains(OTHER_TYPE);
     assertThat(obtained.getMissingTrustMarkTypes()).isEmpty();
     assertThat(obtained.getTrustMarks()).filteredOn(HeldTrustMark::isFetched).hasSize(1);
     registry.requestTrustMark(id(LEAF), OTHER_TYPE);
@@ -297,6 +297,22 @@ class FederationPeerSourceTest {
     assertThat(TestPeers.nonNull(other.get(id(LEAF))).getMissingTrustMarkTypes()).isEmpty();
     assertThatThrownBy(() -> this.registry(this.builder().build(), null).requestTrustMark(id(LEAF), OTHER_TYPE))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void expiredTrustMarkIsNotGiven() throws Exception {
+    final TrustMarkCollector collector = new TrustMarkCollector(this.federation, new TrustChainValidator(CLOCK), null,
+        null, null, CLOCK);
+    final PeerRegistry<String> registry = this.registry(this.builder().trustMarkCollector(collector).build(), null);
+    this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(1));
+    assertThat(TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE)).getTrustMarkTypes())
+        .contains(OTHER_TYPE);
+
+    this.clock.advance(Duration.ofDays(1));
+    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    assertThat(peer.getTrustMarkTypes()).doesNotContain(OTHER_TYPE);
+    assertThat(peer.getTrustMarks()).noneMatch(HeldTrustMark::isFetched);
+    assertThat(registry.getAll().getFirst().getTrustMarkTypes()).doesNotContain(OTHER_TYPE);
   }
 
   private FederationPeerSource.Builder<String> builder() {

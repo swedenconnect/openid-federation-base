@@ -632,7 +632,7 @@ public class TestFederation implements FederationClient {
     this.checkAvailable(issuer);
     return this.heldByIssuers.getOrDefault(issuer, List.of()).stream()
         .filter(t -> t.getTrustMarkType().equals(trustMarkType) && t.getSubject().equals(subject))
-        .findFirst()
+        .reduce((first, second) -> second)
         .orElseThrow(() -> new FederationFetchException(FetchError.httpStatus(404, "not_found", "No trust mark")));
   }
 

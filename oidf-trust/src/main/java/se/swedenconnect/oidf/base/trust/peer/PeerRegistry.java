@@ -35,7 +35,8 @@ import java.util.function.UnaryOperator;
  * <p>
  * The sources are asked in their order, and the first source that knows a peer wins; a source knows a peer when it
  * gives a record that is not in the state {@link PeerState#NOT_FOUND}. The filter of the registry is applied to every
- * valid or invalid record when it is read, and a peer it rejects is given in the state {@link PeerState#REJECTED}.
+ * valid or invalid record when it is read, and a peer it rejects is given in the state {@link PeerState#REJECTED}. A
+ * record read from the registry is current: it holds no trust marks that have expired.
  * </p>
  * <p>
  * Resolving a peer now, requesting a trust mark and changing the application's data are for federation peers, and
@@ -183,7 +184,8 @@ public class PeerRegistry<D> {
    */
   public @Nullable PeerRecord<D> updateData(final @NonNull EntityID entityId,
       final @NonNull UnaryOperator<@Nullable D> change) {
-    return this.federation().updateData(entityId, change);
+    final PeerRecord<D> peer = this.federation().updateData(entityId, change);
+    return peer != null ? peer.withoutExpiredTrustMarks(this.clockSettings.now()) : null;
   }
 
   /**
@@ -221,18 +223,20 @@ public class PeerRegistry<D> {
   }
 
   /**
-   * Applies the filter to a valid or invalid record.
+   * Makes a record current: removes the trust marks that have expired, and applies the filter to a valid or invalid
+   * record.
    *
    * @param peer the record
    * @param now the current time
-   * @return the record, or a rejected copy
+   * @return the current record, or a rejected copy
    */
   private @NonNull PeerRecord<D> filtered(final @NonNull PeerRecord<D> peer, final @NonNull Instant now) {
-    if (peer.getState() != PeerState.VALID && peer.getState() != PeerState.INVALID) {
-      return peer;
+    final PeerRecord<D> current = peer.withoutExpiredTrustMarks(now);
+    if (current.getState() != PeerState.VALID && current.getState() != PeerState.INVALID) {
+      return current;
     }
-    final String rejection = this.filter.check(peer, now);
-    return rejection != null ? peer.rejected(rejection) : peer;
+    final String rejection = this.filter.check(current);
+    return rejection != null ? current.rejected(rejection) : current;
   }
 
   /**
