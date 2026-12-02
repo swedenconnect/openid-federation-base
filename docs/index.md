@@ -37,6 +37,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, Entity Configurations, Subordinate Statements, trust marks and the metadata builders.
 
+- [Events](events.html) - Listening to what happens in the federation: the listener interfaces, the events of each area, the federation service monitor and the Spring events.
+
 - [Release Notes](release-notes.html)
 
 -----
