@@ -359,6 +359,16 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   }
 
   /**
+   * Gets a trust mark, and names the issuer in the call event.
+   */
+  @Override
+  public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull EntityID issuer,
+      final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
+    return this.trustMark(endpoint, trustMarkType, subject, null, Objects.requireNonNull(issuer,
+        "issuer must not be null"));
+  }
+
+  /**
    * {@inheritDoc}
    * <p>
    * The issuer's Entity Configuration is taken from the cache if the client has a cache store, whatever the cache
@@ -411,6 +421,15 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
       final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
     return this.trustMarkStatus(endpoint, trustMark, null, null);
+  }
+
+  /**
+   * Gets the status of a trust mark, and names the issuer in the call event.
+   */
+  @Override
+  public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
+      final @NonNull EntityID issuer, final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+    return this.trustMarkStatus(endpoint, trustMark, null, Objects.requireNonNull(issuer, "issuer must not be null"));
   }
 
   /**
@@ -1579,6 +1598,13 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
 
     /** {@inheritDoc} */
     @Override
+    public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull EntityID issuer,
+        final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
+      return AbstractFederationClient.this.trustMark(endpoint, trustMarkType, subject, this.cacheMode, issuer);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public @NonNull TrustMarkJwt trustMark(final @NonNull EntityID issuer, final @NonNull String trustMarkType,
         final @NonNull EntityID subject) throws FederationFetchException {
       return this.trustMark(AbstractFederationClient.this.lookupEntityConfiguration(issuer), trustMarkType, subject);
@@ -1605,6 +1631,13 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
         final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
       return AbstractFederationClient.this.trustMarkStatus(endpoint, trustMark, this.cacheMode, null);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
+        final @NonNull EntityID issuer, final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
+      return AbstractFederationClient.this.trustMarkStatus(endpoint, trustMark, this.cacheMode, issuer);
     }
 
     /** {@inheritDoc} */

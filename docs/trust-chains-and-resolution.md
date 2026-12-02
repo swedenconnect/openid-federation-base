@@ -236,6 +236,8 @@ Build options, for example to build top-down or with hints, are given as a third
 
 Everything is fetched through the federation client. With a caching client, a repeated resolution is made from the cached statements and status responses, without network calls, as long as they are valid.
 
+Rejected trust chains and trust marks, failed calls to trust mark issuers and builds without a valid chain are published as events to the listeners given with `listeners(...)`, see [Events](events.html).
+
 ## Metadata Policy
 
 A Subordinate Statement may hold a metadata policy that its superior applies to the metadata of the subordinate (OpenID Federation 1.0, [Section 6.1](https://openid.net/specs/openid-federation-1_0.html#section-6.1)). The policies of all Subordinate Statements in a trust chain are combined, and the combined policy is applied to the metadata in the subject's Entity Configuration.

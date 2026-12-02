@@ -21,10 +21,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.builder.SubordinateStatementBuilder;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.nimbus.federation.SubordinateStatementClaimsSet;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
+import se.swedenconnect.oidf.base.trust.event.TrustChainListener;
+import se.swedenconnect.oidf.base.trust.event.TrustChainRejectedEvent;
 
 import java.util.HashSet;
 import java.util.List;
@@ -75,6 +78,9 @@ public class TrustChainValidator {
   /** The claims that may be listed in {@code crit}. */
   private final Set<String> understoodClaims;
 
+  /** The listeners. */
+  private final FederationListeners listeners;
+
   /**
    * Constructor for a validator with the default steps.
    *
@@ -94,6 +100,21 @@ public class TrustChainValidator {
    */
   public TrustChainValidator(final @NonNull List<TrustChainValidationStep> steps,
       final @Nullable ClockSettings clockSettings) {
+    this(steps, null, clockSettings);
+  }
+
+  /**
+   * Constructor for a validator with the given steps, run in the given order, that tells the
+   * {@link TrustChainListener}s about rejected chains.
+   *
+   * @param steps the steps
+   * @param listeners the listeners, or {@code null} for none
+   * @param clockSettings the clock and clock skew for the time checks, or {@code null} for
+   *     {@link ClockSettings#defaults()}
+   */
+  public TrustChainValidator(final @NonNull List<TrustChainValidationStep> steps,
+      final @Nullable FederationListeners listeners, final @Nullable ClockSettings clockSettings) {
+    this.listeners = listeners != null ? listeners : new FederationListeners();
     this.steps = List.copyOf(Objects.requireNonNull(steps, "steps must not be null"));
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     final Set<String> understood = new HashSet<>(LIBRARY_CLAIMS);
@@ -124,7 +145,7 @@ public class TrustChainValidator {
     Objects.requireNonNull(entityTrust, "entityTrust must not be null");
     final TrustedEntity trustedEntity = entityTrust.getTrustedEntity(chain.getTrustAnchor());
     if (trustedEntity == null) {
-      throw this.rejected(chain, entityTrust,
+      throw this.rejected(chain, entityTrust, TrustChainRejectedEvent.Reason.UNTRUSTED_TRUST_ANCHOR,
           new TrustChainValidationException("%s is not trusted".formatted(chain.getTrustAnchor())));
     }
     final TrustChainValidationContext context =
@@ -134,7 +155,9 @@ public class TrustChainValidator {
         step.validate(chain, context);
       }
       catch (final TrustChainValidationException e) {
-        throw this.rejected(chain, entityTrust, e);
+        throw this.rejected(chain, entityTrust, e instanceof SignatureValidationStep.StatementTimeException
+            ? TrustChainRejectedEvent.Reason.TIME
+            : reasonOf(step), e);
       }
     }
     log.debug("{} is valid in '{}'", chain, entityTrust.getName());
@@ -145,14 +168,36 @@ public class TrustChainValidator {
    *
    * @param chain the chain
    * @param entityTrust the context
+   * @param reason the reason, for the event
    * @param cause the problem
    * @return the exception
    */
   private @NonNull TrustChainValidationException rejected(final @NonNull TrustChain chain,
-      final @NonNull EntityTrust entityTrust, final @NonNull TrustChainValidationException cause) {
+      final @NonNull EntityTrust entityTrust, final TrustChainRejectedEvent.@NonNull Reason reason,
+      final @NonNull TrustChainValidationException cause) {
     final String message = "%s is not valid in '%s': %s".formatted(chain, entityTrust.getName(), cause.getMessage());
     log.debug(message);
+    this.listeners.publish(TrustChainListener.class,
+        () -> new TrustChainRejectedEvent(this.clockSettings.now(), chain.getSubject(), chain.getTrustAnchor(),
+            entityTrust.getName(), reason, Objects.requireNonNull(cause.getMessage())),
+        TrustChainListener::onTrustChainRejected);
     return new TrustChainValidationException(message, cause);
+  }
+
+  /**
+   * Gives the reason of a rejection from the step that failed.
+   *
+   * @param step the step
+   * @return the reason
+   */
+  private static TrustChainRejectedEvent.@NonNull Reason reasonOf(final @NonNull TrustChainValidationStep step) {
+    return switch (step) {
+      case final StatementSyntaxValidationStep ignored -> TrustChainRejectedEvent.Reason.SYNTAX;
+      case final SignatureValidationStep ignored -> TrustChainRejectedEvent.Reason.SIGNATURE;
+      case final CriticalClaimsValidationStep ignored -> TrustChainRejectedEvent.Reason.CRITICAL_CLAIM;
+      case final ConstraintsValidationStep ignored -> TrustChainRejectedEvent.Reason.CONSTRAINTS;
+      default -> TrustChainRejectedEvent.Reason.OTHER;
+    };
   }
 
 }

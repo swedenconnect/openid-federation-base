@@ -19,9 +19,11 @@ import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
+import se.swedenconnect.oidf.base.LibraryVersion;
 import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 
+import java.io.Serial;
 import java.util.List;
 
 /**
@@ -47,12 +49,12 @@ public class SignatureValidationStep implements TrustChainValidationStep {
     final ClockSettings clock = context.getClockSettings();
     for (final EntityStatementJwt statement : statements) {
       if (clock.isInFuture(statement.getIssueTime())) {
-        throw StatementSyntaxValidationStep.invalid(statement,
-            "issued in the future (iat %s)".formatted(statement.getIssueTime()));
+        throw new StatementTimeException(StatementSyntaxValidationStep.invalid(statement,
+            "issued in the future (iat %s)".formatted(statement.getIssueTime())).getMessage());
       }
       if (clock.isExpired(statement.getExpirationTime())) {
-        throw StatementSyntaxValidationStep.invalid(statement,
-            "expired (exp %s)".formatted(statement.getExpirationTime()));
+        throw new StatementTimeException(StatementSyntaxValidationStep.invalid(statement,
+            "expired (exp %s)".formatted(statement.getExpirationTime())).getMessage());
       }
     }
 
@@ -93,6 +95,26 @@ public class SignatureValidationStep implements TrustChainValidationStep {
     catch (final FederationValidationException e) {
       throw StatementSyntaxValidationStep.invalid(statement,
           "not valid with %s: %s".formatted(description, e.getMessage()));
+    }
+  }
+
+  /**
+   * A statement that is issued in the future or has expired, so that a rejection can tell it from a signature that
+   * fails.
+   */
+  static final class StatementTimeException extends TrustChainValidationException {
+
+    /** For serialization. */
+    @Serial
+    private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
+
+    /**
+     * Constructor.
+     *
+     * @param message the message
+     */
+    StatementTimeException(final @NonNull String message) {
+      super(message);
     }
   }
 

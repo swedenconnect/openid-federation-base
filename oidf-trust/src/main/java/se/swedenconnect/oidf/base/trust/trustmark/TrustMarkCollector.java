@@ -27,8 +27,10 @@ import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
+import se.swedenconnect.oidf.base.LibraryVersion;
 import se.swedenconnect.oidf.base.client.CacheMode;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
@@ -42,10 +44,16 @@ import se.swedenconnect.oidf.base.trust.TrustChainBuildResult;
 import se.swedenconnect.oidf.base.trust.TrustChainBuilder;
 import se.swedenconnect.oidf.base.trust.TrustChainException;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
+import se.swedenconnect.oidf.base.trust.event.NoTrustMarkIssuerEvent;
+import se.swedenconnect.oidf.base.trust.event.TrustMarkCallFailedEvent;
+import se.swedenconnect.oidf.base.trust.event.TrustMarkListener;
+import se.swedenconnect.oidf.base.trust.event.TrustMarkRejectedEvent;
+import se.swedenconnect.oidf.base.trust.event.TrustMarkStatusCallFailedEvent;
 import se.swedenconnect.oidf.base.trust.resolution.MetadataResolver;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
+import java.io.Serial;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
@@ -127,6 +135,9 @@ public class TrustMarkCollector {
   /** Decides which trust marks are fetched from their issuers. */
   private final TrustMarkFetchPolicy fetchPolicy;
 
+  /** The listeners. */
+  private final FederationListeners listeners;
+
   /**
    * Constructor.
    *
@@ -144,10 +155,37 @@ public class TrustMarkCollector {
   public TrustMarkCollector(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
       final @Nullable TrustMarkIssuerPolicy issuerPolicy, final @Nullable TrustMarkStatusPolicy statusPolicy,
       final @Nullable TrustMarkFetchPolicy fetchPolicy, final @Nullable ClockSettings clockSettings) {
+    this(client, validator, issuerPolicy, statusPolicy, fetchPolicy, null, clockSettings);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param client the federation client
+   * @param validator the validator for the issuers' trust chains, or {@code null} for a validator with the default
+   *     steps
+   * @param issuerPolicy decides which issuers are accepted, or {@code null} for a
+   *     {@link FederationTrustMarkIssuerPolicy} without additional issuers
+   * @param statusPolicy decides when the status of a trust mark is checked, or {@code null} for
+   *     {@link TrustMarkStatusPolicy#defaultPolicy()}
+   * @param fetchPolicy decides which trust marks are fetched from their issuers, or {@code null} for
+   *     {@link TrustMarkFetchPolicy#none()}
+   * @param listeners the listeners, of which the collector calls the {@link TrustMarkListener}s, and the builder and
+   *     validator it creates the {@link se.swedenconnect.oidf.base.trust.event.TrustChainListener}s, or {@code null}
+   *     for none
+   * @param clockSettings the clock settings for the time checks, or {@code null} for {@link ClockSettings#defaults()}
+   */
+  public TrustMarkCollector(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
+      final @Nullable TrustMarkIssuerPolicy issuerPolicy, final @Nullable TrustMarkStatusPolicy statusPolicy,
+      final @Nullable TrustMarkFetchPolicy fetchPolicy, final @Nullable FederationListeners listeners,
+      final @Nullable ClockSettings clockSettings) {
     this.client = Objects.requireNonNull(client, "client must not be null");
-    this.builder = new TrustChainBuilder(client);
+    this.listeners = listeners != null ? listeners : new FederationListeners();
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
-    this.validator = validator != null ? validator : new TrustChainValidator(this.clockSettings);
+    this.builder = new TrustChainBuilder(client, this.listeners, this.clockSettings);
+    this.validator = validator != null
+        ? validator
+        : new TrustChainValidator(TrustChainValidator.defaultSteps(), this.listeners, this.clockSettings);
     this.metadataResolver = new MetadataResolver();
     this.verifier = new FederationJwtVerifier(this.clockSettings);
     this.issuerPolicy = issuerPolicy != null ? issuerPolicy : new FederationTrustMarkIssuerPolicy();
@@ -170,8 +208,9 @@ public class TrustMarkCollector {
     final List<TrustMarkJwt> toRenew = new ArrayList<>();
     final List<TrustMarkEntry> entries = chain.getSubjectConfiguration().getClaimsSet().getTrustMarkEntries();
     for (final TrustMarkEntry entry : entries != null ? entries : List.<TrustMarkEntry>of()) {
+      TrustMarkJwt trustMark = null;
       try {
-        final TrustMarkJwt trustMark = TrustMarkJwt.parse(entry.trustMark().serialize());
+        trustMark = TrustMarkJwt.parse(entry.trustMark().serialize());
         if (!entry.trustMarkType().equals(trustMark.getTrustMarkType())) {
           throw new FederationValidationException("The trust_marks entry has type %s, the trust mark %s"
               .formatted(entry.trustMarkType(), trustMark.getTrustMarkType()));
@@ -190,6 +229,8 @@ public class TrustMarkCollector {
       catch (final FederationException e) {
         log.debug("Trust mark of type {} for '{}' is not valid: {}", entry.trustMarkType(), chain.getSubject(),
             e.getMessage());
+        this.rejected(chain.getSubject(), entry.trustMarkType(), trustMark != null ? trustMark.getIssuer() : null,
+            false, e);
       }
     }
     for (final String type : this.fetchPolicy.getTypes()) {
@@ -219,6 +260,7 @@ public class TrustMarkCollector {
         catch (final FederationException e) {
           log.debug("The trust mark of type {} for '{}' could not be renewed, and the presented one is not valid: {}",
               type, chain.getSubject(), e.getMessage());
+          this.rejected(chain.getSubject(), type, presented.getIssuer(), false, e);
         }
       }
     }
@@ -314,7 +356,14 @@ public class TrustMarkCollector {
   private @NonNull Optional<TrustMarkJwt> fetchChecked(final @NonNull String type, final @NonNull EntityID issuer,
       final boolean named, final @NonNull TrustChain chain, final @NonNull EntityTrust entityTrust,
       final @NonNull Map<EntityID, IssuerTrust> issuers) throws FederationException {
-    final IssuerTrust trust = this.issuerTrust(issuer, chain, entityTrust, issuers);
+    final IssuerTrust trust;
+    try {
+      trust = this.issuerTrust(issuer, chain, entityTrust, issuers);
+    }
+    catch (final FederationValidationException e) {
+      this.rejected(chain.getSubject(), type, issuer, true, e);
+      throw e;
+    }
     final URI endpoint = endpoint(trust.metadata(), TRUST_MARK_ENDPOINT);
     if (endpoint == null) {
       log.debug("The trust mark issuer {} publishes no trust mark endpoint, the trust mark of type {} is not "
@@ -323,7 +372,7 @@ public class TrustMarkCollector {
     }
     final TrustMarkJwt trustMark;
     try {
-      trustMark = this.client.trustMark(endpoint, type, chain.getSubject());
+      trustMark = this.client.trustMark(endpoint, issuer, type, chain.getSubject());
     }
     catch (final FederationFetchException e) {
       final Integer status = e.getError().httpStatus();
@@ -331,6 +380,9 @@ public class TrustMarkCollector {
         log.debug("The trust mark issuer {} has no trust mark of type {} for '{}'", issuer, type, chain.getSubject());
         return Optional.empty();
       }
+      this.listeners.publish(TrustMarkListener.class,
+          () -> new TrustMarkCallFailedEvent(this.clockSettings.now(), chain.getSubject(), type, issuer, e.getError()),
+          TrustMarkListener::onTrustMarkCallFailed);
       throw e;
     }
     try {
@@ -344,6 +396,7 @@ public class TrustMarkCollector {
     catch (final FederationException e) {
       log.debug("Trust mark of type {} for '{}' from {} is not valid: {}", type, chain.getSubject(), issuer,
           e.getMessage());
+      this.rejected(chain.getSubject(), type, issuer, true, e);
       return Optional.empty();
     }
   }
@@ -369,6 +422,10 @@ public class TrustMarkCollector {
     if (issuers.isEmpty()) {
       log.warn("No issuer to ask for trust marks of type {}: the fetch policy names none, and the Trust Anchor {} "
           + "lists none", entry.getTrustMarkType(), trustAnchor.getSubject());
+      this.listeners.publish(TrustMarkListener.class,
+          () -> new NoTrustMarkIssuerEvent(this.clockSettings.now(), entry.getTrustMarkType(),
+              trustAnchor.getSubject()),
+          TrustMarkListener::onNoTrustMarkIssuer);
     }
     return issuers;
   }
@@ -419,7 +476,7 @@ public class TrustMarkCollector {
           .withValidation(this.validator, entityTrust));
     }
     catch (final TrustChainException e) {
-      throw new FederationValidationException(
+      throw new Rejection(TrustMarkRejectedEvent.Reason.ISSUER_NOT_TRUSTED,
           "No valid trust chain for the trust mark issuer %s: %s".formatted(issuer, e.getMessage()), e);
     }
     final List<TrustChain> chains = new ArrayList<>(result.getChains());
@@ -434,8 +491,9 @@ public class TrustMarkCollector {
         failure = e;
       }
     }
-    throw new FederationValidationException("The trust chains of the trust mark issuer %s cannot be resolved: %s"
-        .formatted(issuer, Objects.requireNonNull(failure).getMessage()), failure);
+    throw new Rejection(TrustMarkRejectedEvent.Reason.ISSUER_NOT_TRUSTED,
+        "The trust chains of the trust mark issuer %s cannot be resolved: %s"
+            .formatted(issuer, Objects.requireNonNull(failure).getMessage()), failure);
   }
 
   /**
@@ -452,8 +510,9 @@ public class TrustMarkCollector {
     final EntityConfigurationJwt issuerTrustAnchor = issuer.chain().getTrustAnchorConfiguration();
     if (askIssuerPolicy
         && !this.issuerPolicy.isAccepted(trustMark, chain.getTrustAnchorConfiguration(), issuerTrustAnchor)) {
-      throw new FederationValidationException("The issuer %s is not accepted for the trust mark type %s"
-          .formatted(trustMark.getIssuer(), trustMark.getTrustMarkType()));
+      throw new Rejection(TrustMarkRejectedEvent.Reason.ISSUER_NOT_ACCEPTED,
+          "The issuer %s is not accepted for the trust mark type %s"
+              .formatted(trustMark.getIssuer(), trustMark.getTrustMarkType()), null);
     }
     final Map<String, TrustMarkOwner> owners = issuerTrustAnchor.getClaimsSet().getTrustMarkOwners();
     this.verifier.verifyTrustMark(trustMark, chain.getSubject(), trustMark.getIssuer(),
@@ -474,10 +533,19 @@ public class TrustMarkCollector {
     if (maxAge == null) {
       return;
     }
-    final TrustMarkStatusResponseJwt response = this.status(trustMark, issuer, maxAge);
+    final TrustMarkStatusResponseJwt response;
+    try {
+      response = this.status(trustMark, issuer, maxAge);
+    }
+    catch (final FederationException e) {
+      throw new Rejection(TrustMarkRejectedEvent.Reason.STATUS_UNAVAILABLE,
+          "The status of the trust mark of type %s from %s could not be obtained: %s"
+              .formatted(trustMark.getTrustMarkType(), trustMark.getIssuer(), e.getMessage()), e);
+    }
     if (response != null && !TrustMarkStatus.ACTIVE.equals(response.getStatus())) {
-      throw new FederationValidationException("The status of the trust mark of type %s from %s is %s"
-          .formatted(trustMark.getTrustMarkType(), trustMark.getIssuer(), response.getStatus().value()));
+      throw new Rejection(TrustMarkRejectedEvent.Reason.NOT_ACTIVE,
+          "The status of the trust mark of type %s from %s is %s"
+              .formatted(trustMark.getTrustMarkType(), trustMark.getIssuer(), response.getStatus().value()), null);
     }
   }
 
@@ -542,8 +610,17 @@ public class TrustMarkCollector {
   private @NonNull TrustMarkStatusResponseJwt status(final @NonNull URI endpoint,
       final @NonNull TrustMarkJwt trustMark, final @NonNull JWKSet issuerKeys, final @NonNull CacheMode cacheMode)
       throws FederationFetchException, FederationValidationException {
-    final TrustMarkStatusResponseJwt response =
-        this.client.withCacheMode(cacheMode).trustMarkStatus(endpoint, trustMark);
+    final TrustMarkStatusResponseJwt response;
+    try {
+      response = this.client.withCacheMode(cacheMode).trustMarkStatus(endpoint, trustMark.getIssuer(), trustMark);
+    }
+    catch (final FederationFetchException e) {
+      this.listeners.publish(TrustMarkListener.class,
+          () -> new TrustMarkStatusCallFailedEvent(this.clockSettings.now(), trustMark.getSubject(),
+              trustMark.getTrustMarkType(), trustMark.getIssuer(), e.getError()),
+          TrustMarkListener::onTrustMarkStatusCallFailed);
+      throw e;
+    }
     if (!trustMark.getIssuer().equals(response.getIssuer())) {
       throw new FederationValidationException("The status response is issued by %s, not by the trust mark issuer %s"
           .formatted(response.getIssuer(), trustMark.getIssuer()));
@@ -553,6 +630,26 @@ public class TrustMarkCollector {
     }
     this.verifier.verify(response, issuerKeys);
     return response;
+  }
+
+  /**
+   * Publishes that a trust mark was rejected.
+   *
+   * @param subject the entity the trust mark is issued to
+   * @param type the trust mark type
+   * @param issuer the issuer, or {@code null} if the trust mark cannot be read
+   * @param fetched whether the trust mark was fetched from the issuer
+   * @param failure why it was rejected
+   */
+  private void rejected(final @NonNull EntityID subject, final @NonNull String type, final @Nullable EntityID issuer,
+      final boolean fetched, final @NonNull FederationException failure) {
+    final TrustMarkRejectedEvent.Reason reason = failure instanceof final Rejection rejection
+        ? rejection.reason
+        : TrustMarkRejectedEvent.Reason.INVALID;
+    this.listeners.publish(TrustMarkListener.class,
+        () -> new TrustMarkRejectedEvent(this.clockSettings.now(), subject, type, issuer, fetched, reason,
+            failure.getMessage()),
+        TrustMarkListener::onTrustMarkRejected);
   }
 
   /**
@@ -589,6 +686,32 @@ public class TrustMarkCollector {
    * @param metadata the issuer's resolved metadata
    */
   private record IssuerTrust(@NonNull TrustChain chain, @NonNull ResolvedMetadata metadata) {
+  }
+
+  /**
+   * A trust mark that is not accepted, with the reason for the event.
+   */
+  private static final class Rejection extends FederationValidationException {
+
+    /** For serialization. */
+    @Serial
+    private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
+
+    /** Why the trust mark is rejected. */
+    private final TrustMarkRejectedEvent.Reason reason;
+
+    /**
+     * Constructor.
+     *
+     * @param reason why the trust mark is rejected
+     * @param message the message
+     * @param cause the cause, or {@code null}
+     */
+    Rejection(final TrustMarkRejectedEvent.@NonNull Reason reason, final @NonNull String message,
+        final @Nullable Throwable cause) {
+      super(message, cause);
+      this.reason = reason;
+    }
   }
 
 }

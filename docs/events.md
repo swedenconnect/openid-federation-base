@@ -44,6 +44,41 @@ The cache stores call the [CacheStoreListener](https://github.com/swedenconnect/
 | `CacheEntryUnreadableEvent` | `federation_cache_entry_unreadable` | The Redis store finds an entry it cannot read, for example one written in an older format, and removes it. |
 | `CacheStoreFullEvent` | `federation_cache_store_full` | The in-memory store becomes full and drops an entry that has not expired. It is published again only after the store has had room in between. |
 
+## Trust Chains
+
+[TrustChainBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/TrustChainBuilder.java) and [TrustChainValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidator.java) call the [TrustChainListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustChainListener.java)s of the holder given to their constructors. `EntityResolver`, `TrustMarkCollector` and `ResolverTrustManager` give their holder to the builder and validator they create.
+
+| Event | Name | When |
+|---|---|---|
+| `TrustChainRejectedEvent` | `federation_trust_chain_rejected` | A trust chain is not valid. The reason is an untrusted Trust Anchor, a statement that breaks a rule (`SYNTAX`), a statement issued in the future or expired (`TIME`), a signature, a critical claim that is not understood, a `constraints` claim, or a step of the application's own (`OTHER`). |
+| `TrustChainRequestLimitEvent` | `federation_trust_chain_request_limit` | A build stops because the request limit is reached. |
+| `NoTrustChainEvent` | `federation_no_trust_chain` | No valid trust chain is found for an entity. It holds the failed paths. |
+
+A rejected chain is followed by `NoTrustChainEvent` for the subject if no other chain is valid. A request with an unknown `client_id` normally gives only `NoTrustChainEvent`.
+
+## Trust Marks
+
+[TrustMarkCollector](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkCollector.java) calls the [TrustMarkListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustMarkListener.java)s.
+
+| Event | Name | When |
+|---|---|---|
+| `TrustMarkRejectedEvent` | `federation_trust_mark_rejected` | A trust mark, presented or fetched, is not accepted: no valid chain for the issuer, an issuer that the issuer policy does not accept, a trust mark that is not valid, a status that is not active, or a status that was required but could not be obtained. |
+| `TrustMarkCallFailedEvent` | `federation_trust_mark_call_failed` | A call to the trust mark endpoint of an issuer fails. |
+| `TrustMarkStatusCallFailedEvent` | `federation_trust_mark_status_call_failed` | A call to the trust mark status endpoint of an issuer fails, at resolution or in the peer registry's status checks. |
+| `NoTrustMarkIssuerEvent` | `federation_no_trust_mark_issuer` | There is no issuer to ask for a trust mark type: the fetch policy names none, and the Trust Anchor lists none. |
+
+An answer that the issuer has no trust mark for the subject is not a failure, and gives no event.
+
+## Federation Resolvers
+
+[ResolverTrustManager](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolverTrustManager.java) and [FederationResolverClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/FederationResolverClient.java) call the [FederationResolverListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/FederationResolverListener.java)s of the holder given to the trust manager.
+
+| Event | Name | When |
+|---|---|---|
+| `ResolverKeysChangedEvent` | `federation_resolver_keys_changed` | The keys held for a resolver change: at the first load, when the keys before are empty, and after a key rollover. |
+| `ResolveResponseRejectedEvent` | `federation_resolve_response_rejected` | A resolve response is rejected: its `iss`, its `sub`, a key that is not the resolver's, or its signature or times. |
+| `ResolverCallFailedEvent` | `federation_resolver_call_failed` | A call to the resolver fails. An answer that the subject is not known is not a failure. |
+
 ## The Federation Service Monitor
 
 [FederationServiceMonitor](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceMonitor.java) keeps the state of each federation service from the call events, for health reporting. It never calls a service itself. A service is an endpoint of an entity, such as the resolve endpoint of a resolver or the trust mark endpoint of an issuer, identified by the entity identifier, or by the URL without its query when the entity is not known.
