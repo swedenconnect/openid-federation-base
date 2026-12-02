@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.cache.CacheStore;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.X509TrustManager;
@@ -104,6 +105,9 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
 
   /** The retry delay after a failed fetch. */
   private Duration retryDelay = CacheSettings.DEFAULT_RETRY_DELAY;
+
+  /** The listeners, or {@code null}. */
+  private @Nullable FederationListeners listeners;
 
   /**
    * Gives this builder.
@@ -296,6 +300,27 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   public @NonNull B retryDelay(final @NonNull Duration retryDelay) {
     this.retryDelay = Objects.requireNonNull(retryDelay, "retryDelay must not be null");
     return this.self();
+  }
+
+  /**
+   * Sets the listeners, of which the client calls the
+   * {@link se.swedenconnect.oidf.base.event.FederationClientListener}s. The default is none.
+   *
+   * @param listeners the listeners
+   * @return the builder
+   */
+  public @NonNull B listeners(final @NonNull FederationListeners listeners) {
+    this.listeners = Objects.requireNonNull(listeners, "listeners must not be null");
+    return this.self();
+  }
+
+  /**
+   * Gives the listeners.
+   *
+   * @return the listeners, or {@code null} if none are set
+   */
+  protected @Nullable FederationListeners getListeners() {
+    return this.listeners;
   }
 
   /**

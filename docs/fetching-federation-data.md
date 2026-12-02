@@ -110,6 +110,8 @@ A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 
 A response with another `Content-Type` than the one given by the specification is used anyway, and a warning is logged.
 
+Each call, with its outcome and duration, is also published as an event to the listeners given to the client builder with `listeners(...)`, see [Events](events.html).
+
 ## The java.net.http Implementation
 
 [HttpClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/HttpClientFederationClient.java) uses the `HttpClient` of `java.net.http`. By default, it has a connect timeout of 5 seconds and a read timeout of 10 seconds, and follows redirects except from `https` to `http`. Other settings are made with its builder:

@@ -38,6 +38,7 @@ import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.util.Timeout;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
 import java.io.Closeable;
@@ -77,7 +78,7 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
    * Creates a client with the default settings.
    */
   public ApacheHttpClientFederationClient() {
-    this(builder().createHttpClient(), true, CacheSettings.none());
+    this(builder().createHttpClient(), true, CacheSettings.none(), null);
   }
 
   /**
@@ -86,10 +87,12 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
    * @param httpClient the HTTP client
    * @param ownsHttpClient whether the HTTP client is closed by {@link #close()}
    * @param cacheSettings the cache settings
+   * @param listeners the listeners, or {@code null}
    */
   private ApacheHttpClientFederationClient(final @NonNull CloseableHttpClient httpClient,
-      final boolean ownsHttpClient, final @NonNull CacheSettings cacheSettings) {
-    super(cacheSettings);
+      final boolean ownsHttpClient, final @NonNull CacheSettings cacheSettings,
+      final @Nullable FederationListeners listeners) {
+    super(cacheSettings, listeners);
     this.httpClient = httpClient;
     this.ownsHttpClient = ownsHttpClient;
   }
@@ -189,9 +192,11 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
         if (this.isConnectionConfigured() || this.isReadTimeoutSet()) {
           throw new IllegalStateException("No other settings can be combined with a supplied HttpClient");
         }
-        return new ApacheHttpClientFederationClient(this.httpClient, false, this.createCacheSettings());
+        return new ApacheHttpClientFederationClient(this.httpClient, false, this.createCacheSettings(),
+            this.getListeners());
       }
-      return new ApacheHttpClientFederationClient(this.createHttpClient(), true, this.createCacheSettings());
+      return new ApacheHttpClientFederationClient(this.createHttpClient(), true, this.createCacheSettings(),
+          this.getListeners());
     }
 
     /**

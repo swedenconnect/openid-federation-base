@@ -145,13 +145,8 @@ public interface FederationClient {
    */
   default @NonNull SubordinateStatementJwt fetch(final @NonNull EntityConfigurationJwt superior,
       final @NonNull EntityID subject) throws FederationFetchException {
-    final SubordinateStatementJwt statement = this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject);
-    if (!superior.getSubject().equals(statement.getIssuer())) {
-      throw new FederationFetchException(FetchError.invalidResponse(
-          "Expected a Subordinate Statement from %s but got one from %s"
-              .formatted(superior.getSubject(), statement.getIssuer())));
-    }
-    return statement;
+    return FederationClientChecks.checkSubordinateIssuer(superior,
+        this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject));
   }
 
   /**
@@ -276,13 +271,8 @@ public interface FederationClient {
    */
   default @NonNull TrustMarkJwt trustMark(final @NonNull EntityConfigurationJwt issuer,
       final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
-    final TrustMarkJwt trustMark =
-        this.trustMark(FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject);
-    if (!issuer.getSubject().equals(trustMark.getIssuer())) {
-      throw new FederationFetchException(FetchError.invalidResponse(
-          "Expected a trust mark from %s but got one from %s".formatted(issuer.getSubject(), trustMark.getIssuer())));
-    }
-    return trustMark;
+    return FederationClientChecks.checkTrustMarkIssuer(issuer,
+        this.trustMark(FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject));
   }
 
   /**
@@ -368,10 +358,7 @@ public interface FederationClient {
    */
   default @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull EntityConfigurationJwt issuer,
       final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
-    if (!issuer.getSubject().equals(trustMark.getIssuer())) {
-      throw new IllegalArgumentException("The Entity Configuration of %s is not that of the trust mark issuer %s"
-          .formatted(issuer.getSubject(), trustMark.getIssuer()));
-    }
+    FederationClientChecks.checkStatusIssuer(issuer, trustMark);
     return this.trustMarkStatus(FederationEndpoint.TRUST_MARK_STATUS.getEndpointUri(issuer), trustMark);
   }
 
@@ -460,13 +447,8 @@ public interface FederationClient {
    */
   default @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityConfigurationJwt entityConfiguration)
       throws FederationFetchException {
-    final HistoricalKeysJwt historicalKeys =
-        this.historicalKeys(FederationEndpoint.HISTORICAL_KEYS.getEndpointUri(entityConfiguration));
-    if (!entityConfiguration.getSubject().equals(historicalKeys.getIssuer())) {
-      throw new FederationFetchException(FetchError.invalidResponse("Expected the historical keys of %s but got %s"
-          .formatted(entityConfiguration.getSubject(), historicalKeys.getIssuer())));
-    }
-    return historicalKeys;
+    return FederationClientChecks.checkHistoricalKeysIssuer(entityConfiguration,
+        this.historicalKeys(FederationEndpoint.HISTORICAL_KEYS.getEndpointUri(entityConfiguration)));
   }
 
   /**

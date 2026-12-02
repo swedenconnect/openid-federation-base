@@ -21,6 +21,42 @@ listeners.register(new MyPeerListener());
 
 Listeners are called synchronously, in the thread that caused the event, in the order they were added. A listener must therefore be fast, and hand slow work, such as writing to a remote audit log, to an executor of its own. A listener that throws is logged, and does not affect the component or the other listeners. An event is only built when a listener of its interface is registered, so a component that nobody listens to does no extra work.
 
+## The Federation Client
+
+The federation client calls the [FederationClientListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationClientListener.java)s of the holder given to its builder with `listeners(...)`, or to its constructor.
+
+| Event | Name | When |
+|---|---|---|
+| `FederationServiceCallEvent` | `federation_service_call` | After every call to a federation service, also to a `jwks_uri` or `signed_jwks_uri`. |
+| `StaleValueUsedEvent` | `federation_stale_value_used` | A fetch or a refresh failed, and the client gave a cached value instead. |
+| `EntityKeysChangedEvent` | `federation_entity_keys_changed` | A newly fetched Entity Configuration has other Federation Entity Keys than the cached one it replaces. |
+
+A call event holds the endpoint, the URL, the entity that publishes the endpoint, the outcome, the `FetchError` of a failed call, and the duration of the call. The outcome is `SUCCESS`, `ERROR_RESPONSE` for an error status or a response that is not valid, or `UNREACHABLE` for a timeout or a connection error. An answer that the subject is not known, an HTTP 404 or the error `not_found`, counts as a success, since the service answered. The entity is known when the client was called with an entity identifier or an Entity Configuration; a call with only a URL has none.
+
+Changed keys can only be detected when the Entity Configuration endpoint uses the cache, since there is otherwise nothing to compare with.
+
+## The Cache Stores
+
+The cache stores call the [CacheStoreListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/CacheStoreListener.java)s of the holder given to their constructors.
+
+| Event | Name | When |
+|---|---|---|
+| `CacheEntryUnreadableEvent` | `federation_cache_entry_unreadable` | The Redis store finds an entry it cannot read, for example one written in an older format, and removes it. |
+| `CacheStoreFullEvent` | `federation_cache_store_full` | The in-memory store becomes full and drops an entry that has not expired. It is published again only after the store has had room in between. |
+
+## The Federation Service Monitor
+
+[FederationServiceMonitor](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceMonitor.java) keeps the state of each federation service from the call events, for health reporting. It never calls a service itself. A service is an endpoint of an entity, such as the resolve endpoint of a resolver or the trust mark endpoint of an issuer, identified by the entity identifier, or by the URL without its query when the entity is not known.
+
+For each service, `getStates()` gives the outcome, time and duration of the latest call, the time, outcome and error of the latest failure, and the number of failures since the latest success, so that a failure is not hidden by a later success.
+
+```java
+FederationServiceMonitor monitor = new FederationServiceMonitor(null);
+listeners.register(monitor);
+```
+
+The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory for one node.
+
 -----
 
 Copyright &copy; 2026, [Sweden Connect](https://www.swedenconnect.se). Licensed under version 2.0 of the [Apache License](http://www.apache.org/licenses/LICENSE-2.0).
