@@ -79,6 +79,24 @@ An answer that the issuer has no trust mark for the subject is not a failure, an
 | `ResolveResponseRejectedEvent` | `federation_resolve_response_rejected` | A resolve response is rejected: its `iss`, its `sub`, a key that is not the resolver's, or its signature or times. |
 | `ResolverCallFailedEvent` | `federation_resolver_call_failed` | A call to the resolver fails. An answer that the subject is not known is not a failure. |
 
+## The Peer Registry
+
+[FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSource.java) calls the [PeerRegistryListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerRegistryListener.java)s of the holder given to its builder with `listeners(...)`. The events are made from the changes the source makes to its records: every change goes through the store's atomic update, also across nodes, and the event is made from the record the update replaced and the new record, after the change is stored. Only the node whose change was stored sees it, so each change gives one event in the whole deployment, without a separate store of known peers.
+
+| Event | Name | When |
+|---|---|---|
+| `PeerAddedEvent` | `federation_peer_added` | A peer becomes valid that was not held as valid or invalid before. |
+| `PeerInvalidEvent` | `federation_peer_invalid` | A peer becomes invalid, also when it is invalid when first resolved, with the reason. |
+| `PeerValidAgainEvent` | `federation_peer_valid_again` | An invalid peer becomes valid. |
+| `PeerRetainedEvent` | `federation_peer_retained` | The federation no longer knows a held peer, and it is kept until it expires. |
+| `PeerRemovedEvent` | `federation_peer_removed` | A valid, invalid or retained peer is removed: it expired, the federation no longer knows it, or the filter rejects it at resolution. |
+| `PeerUpdatedEvent` | `federation_peer_updated` | A valid or invalid peer stays in its state, but its metadata, keys, trust mark types or reason changed. |
+| `PeerTrustMarkInactiveEvent` | `federation_peer_trust_mark_inactive` | A status check finds a held trust mark no longer active, and removes it. |
+
+Every peer event holds the peer, the Entity Type of the source, so that an application with one registry per type can tell them apart, and the record: the new one, or for a removed peer the one that was removed. A renewal that changes nothing, or only the times that change at every renewal, gives no event. A peer that the registry's filter rejects only when it is read gives no event, since the stored record does not change. Configured peers give no events: they are held in memory on each node.
+
+A record whose time has run out is removed by the renewal, which gives the event. With Redis, each key's time to live has a margin beyond the record's own end, so that the renewal normally removes it first; the time to live only cleans up if no renewal runs.
+
 ## The Federation Service Monitor
 
 [FederationServiceMonitor](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceMonitor.java) keeps the state of each federation service from the call events, for health reporting. It never calls a service itself. A service is an endpoint of an entity, such as the resolve endpoint of a resolver or the trust mark endpoint of an issuer, identified by the entity identifier, or by the URL without its query when the entity is not known.

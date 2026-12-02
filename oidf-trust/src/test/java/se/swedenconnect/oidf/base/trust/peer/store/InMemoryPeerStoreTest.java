@@ -63,10 +63,12 @@ class InMemoryPeerStoreTest {
   void updateGetAndRemove() throws Exception {
     final PeerRecord<String> peer = TestPeers.valid(TestPeers.resolveLocally(this.federation), "data");
     assertThat(this.store.get(id(LEAF))).isNull();
-    assertThat(this.store.update(id(LEAF), current -> {
+    final PeerUpdate<String> added = this.store.update(id(LEAF), current -> {
       assertThat(current).isNull();
       return peer;
-    })).isSameAs(peer);
+    });
+    assertThat(added.getCurrent()).isSameAs(peer);
+    assertThat(added.getPrevious()).isNull();
     assertThat(this.store.get(id(LEAF))).isSameAs(peer);
     assertThat(this.store.getEntityIds()).containsExactly(id(LEAF));
 
@@ -90,6 +92,10 @@ class InMemoryPeerStoreTest {
     assertThat(this.store.get(id(LEAF))).isNotNull();
     this.clock.advance(Duration.ofSeconds(1));
     assertThat(this.store.get(id(LEAF))).isNull();
+    assertThat(this.store.size()).isOne();
+    final PeerUpdate<String> removed = this.store.update(id(LEAF), current -> current);
+    assertThat(removed.getPrevious()).isNotNull();
+    assertThat(removed.getCurrent()).isNull();
     assertThat(this.store.size()).isZero();
 
     this.store.update(id(LEAF), current -> TestPeers.notFound(id(LEAF), NOW));

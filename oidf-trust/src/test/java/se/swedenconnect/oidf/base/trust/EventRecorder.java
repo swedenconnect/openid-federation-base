@@ -21,6 +21,14 @@ import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.trust.event.FederationResolverListener;
 import se.swedenconnect.oidf.base.trust.event.NoTrustChainEvent;
 import se.swedenconnect.oidf.base.trust.event.NoTrustMarkIssuerEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerAddedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerInvalidEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerRegistryListener;
+import se.swedenconnect.oidf.base.trust.event.PeerRemovedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerRetainedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerTrustMarkInactiveEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerUpdatedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerValidAgainEvent;
 import se.swedenconnect.oidf.base.trust.event.ResolveResponseRejectedEvent;
 import se.swedenconnect.oidf.base.trust.event.ResolverCallFailedEvent;
 import se.swedenconnect.oidf.base.trust.event.ResolverKeysChangedEvent;
@@ -36,11 +44,12 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Records the events of the trust chains, trust marks and federation resolvers, for the tests.
+ * Records the events of the trust chains, trust marks, federation resolvers and the peer registry, for the tests.
  *
  * @author Martin Lindström
  */
-public class EventRecorder implements TrustChainListener, TrustMarkListener, FederationResolverListener {
+public class EventRecorder
+    implements TrustChainListener, TrustMarkListener, FederationResolverListener, PeerRegistryListener {
 
   /** The events, in the order they came. */
   private final List<FederationEvent> events = new CopyOnWriteArrayList<>();
@@ -113,6 +122,41 @@ public class EventRecorder implements TrustChainListener, TrustMarkListener, Fed
 
   @Override
   public void onResolverCallFailed(final @NonNull ResolverCallFailedEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerAdded(final @NonNull PeerAddedEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerInvalid(final @NonNull PeerInvalidEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerValidAgain(final @NonNull PeerValidAgainEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerRetained(final @NonNull PeerRetainedEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerRemoved(final @NonNull PeerRemovedEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerUpdated(final @NonNull PeerUpdatedEvent event) {
+    this.record(event);
+  }
+
+  @Override
+  public void onPeerTrustMarkInactive(final @NonNull PeerTrustMarkInactiveEvent event) {
     this.record(event);
   }
 

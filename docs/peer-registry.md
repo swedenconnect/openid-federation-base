@@ -120,7 +120,7 @@ The filter runs when a peer is resolved, and again each time a peer is read, so 
 
 [FederationPeerJobs](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerJobs.java) has the background work of the federation source. The libraries start no threads; the application schedules the jobs.
 
-- `renew` – Resolves again the peers that the update strategy finds due, and removes records that can no longer be used. The ready-made strategies renew a peer when a share of its Entity Configuration's lifetime remains (half by default), or at a fixed interval. Trust marks fetched with `requestTrustMark` are fetched again when half of their lifetime has passed.
+- `renew` – Resolves again the peers that the update strategy finds due, and removes records that can no longer be used, so that the removal of a peer gives an event. The ready-made strategies renew a peer when a share of its Entity Configuration's lifetime remains (half by default), or at a fixed interval. Trust marks fetched with `requestTrustMark` are fetched again when half of their lifetime has passed.
 - `discover` – Runs the discoveries and resolves the entities found that are not held. The ready-made discoveries are a fixed list, a subordinate listing (one level, or recursive with limits), and the trust-marked entities listing, optionally only entities of one Entity Type. When every discovery is complete, held peers that were not found are resolved again; a peer is never removed only because it is not listed.
 - `checkTrustMarkStatus` – Checks the status of the held trust marks as the status policy decides, and removes those that are no longer active. A status that cannot be obtained keeps the trust mark until the next check.
 - `applyPlugins` – Applies the plugins, the resolution of the keys, the filter and the validator again without resolving, for example after a plugin's configuration has changed.
@@ -145,6 +145,8 @@ The federation source keeps its records in a [PeerStore](https://github.com/swed
 
 - `InMemoryPeerStore` – Keeps the records in memory, limits the number of not-found records, and can be backed by a file that is read at startup and written after each background job and when the store is closed.
 - `RedisPeerStore` in `oidf-spring` – Keeps the records in Redis, for several instances of an application. Each key's time to live is the record's own end plus a margin, so that the renewal normally removes it first. Spring Data Redis and `oidf-trust` are optional dependencies of `oidf-spring`, and must be added by the application.
+
+All writes go through the store's atomic update, which gives the record it replaced together with the new one. The federation source makes the events of the registry from these two records after the change is stored, so a change made on one node gives one event in the whole deployment, see [Events](events.html). A store of your own must give the replaced record as it was stored, also when its removal time has passed.
 
 Records are stored as JSON. The application's data is written with a [PeerDataCodec](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerDataCodec.java), which is needed when the records have data and the store saves them outside memory.
 
