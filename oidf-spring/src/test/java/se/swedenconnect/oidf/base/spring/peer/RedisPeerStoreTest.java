@@ -33,6 +33,7 @@ import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecordSerializer;
 import se.swedenconnect.oidf.base.trust.peer.PeerState;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerUpdate;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 
 import java.text.ParseException;
@@ -53,6 +54,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -123,20 +125,23 @@ class RedisPeerStoreTest {
   @Test
   void updateGetAndRemove() {
     assertThat(this.store.get(RP)).isNull();
-    final PeerRecord<String> peer = this.store.update(RP, current -> this.valid(RP, "data"));
-    assertThat(peer).isNotNull();
+    final PeerUpdate<String> first = this.store.update(RP, current -> this.valid(RP, "data"));
+    assertThat(first.getPrevious()).isNull();
+    assertThat(first.getCurrent()).isNotNull();
     final PeerRecord<String> read = this.store.get(RP);
     assertThat(read).isNotNull();
     assertThat(read.getData()).isEqualTo("data");
     assertThat(read.getState()).isEqualTo(PeerState.VALID);
     assertThat(template.getExpire("oidf:peers:record:" + RP.getValue())).isEqualTo(-1L);
 
-    final PeerRecord<String> changed = this.store.update(RP, current -> this.valid(RP,
+    final PeerUpdate<String> changed = this.store.update(RP, current -> this.valid(RP,
         current != null ? current.getData() + "+more" : null));
-    assertThat(changed).isNotNull();
-    assertThat(changed.getData()).isEqualTo("data+more");
+    assertThat(Objects.requireNonNull(changed.getPrevious()).getData()).isEqualTo("data");
+    assertThat(Objects.requireNonNull(changed.getCurrent()).getData()).isEqualTo("data+more");
 
-    assertThat(this.store.update(RP, current -> null)).isNull();
+    final PeerUpdate<String> removed = this.store.update(RP, current -> null);
+    assertThat(removed.getCurrent()).isNull();
+    assertThat(removed.getPrevious()).isNotNull();
     assertThat(this.store.get(RP)).isNull();
     this.store.update(RP, current -> this.valid(RP, null));
     this.store.remove(RP);
@@ -151,13 +156,15 @@ class RedisPeerStoreTest {
     assertThat(template.getExpire("oidf:peers:record:" + RP.getValue(), TimeUnit.SECONDS)).isBetween(898L, 900L);
     assertThat(this.store.get(RP)).isNotNull();
 
-    assertThat(this.store.update(OTHER, current -> this.notFound(OTHER, this.now))).isNull();
+    assertThat(this.store.update(OTHER, current -> this.notFound(OTHER, this.now)).getCurrent()).isNull();
     assertThat(template.hasKey("oidf:peers:record:" + OTHER.getValue())).isFalse();
 
     final RedisPeerStore<String> later = new RedisPeerStore<>(template, null, CODEC, null,
         ClockSettings.defaults().withClock(Clock.fixed(this.now.plusSeconds(300), ZoneOffset.UTC)));
     assertThat(later.get(RP)).isNull();
-    assertThat(later.update(RP, current -> current)).isNull();
+    final PeerUpdate<String> removed = later.update(RP, current -> current);
+    assertThat(removed.getCurrent()).isNull();
+    assertThat(removed.getPrevious()).isNotNull();
   }
 
   @Test
@@ -210,6 +217,51 @@ class RedisPeerStoreTest {
     }
     assertThat(Objects.requireNonNull(this.store.get(RP)).getData()).isEqualTo(String.valueOf(threads * updates));
     assertThat(calls.get()).isGreaterThanOrEqualTo(threads * updates);
+  }
+
+  @Test
+  void aChangeIsSeenByOneNode() throws Exception {
+    final List<RedisPeerStore<String>> nodes = List.of(this.store,
+        new RedisPeerStore<>(template, null, CODEC, Duration.ofMinutes(10), this.clockSettings));
+    final AtomicInteger added = new AtomicInteger();
+    this.onAllNodes(nodes, node -> {
+      final PeerUpdate<String> update = node.update(RP, current -> current != null ? current : this.valid(RP, "x"));
+      if (update.getPrevious() == null && update.getCurrent() != null) {
+        added.incrementAndGet();
+      }
+    });
+    final AtomicInteger removed = new AtomicInteger();
+    this.onAllNodes(nodes, node -> {
+      if (node.update(RP, current -> null).getPrevious() != null) {
+        removed.incrementAndGet();
+      }
+    });
+    assertThat(added.get()).isOne();
+    assertThat(removed.get()).isOne();
+  }
+
+  /**
+   * Runs a change on 8 threads at once, spread over the nodes.
+   */
+  private void onAllNodes(final List<RedisPeerStore<String>> nodes, final Consumer<RedisPeerStore<String>> change)
+      throws Exception {
+    final int threads = 8;
+    final CountDownLatch start = new CountDownLatch(1);
+    try (final ExecutorService executor = Executors.newFixedThreadPool(threads)) {
+      final List<Future<?>> futures = new ArrayList<>();
+      for (int i = 0; i < threads; i++) {
+        final RedisPeerStore<String> node = nodes.get(i % nodes.size());
+        futures.add(executor.submit(() -> {
+          start.await();
+          change.accept(node);
+          return null;
+        }));
+      }
+      start.countDown();
+      for (final Future<?> future : futures) {
+        future.get(30, TimeUnit.SECONDS);
+      }
+    }
   }
 
   @Test

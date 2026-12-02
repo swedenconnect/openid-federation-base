@@ -28,6 +28,7 @@ import se.swedenconnect.oidf.base.trust.TrustChain;
 import se.swedenconnect.oidf.base.trust.peer.discovery.PeerDiscovery;
 import se.swedenconnect.oidf.base.trust.peer.discovery.PeerDiscoveryResult;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerUpdate;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkStatusPolicy;
 
@@ -139,6 +140,7 @@ public class FederationPeerJobs<D> {
         run.processed++;
         final PeerRecord<D> peer = this.source.getStore().get(entityId);
         if (peer == null) {
+          this.source.removeExpired(entityId);
           run.removed++;
           continue;
         }
@@ -272,6 +274,7 @@ public class FederationPeerJobs<D> {
     final TrustChain chain = Objects.requireNonNull(peer.getResolvedEntity()).getTrustChain();
     final Set<String> dropped = new HashSet<>();
     final Map<String, Instant> statusTimes = new HashMap<>();
+    final Map<HeldTrustMark, String> inactive = new HashMap<>();
     boolean failure = false;
     for (final HeldTrustMark held : peer.getTrustMarks()) {
       final String serialized = held.getTrustMark().serialize();
@@ -297,6 +300,7 @@ public class FederationPeerJobs<D> {
               held.getTrustMarkType(), held.getTrustMark().getIssuer(), peer.getEntityId(),
               response.getStatus().value());
           dropped.add(serialized);
+          inactive.put(held, response.getStatus().value());
         }
       }
       catch (final FederationException e) {
@@ -311,7 +315,7 @@ public class FederationPeerJobs<D> {
     if (dropped.isEmpty() && statusTimes.isEmpty()) {
       return;
     }
-    this.source.getStore().update(peer.getEntityId(), current -> {
+    final PeerUpdate<D> update = this.source.updateRecord(peer.getEntityId(), current -> {
       if (current == null || !isHeldFederationPeer(current)) {
         return current;
       }
@@ -325,6 +329,7 @@ public class FederationPeerJobs<D> {
       }
       return current.withTrustMarks(trustMarks, current.getMissingTrustMarkTypes());
     });
+    inactive.forEach((held, status) -> this.source.trustMarkInactive(update, held.getTrustMark(), status));
     if (!dropped.isEmpty()) {
       run.changed++;
     }

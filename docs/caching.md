@@ -119,7 +119,7 @@ Fetched federation data is kept in a cache store, an implementation of the inter
 
 When a fetch fails, the error is recorded in the entry, so the endpoint is not asked again until a retry delay has passed. If there is no valid value, the entry holds only the error. An entry expires at the later of the expiration time of its value and the retry time of its error. An entry whose value does not expire has no expiration time.
 
-`oidf-core` has an in-memory store, `InMemoryCacheStore`. It removes an expired entry when the entry is read, and all expired entries when an entry is written, at most once a minute. It holds at most 10 000 entries by default; another maximum can be given to the constructor. When it is full, it removes expired entries first, and then the entry that was used least recently. It uses no background thread.
+`oidf-core` has an in-memory store, `InMemoryCacheStore`. It removes an expired entry when the entry is read, and all expired entries when an entry is written, at most once a minute. It holds at most 10 000 entries by default; another maximum can be given to the constructor. When it is full, it removes expired entries first, and then the entry that was used least recently. It uses no background thread. When it starts dropping entries that have not expired, it logs a warning and publishes an event, see [Events](events.html).
 
 ```java
 CacheStore store = new InMemoryCacheStore(50_000, ClockSettings.defaults());

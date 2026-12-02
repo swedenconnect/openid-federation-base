@@ -23,14 +23,24 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationException;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.keys.EntityJwks;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
+import se.swedenconnect.oidf.base.trust.event.PeerAddedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerInvalidEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerRegistryListener;
+import se.swedenconnect.oidf.base.trust.event.PeerRemovedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerRetainedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerTrustMarkInactiveEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerUpdatedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerValidAgainEvent;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolutionException;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolver;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerStore;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerUpdate;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
@@ -39,6 +49,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -115,6 +126,9 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   /** The settings. */
   private final FederationPeerSettings settings;
 
+  /** The listeners. */
+  private final FederationListeners listeners;
+
   /** The clock settings. */
   private final ClockSettings clockSettings;
 
@@ -141,6 +155,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    * @param plugins the plugins, run in their order, or {@code null} for none
    * @param trustMarkCollector fetches trust marks outside resolution, or {@code null} if that is not used
    * @param settings the settings, or {@code null} for {@link FederationPeerSettings#defaults()}
+   * @param listeners the listeners, of which the source calls the {@link PeerRegistryListener}s, or {@code null} for
+   *     none
    * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @throws IllegalArgumentException if a Trust Anchor is not a trusted entity of {@code entityTrust}
    */
@@ -149,7 +165,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       final @NonNull JwksResolver jwksResolver, final @NonNull PeerStore<D> store,
       final @Nullable PeerValidator<D> validator,
       final @Nullable List<PeerPlugin> plugins, final @Nullable TrustMarkCollector trustMarkCollector,
-      final @Nullable FederationPeerSettings settings, final @Nullable ClockSettings clockSettings) {
+      final @Nullable FederationPeerSettings settings, final @Nullable FederationListeners listeners,
+      final @Nullable ClockSettings clockSettings) {
     this.entityType = Objects.requireNonNull(entityType, "entityType must not be null");
     this.entityTrust = Objects.requireNonNull(entityTrust, "entityTrust must not be null");
     this.trustAnchors = trustAnchors != null
@@ -168,6 +185,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     this.plugins = plugins != null ? List.copyOf(plugins) : List.of();
     this.trustMarkCollector = trustMarkCollector;
     this.settings = settings != null ? settings : FederationPeerSettings.defaults();
+    this.listeners = listeners != null ? listeners : new FederationListeners();
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
   }
 
@@ -331,7 +349,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       throw new PeerRegistryException("The trust mark of type %s for %s could not be requested: %s"
           .formatted(type, entityId, e.getMessage()), e);
     }
-    final PeerRecord<D> updated = this.store.update(entityId, current -> {
+    final PeerRecord<D> updated = this.update(entityId, current -> {
       if (current == null || current.getState() != PeerState.VALID && current.getState() != PeerState.INVALID) {
         return current;
       }
@@ -361,7 +379,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   public @Nullable PeerRecord<D> updateData(final @NonNull EntityID entityId,
       final @NonNull UnaryOperator<@Nullable D> change) {
     Objects.requireNonNull(change, "change must not be null");
-    final PeerRecord<D> updated = this.store.update(entityId,
+    final PeerRecord<D> updated = this.update(entityId,
         current -> current != null ? current.withData(change.apply(current.getData())) : null);
     return updated != null ? this.current(updated) : null;
   }
@@ -399,11 +417,195 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     final Instant now = this.clockSettings.now();
     final PeerRecord<D> candidate = this.evaluate(entityId, resolved, peer, now, peer.getResolvedAt(),
         peer.getRetainedSince(), keys);
-    final PeerRecord<D> updated = this.store.update(entityId, latest ->
+    final PeerRecord<D> updated = this.update(entityId, latest ->
         latest != null && peer.getResolvedAt().equals(latest.getResolvedAt())
             ? carryOver(candidate, latest, now)
             : latest);
     return updated != null ? this.current(updated) : null;
+  }
+
+  /**
+   * Changes a record in the store, and publishes the events of the change once it is stored.
+   *
+   * @param entityId the entity identifier
+   * @param change gives the new record from the current one
+   * @return the new record, or {@code null} if it was removed
+   */
+  private @Nullable PeerRecord<D> update(final @NonNull EntityID entityId,
+      final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
+    return this.updateRecord(entityId, change).getCurrent();
+  }
+
+  /**
+   * Changes a record in the store, and publishes the events of the change once it is stored.
+   *
+   * @param entityId the entity identifier
+   * @param change gives the new record from the current one
+   * @return the record that was replaced and the new record
+   */
+  @NonNull PeerUpdate<D> updateRecord(final @NonNull EntityID entityId,
+      final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
+    final PeerUpdate<D> update = this.store.update(entityId, change);
+    if (this.listeners.hasListeners(PeerRegistryListener.class)) {
+      this.publish(update);
+    }
+    return update;
+  }
+
+  /**
+   * Removes a record whose removal time has passed, so that the removal of a held peer gives an event. A record that
+   * may still be used is left as it is.
+   *
+   * @param entityId the entity identifier
+   */
+  void removeExpired(final @NonNull EntityID entityId) {
+    this.update(entityId, current -> current);
+  }
+
+  /**
+   * Publishes that a held trust mark was found not active by a status check and removed.
+   *
+   * @param update the change that removed the trust mark
+   * @param trustMark the trust mark
+   * @param status the status the issuer gave
+   */
+  void trustMarkInactive(final @NonNull PeerUpdate<D> update, final @NonNull TrustMarkJwt trustMark,
+      final @NonNull String status) {
+    final PeerRecord<D> previous = update.getPrevious();
+    final PeerRecord<D> current = update.getCurrent();
+    final String serialized = trustMark.serialize();
+    if (previous == null || current == null
+        || previous.getTrustMarks().stream().noneMatch(t -> serialized.equals(t.getTrustMark().serialize()))
+        || current.getTrustMarks().stream().anyMatch(t -> serialized.equals(t.getTrustMark().serialize()))) {
+      return;
+    }
+    this.listeners.publish(PeerRegistryListener.class,
+        () -> new PeerTrustMarkInactiveEvent(this.clockSettings.now(), this.entityType, current, trustMark, status),
+        PeerRegistryListener::onPeerTrustMarkInactive);
+  }
+
+  /**
+   * Publishes the events of a stored change, from the record it replaced and the new record. A replaced record whose
+   * removal time had passed was gone already, and its removal is published first.
+   *
+   * @param update the change
+   */
+  private void publish(final @NonNull PeerUpdate<D> update) {
+    final Instant now = this.clockSettings.now();
+    PeerRecord<D> previous = update.getPrevious();
+    final PeerRecord<D> current = update.getCurrent();
+    if (isHeld(previous) && previous.isRemovable(now)) {
+      this.publishRemoved(previous, "Expired");
+      previous = null;
+    }
+    if (isHeld(previous) && !isHeld(current)) {
+      this.publishRemoved(previous, current == null
+          ? "Expired"
+          : current.getState() == PeerState.NOT_FOUND
+              ? "Not known by the federation"
+              : Objects.requireNonNullElse(current.getReason(), "Rejected"));
+      return;
+    }
+    if (!isHeld(current)) {
+      return;
+    }
+    if (current.getState() == PeerState.VALID && !isHeld(previous)) {
+      this.listeners.publish(PeerRegistryListener.class,
+          () -> new PeerAddedEvent(now, this.entityType, current), PeerRegistryListener::onPeerAdded);
+    }
+    if (current.getState() == PeerState.INVALID && (previous == null || previous.getState() != PeerState.INVALID)) {
+      this.listeners.publish(PeerRegistryListener.class,
+          () -> new PeerInvalidEvent(now, this.entityType, current, Objects.requireNonNull(current.getReason())),
+          PeerRegistryListener::onPeerInvalid);
+    }
+    if (!isHeld(previous)) {
+      return;
+    }
+    if (previous.getState() == PeerState.INVALID && current.getState() == PeerState.VALID) {
+      this.listeners.publish(PeerRegistryListener.class,
+          () -> new PeerValidAgainEvent(now, this.entityType, current), PeerRegistryListener::onPeerValidAgain);
+    }
+    if (current.isRetained() && !previous.isRetained()) {
+      this.listeners.publish(PeerRegistryListener.class,
+          () -> new PeerRetainedEvent(now, this.entityType, current), PeerRegistryListener::onPeerRetained);
+    }
+    if (previous.getState() == current.getState()) {
+      final Set<PeerUpdatedEvent.Change> changes = changes(previous, current, now);
+      if (!changes.isEmpty()) {
+        this.listeners.publish(PeerRegistryListener.class,
+            () -> new PeerUpdatedEvent(now, this.entityType, current, changes), PeerRegistryListener::onPeerUpdated);
+      }
+    }
+  }
+
+  /**
+   * Publishes that a held peer was removed.
+   *
+   * @param removed the removed record
+   * @param reason why it was removed
+   */
+  private void publishRemoved(final @NonNull PeerRecord<D> removed, final @NonNull String reason) {
+    this.listeners.publish(PeerRegistryListener.class,
+        () -> new PeerRemovedEvent(this.clockSettings.now(), this.entityType, removed, reason),
+        PeerRegistryListener::onPeerRemoved);
+  }
+
+  /**
+   * Gives what changed between two records of a peer in the same state.
+   *
+   * @param previous the record before
+   * @param current the record now
+   * @param now the current time
+   * @param <D> the type of the application's data
+   * @return the changes
+   */
+  private static <D> @NonNull Set<PeerUpdatedEvent.Change> changes(final @NonNull PeerRecord<D> previous,
+      final @NonNull PeerRecord<D> current, final @NonNull Instant now) {
+    final Set<PeerUpdatedEvent.Change> changes = EnumSet.noneOf(PeerUpdatedEvent.Change.class);
+    if (!Objects.equals(metadataOf(previous), metadataOf(current))) {
+      changes.add(PeerUpdatedEvent.Change.METADATA);
+    }
+    if (!Objects.equals(keysOf(previous), keysOf(current))) {
+      changes.add(PeerUpdatedEvent.Change.KEYS);
+    }
+    if (!previous.withoutExpiredTrustMarks(now).getTrustMarkTypes()
+        .equals(current.withoutExpiredTrustMarks(now).getTrustMarkTypes())) {
+      changes.add(PeerUpdatedEvent.Change.TRUST_MARKS);
+    }
+    if (!Objects.equals(previous.getReason(), current.getReason())) {
+      changes.add(PeerUpdatedEvent.Change.REASON);
+    }
+    return changes;
+  }
+
+  /**
+   * Gives the metadata of a record, for comparison.
+   *
+   * @param peer the record
+   * @return the metadata, or {@code null}
+   */
+  private static @Nullable Map<String, Map<String, Object>> metadataOf(final @NonNull PeerRecord<?> peer) {
+    return peer.getMetadata() != null ? peer.getMetadata().getMetadata() : null;
+  }
+
+  /**
+   * Gives the keys of a record, for comparison.
+   *
+   * @param peer the record
+   * @return the keys as JSON, or {@code null}
+   */
+  private static @Nullable Map<String, Object> keysOf(final @NonNull PeerRecord<?> peer) {
+    return peer.getKeys() != null ? peer.getKeys().getKeys().toJSONObject(true) : null;
+  }
+
+  /**
+   * Tells whether a record is of a held peer: valid or invalid.
+   *
+   * @param peer the record, or {@code null}
+   * @return whether the peer is held
+   */
+  private static boolean isHeld(final @Nullable PeerRecord<?> peer) {
+    return peer != null && (peer.getState() == PeerState.VALID || peer.getState() == PeerState.INVALID);
   }
 
   /**
@@ -490,11 +692,11 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     final PeerRecord<D> updated;
     if (resolved == null) {
       log.debug("{} is not known under any of the Trust Anchors {}", entityId, this.trustAnchors);
-      updated = this.store.update(entityId, current -> this.notFound(entityId, current, now));
+      updated = this.update(entityId, current -> this.notFound(entityId, current, now));
     }
     else {
       final PeerRecord<D> candidate = this.evaluate(entityId, resolved, previous, now, now, null, null);
-      updated = this.store.update(entityId, current -> carryOver(candidate, current, now));
+      updated = this.update(entityId, current -> carryOver(candidate, current, now));
     }
     return Objects.requireNonNull(updated, "The store removed the new record of " + entityId);
   }
@@ -535,7 +737,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       }
     }
     if (!renewed.isEmpty()) {
-      this.store.update(entityId, current -> {
+      this.update(entityId, current -> {
         if (current == null || current.getState() != PeerState.VALID && current.getState() != PeerState.INVALID) {
           return current;
         }
@@ -589,7 +791,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     final Instant now = this.clockSettings.now();
     final PeerRecord<D> candidate = this.evaluate(entityId, current.getResolvedEntity(), current, now,
         current.getResolvedAt(), current.getRetainedSince(), null);
-    final PeerRecord<D> updated = this.store.update(entityId, latest ->
+    final PeerRecord<D> updated = this.update(entityId, latest ->
         latest != null && current.getResolvedAt().equals(latest.getResolvedAt())
             ? carryOver(candidate, latest, now)
             : latest);
@@ -837,6 +1039,9 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     /** The settings, or {@code null}. */
     private @Nullable FederationPeerSettings settings;
 
+    /** The listeners, or {@code null}. */
+    private @Nullable FederationListeners listeners;
+
     /** The clock settings, or {@code null}. */
     private @Nullable ClockSettings clockSettings;
 
@@ -916,6 +1121,17 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     }
 
     /**
+     * Sets the listeners, of which the source calls the {@link PeerRegistryListener}s.
+     *
+     * @param listeners the listeners
+     * @return this builder
+     */
+    public @NonNull Builder<D> listeners(final @NonNull FederationListeners listeners) {
+      this.listeners = listeners;
+      return this;
+    }
+
+    /**
      * Sets the clock settings.
      *
      * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
@@ -935,7 +1151,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     public @NonNull FederationPeerSource<D> build() {
       return new FederationPeerSource<>(this.entityType, this.entityTrust, this.trustAnchors, this.resolver,
           this.jwksResolver, this.store, this.validator, this.plugins, this.trustMarkCollector, this.settings,
-          this.clockSettings);
+          this.listeners, this.clockSettings);
     }
   }
 

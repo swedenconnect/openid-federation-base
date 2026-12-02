@@ -28,6 +28,9 @@ import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.cache.CacheEntry;
 import se.swedenconnect.oidf.base.cache.CacheEntryMetadata;
 import se.swedenconnect.oidf.base.cache.CacheStore;
+import se.swedenconnect.oidf.base.event.CacheEntryUnreadableEvent;
+import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
@@ -75,6 +78,9 @@ public class RedisCacheStore implements CacheStore {
   /** The clock settings. */
   private final ClockSettings clockSettings;
 
+  /** The listeners. */
+  private final FederationListeners listeners;
+
   /**
    * Constructor.
    *
@@ -84,6 +90,21 @@ public class RedisCacheStore implements CacheStore {
    */
   public RedisCacheStore(final @NonNull StringRedisTemplate template, final @Nullable String keyPrefix,
       final @Nullable ClockSettings clockSettings) {
+    this(template, keyPrefix, null, clockSettings);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param template the Redis template
+   * @param keyPrefix the prefix of the keys, {@code null} for {@value #DEFAULT_KEY_PREFIX}, or empty for none
+   * @param listeners the listeners, of which the store calls the {@link CacheStoreListener}s, or {@code null} for
+   *     none
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
+   */
+  public RedisCacheStore(final @NonNull StringRedisTemplate template, final @Nullable String keyPrefix,
+      final @Nullable FederationListeners listeners, final @Nullable ClockSettings clockSettings) {
+    this.listeners = listeners != null ? listeners : new FederationListeners();
     this.template = Objects.requireNonNull(template, "template must not be null");
     this.keyPrefix = keyPrefix != null ? keyPrefix : DEFAULT_KEY_PREFIX;
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
@@ -203,6 +224,9 @@ public class RedisCacheStore implements CacheStore {
     catch (final ParseException e) {
       log.warn("The cache entry {} cannot be read and is removed: {}", redisKey, e.getMessage());
       this.template.delete(redisKey);
+      this.listeners.publish(CacheStoreListener.class,
+          () -> new CacheEntryUnreadableEvent(this.clockSettings.now(), redisKey, e.getMessage()),
+          CacheStoreListener::onEntryUnreadable);
       return null;
     }
   }

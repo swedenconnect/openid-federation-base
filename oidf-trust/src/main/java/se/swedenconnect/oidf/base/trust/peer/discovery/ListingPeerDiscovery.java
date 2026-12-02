@@ -132,7 +132,7 @@ public class ListingPeerDiscovery implements PeerDiscovery {
     final Deque<Level> queue = new ArrayDeque<>(List.of(new Level(this.entityId, 0)));
     while (!queue.isEmpty()) {
       final Level level = queue.poll();
-      final URI endpoint = this.endpoint(run, level);
+      final Endpoint endpoint = this.endpoint(run, level);
       if (endpoint == null) {
         if (run.stopped) {
           break;
@@ -182,9 +182,9 @@ public class ListingPeerDiscovery implements PeerDiscovery {
    * @param level the entity and its depth
    * @return the endpoint, or {@code null} if the entity is a leaf or its endpoint could not be found
    */
-  private @Nullable URI endpoint(final @NonNull Run run, final @NonNull Level level) {
+  private @Nullable Endpoint endpoint(final @NonNull Run run, final @NonNull Level level) {
     if (level.depth() == 0 && this.listingEndpoint != null) {
-      return this.listingEndpoint;
+      return new Endpoint(this.listingEndpoint, null);
     }
     if (run.limitReached()) {
       return null;
@@ -197,7 +197,7 @@ public class ListingPeerDiscovery implements PeerDiscovery {
         log.trace("{} publishes no listing endpoint, and is taken for a leaf", level.entityId());
         return null;
       }
-      return FederationEndpoint.SUBORDINATE_LISTING.getEndpointUri(configuration);
+      return new Endpoint(FederationEndpoint.SUBORDINATE_LISTING.getEndpointUri(configuration), configuration);
     }
     catch (final FederationFetchException e) {
       log.warn("The listing endpoint of {} could not be found: {}", level.entityId(), e.getMessage());
@@ -215,24 +215,37 @@ public class ListingPeerDiscovery implements PeerDiscovery {
    * @param listingFilter the filter
    * @return the subordinates, or {@code null} if they could not be listed
    */
-  private @Nullable List<EntityID> list(final @NonNull Run run, final @NonNull URI endpoint,
+  private @Nullable List<EntityID> list(final @NonNull Run run, final @NonNull Endpoint endpoint,
       final @NonNull SubordinateListingFilter listingFilter) {
     if (run.limitReached()) {
       return null;
     }
     try {
-      return this.client.subordinateListing(endpoint, listingFilter);
+      return endpoint.configuration() != null
+          ? this.client.subordinateListing(endpoint.configuration(), listingFilter)
+          : this.client.subordinateListing(endpoint.uri(), listingFilter);
     }
     catch (final FederationFetchException e) {
       if (!listingFilter.equals(SubordinateListingFilter.NONE)
           && UNSUPPORTED_PARAMETER.equals(e.getError().errorCode())) {
-        log.debug("The listing endpoint {} does not support the filter, and is asked without filters", endpoint);
+        log.debug("The listing endpoint {} does not support the filter, and is asked without filters",
+            endpoint.uri());
         return this.list(run, endpoint, SubordinateListingFilter.NONE);
       }
-      log.warn("The subordinates could not be listed at {}: {}", endpoint, e.getMessage());
+      log.warn("The subordinates could not be listed at {}: {}", endpoint.uri(), e.getMessage());
       run.complete = false;
       return null;
     }
+  }
+
+  /**
+   * A listing endpoint, with the Entity Configuration it was read from, so that the client knows the entity that
+   * publishes it.
+   *
+   * @param uri the endpoint
+   * @param configuration the Entity Configuration of the entity, or {@code null} for a configured endpoint
+   */
+  private record Endpoint(@NonNull URI uri, @Nullable EntityConfigurationJwt configuration) {
   }
 
   /**

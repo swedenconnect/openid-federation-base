@@ -22,9 +22,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationValidationException;
+import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
+import se.swedenconnect.oidf.base.trust.event.FederationResolverListener;
+import se.swedenconnect.oidf.base.trust.event.ResolveResponseRejectedEvent;
+import se.swedenconnect.oidf.base.trust.event.ResolverCallFailedEvent;
 
 import java.util.List;
 import java.util.Objects;
@@ -50,6 +54,12 @@ public class FederationResolverClient {
   /** Logger. */
   private static final Logger log = LoggerFactory.getLogger(FederationResolverClient.class);
 
+  /** The error code of an answer that the subject is not known. */
+  private static final String NOT_FOUND = "not_found";
+
+  /** The HTTP status of an answer that the subject is not known. */
+  private static final int NOT_FOUND_STATUS = 404;
+
   /** The federation client. */
   private final FederationClient client;
 
@@ -57,7 +67,7 @@ public class FederationResolverClient {
   private final ResolverTrustManager trustManager;
 
   /**
-   * Constructor.
+   * Constructor. The client calls the {@link FederationResolverListener}s of the listeners given to the trust manager.
    *
    * @param client the federation client that the resolver is called through
    * @param trustManager knows the keys that the resolvers sign their responses with
@@ -89,21 +99,72 @@ public class FederationResolverClient {
     Objects.requireNonNull(entityTypes, "entityTypes must not be null");
     Objects.requireNonNull(entityTrust, "entityTrust must not be null");
 
-    final ResolveResponseJwt response = this.client.resolve(resolver, subject, List.of(trustAnchor), entityTypes);
+    final ResolveResponseJwt response;
+    try {
+      response = this.client.resolve(resolver, subject, List.of(trustAnchor), entityTypes);
+    }
+    catch (final FederationFetchException e) {
+      if (!isNotFound(e.getError())) {
+        this.trustManager.getListeners().publish(FederationResolverListener.class,
+            () -> new ResolverCallFailedEvent(this.trustManager.getClockSettings().now(), resolver, subject,
+                trustAnchor, e.getError()),
+            FederationResolverListener::onResolverCallFailed);
+      }
+      throw e;
+    }
     if (!resolver.equals(response.getIssuer())) {
       log.warn("The resolve response for {} from {} has iss {}", subject, resolver, response.getIssuer());
-      throw new FederationValidationException("The resolve response from %s has iss %s"
-          .formatted(resolver, response.getIssuer()));
+      throw this.rejected(resolver, subject, trustAnchor, ResolveResponseRejectedEvent.Reason.ISSUER,
+          new FederationValidationException("The resolve response from %s has iss %s"
+              .formatted(resolver, response.getIssuer())));
     }
     if (!subject.equals(response.getSubject())) {
       log.warn("The resolve response for {} from {} has sub {}", subject, resolver, response.getSubject());
-      throw new FederationValidationException("The resolve response for %s from %s has sub %s"
-          .formatted(subject, resolver, response.getSubject()));
+      throw this.rejected(resolver, subject, trustAnchor, ResolveResponseRejectedEvent.Reason.SUBJECT,
+          new FederationValidationException("The resolve response for %s from %s has sub %s"
+              .formatted(subject, resolver, response.getSubject())));
     }
-    this.trustManager.verify(response, resolver, trustAnchor, entityTrust);
+    try {
+      this.trustManager.verify(response, resolver, trustAnchor, entityTrust);
+    }
+    catch (final FederationValidationException e) {
+      throw this.rejected(resolver, subject, trustAnchor, e instanceof ResolverTrustManager.UnknownKeyException
+          ? ResolveResponseRejectedEvent.Reason.UNKNOWN_KEY
+          : ResolveResponseRejectedEvent.Reason.INVALID, e);
+    }
     final ResolvedEntity entity = ResolvedEntity.of(response);
     log.debug("Resolved {} through {}", entity, resolver);
     return entity;
+  }
+
+  /**
+   * Publishes that a response was rejected.
+   *
+   * @param resolver the resolver
+   * @param subject the subject asked about
+   * @param trustAnchor the Trust Anchor asked for
+   * @param reason why the response was rejected
+   * @param failure the failure
+   * @return the failure, to throw
+   */
+  private @NonNull FederationValidationException rejected(final @NonNull EntityID resolver,
+      final @NonNull EntityID subject, final @NonNull EntityID trustAnchor,
+      final ResolveResponseRejectedEvent.@NonNull Reason reason, final @NonNull FederationValidationException failure) {
+    this.trustManager.getListeners().publish(FederationResolverListener.class,
+        () -> new ResolveResponseRejectedEvent(this.trustManager.getClockSettings().now(), resolver, subject,
+            trustAnchor, reason, Objects.requireNonNull(failure.getMessage())),
+        FederationResolverListener::onResolveResponseRejected);
+    return failure;
+  }
+
+  /**
+   * Tells whether an error is an answer that the subject is not known.
+   *
+   * @param error the error
+   * @return whether it is
+   */
+  private static boolean isNotFound(final @NonNull FetchError error) {
+    return Integer.valueOf(NOT_FOUND_STATUS).equals(error.httpStatus()) || NOT_FOUND.equals(error.errorCode());
   }
 
 }

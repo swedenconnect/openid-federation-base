@@ -21,7 +21,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
+import se.swedenconnect.oidf.base.trust.EventRecorder;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.event.PeerAddedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerInvalidEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerRemovedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerRetainedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerTrustMarkInactiveEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerUpdatedEvent;
+import se.swedenconnect.oidf.base.trust.event.PeerValidAgainEvent;
 import se.swedenconnect.oidf.base.trust.peer.discovery.ListingPeerDiscovery;
 import se.swedenconnect.oidf.base.trust.peer.discovery.PeerDiscovery;
 import se.swedenconnect.oidf.base.trust.peer.discovery.PeerDiscoveryResult;
@@ -29,6 +38,7 @@ import se.swedenconnect.oidf.base.trust.peer.resolve.LocalPeerResolver;
 import se.swedenconnect.oidf.base.trust.peer.store.InMemoryPeerStore;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
 import se.swedenconnect.oidf.base.trust.resolution.EntityResolver;
+import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
@@ -38,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,6 +81,8 @@ class FederationPeerJobsTest {
 
   private final AtomicReference<String> clientName = new AtomicReference<>();
 
+  private final EventRecorder recorder = new EventRecorder();
+
   private TestFederation federation;
 
   private InMemoryPeerStore<Void> store;
@@ -90,6 +103,7 @@ class FederationPeerJobsTest {
         .plugin((entityId, resolved, current) -> this.clientName.get() == null ? current : new PeerChanges(
             ResolvedMetadata.of(Map.of("openid_relying_party", Map.of("client_name", this.clientName.get()))),
             current.trustMarkTypes()))
+        .listeners(this.recorder.listeners())
         .clockSettings(this.clockSettings)
         .build();
   }
@@ -201,6 +215,15 @@ class FederationPeerJobsTest {
     final PeerJobResult result = this.jobs(null).checkTrustMarkStatus();
     assertThat(result.getChanged()).isEqualTo(1);
     assertThat(TestPeers.nonNull(this.store.get(id(LEAF))).getTrustMarks()).isEmpty();
+    assertThat(this.recorder.of(PeerTrustMarkInactiveEvent.class)).singleElement().satisfies(e -> {
+      assertThat(e.getName()).isEqualTo(PeerTrustMarkInactiveEvent.NAME);
+      assertThat(e.getEntityId()).isEqualTo(id(LEAF));
+      assertThat(e.getEntityType()).isEqualTo(EntityType.OPENID_RELYING_PARTY);
+      assertThat(e.getStatus()).isEqualTo("revoked");
+      assertThat(e.getTrustMark().serialize()).isEqualTo(peer.getTrustMarks().getFirst().getTrustMark().serialize());
+    });
+    assertThat(this.recorder.of(PeerUpdatedEvent.class)).singleElement()
+        .satisfies(e -> assertThat(e.getChanges()).containsExactly(PeerUpdatedEvent.Change.TRUST_MARKS));
 
     final FederationPeerSource<Void> withoutCollector = FederationPeerSource.builder(
         EntityType.OPENID_RELYING_PARTY, EntityTrust.of("test", this.federation.trusted(TA)),
@@ -250,6 +273,79 @@ class FederationPeerJobsTest {
     assertThat(peer.getResolvedAt()).isEqualTo(NOW);
     assertThatThrownBy(() -> new FederationPeerJobs<>(this.source, null, null, null, Duration.ZERO, null))
         .isInstanceOf(IllegalArgumentException.class);
+
+    assertThat(this.recorder.of(PeerAddedEvent.class)).singleElement().satisfies(e -> {
+      assertThat(e.getName()).isEqualTo(PeerAddedEvent.NAME);
+      assertThat(e.getEntityId()).isEqualTo(id(LEAF));
+      assertThat(e.getRecord().getState()).isEqualTo(PeerState.VALID);
+      assertThat(e.toString()).contains(LEAF);
+    });
+    assertThat(this.recorder.of(PeerUpdatedEvent.class)).singleElement().satisfies(e -> {
+      assertThat(e.getName()).isEqualTo(PeerUpdatedEvent.NAME);
+      assertThat(e.getChanges()).containsExactly(PeerUpdatedEvent.Change.METADATA);
+    });
+    this.jobs(null).applyPlugins();
+    assertThat(this.recorder.of(PeerUpdatedEvent.class)).hasSize(1);
+  }
+
+  @Test
+  void peerLifecycle() throws Exception {
+    final AtomicBoolean accept = new AtomicBoolean();
+    final AtomicBoolean known = new AtomicBoolean(true);
+    final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
+    final EventRecorder events = new EventRecorder();
+    final InMemoryPeerStore<Void> peers = new InMemoryPeerStore<>(this.clockSettings);
+    final FederationPeerSource<Void> lifecycle = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
+            EntityTrust.of("test", this.federation.trusted(TA)),
+            (subject, trustAnchor, entityType, knownPath) -> known.get() ? resolved : null,
+            TestJwksFetcher.noKeys(), peers)
+        .validator((candidate, previous) -> accept.get()
+            ? PeerValidation.valid(null)
+            : PeerValidation.invalid("Not yet", null, null))
+        .listeners(events.listeners())
+        .clockSettings(this.clockSettings)
+        .build();
+
+    lifecycle.get(id(LEAF));
+    accept.set(true);
+    lifecycle.resolve(id(LEAF), null);
+    known.set(false);
+    lifecycle.resolve(id(LEAF), null);
+    lifecycle.resolve(id(LEAF), null);
+    this.clock.advance(Duration.between(NOW,
+        resolved.getTrustChain().getSubjectConfiguration().getExpirationTime()));
+    new FederationPeerJobs<>(lifecycle, null, null, null, null, this.clockSettings).renew();
+
+    assertThat(events.of(PeerEvent.class)).extracting(PeerEvent::getName).containsExactly(PeerInvalidEvent.NAME,
+        PeerValidAgainEvent.NAME, PeerRetainedEvent.NAME, PeerRemovedEvent.NAME);
+    assertThat(events.of(PeerInvalidEvent.class).getFirst().getReason()).isEqualTo("Not yet");
+    assertThat(events.of(PeerRemovedEvent.class)).singleElement().satisfies(e -> {
+      assertThat(e.getReason()).isEqualTo("Expired");
+      assertThat(e.getRecord().isRetained()).isTrue();
+    });
+  }
+
+  @Test
+  void peerNotKnownIsRemoved() throws Exception {
+    final AtomicBoolean known = new AtomicBoolean(true);
+    final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
+    final EventRecorder events = new EventRecorder();
+    final FederationPeerSource<Void> source = FederationPeerSource.<Void>builder(EntityType.OPENID_RELYING_PARTY,
+            EntityTrust.of("test", this.federation.trusted(TA)),
+            (subject, trustAnchor, entityType, knownPath) -> known.get() ? resolved : null,
+            TestJwksFetcher.noKeys(), new InMemoryPeerStore<>(this.clockSettings))
+        .settings(FederationPeerSettings.builder().keepUntilExpiry(false).build())
+        .listeners(events.listeners())
+        .clockSettings(this.clockSettings)
+        .build();
+    source.get(id(LEAF));
+    known.set(false);
+    source.resolve(id(LEAF), null);
+    assertThat(events.of(PeerRemovedEvent.class)).singleElement().satisfies(e -> {
+      assertThat(e.getName()).isEqualTo(PeerRemovedEvent.NAME);
+      assertThat(e.getReason()).isEqualTo("Not known by the federation");
+      assertThat(e.getRecord().getState()).isEqualTo(PeerState.VALID);
+    });
   }
 
   private HeldTrustMark fetched() {

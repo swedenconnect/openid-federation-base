@@ -45,6 +45,8 @@ When a response is signed with a key that is not known, the resolver may have ne
 
 `loadKeys` obtains the keys of a resolver right away, instead of at its first response, for example when the application starts.
 
+Changed keys, rejected responses and failed calls to the resolver are published as events to the listeners given to the `ResolverTrustManager`, see [Events](events.html).
+
 -----
 
 Copyright &copy; 2026, [Sweden Connect](https://www.swedenconnect.se). Licensed under version 2.0 of the [Apache License](http://www.apache.org/licenses/LICENSE-2.0).

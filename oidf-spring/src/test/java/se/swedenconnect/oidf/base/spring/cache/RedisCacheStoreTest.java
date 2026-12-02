@@ -31,6 +31,9 @@ import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.cache.CacheEntry;
 import se.swedenconnect.oidf.base.cache.CacheEntryMetadata;
+import se.swedenconnect.oidf.base.event.CacheEntryUnreadableEvent;
+import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -38,6 +41,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -188,9 +193,22 @@ class RedisCacheStoreTest {
 
   @Test
   void unreadableEntryIsRemoved() {
+    final List<CacheEntryUnreadableEvent> events = new ArrayList<>();
+    final RedisCacheStore listened = new RedisCacheStore(template, null, new FederationListeners()
+        .add(CacheStoreListener.class, new CacheStoreListener() {
+          @Override
+          public void onEntryUnreadable(final @NonNull CacheEntryUnreadableEvent event) {
+            events.add(event);
+          }
+        }), this.clockSettings);
     template.opsForValue().set("oidf:k", "not an entry");
-    assertThat(this.store.get("k")).isNull();
+    assertThat(listened.get("k")).isNull();
     assertThat(template.hasKey("oidf:k")).isFalse();
+    assertThat(events).singleElement().satisfies(e -> {
+      assertThat(e.getName()).isEqualTo(CacheEntryUnreadableEvent.NAME);
+      assertThat(e.getKey()).isEqualTo("oidf:k");
+      assertThat(e.getReason()).isNotBlank();
+    });
   }
 
   @Test

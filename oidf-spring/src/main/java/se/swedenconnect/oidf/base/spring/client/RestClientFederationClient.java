@@ -38,6 +38,7 @@ import se.swedenconnect.oidf.base.client.AbstractFederationClient;
 import se.swedenconnect.oidf.base.client.AbstractFederationClientBuilder;
 import se.swedenconnect.oidf.base.client.CacheSettings;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -73,7 +74,20 @@ public class RestClientFederationClient extends AbstractFederationClient {
    */
   public RestClientFederationClient(final @NonNull RestClient restClient,
       final @Nullable CacheSettings cacheSettings) {
-    super(cacheSettings != null ? cacheSettings : CacheSettings.none());
+    this(restClient, cacheSettings, null);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param restClient the REST client, used as it is configured
+   * @param cacheSettings the cache settings, or {@code null} for no cache
+   * @param listeners the listeners, of which the client calls the
+   *     {@link se.swedenconnect.oidf.base.event.FederationClientListener}s, or {@code null} for none
+   */
+  public RestClientFederationClient(final @NonNull RestClient restClient,
+      final @Nullable CacheSettings cacheSettings, final @Nullable FederationListeners listeners) {
+    super(cacheSettings != null ? cacheSettings : CacheSettings.none(), listeners);
     this.restClient = Objects.requireNonNull(restClient, "restClient must not be null");
   }
 
@@ -257,7 +271,8 @@ public class RestClientFederationClient extends AbstractFederationClient {
         }
       }
       return new RestClientFederationClient(
-          RestClient.builder().requestFactory(configured.build(settings)).build(), this.createCacheSettings());
+          RestClient.builder().requestFactory(configured.build(settings)).build(), this.createCacheSettings(),
+          this.getListeners());
     }
 
     /**

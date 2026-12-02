@@ -17,7 +17,12 @@ package se.swedenconnect.oidf.base.cache;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.event.CacheStoreFullEvent;
+import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -41,6 +46,9 @@ import java.util.Objects;
  */
 public class InMemoryCacheStore implements CacheStore {
 
+  /** The logger. */
+  private static final Logger log = LoggerFactory.getLogger(InMemoryCacheStore.class);
+
   /** The default maximum number of entries. */
   public static final int DEFAULT_MAX_ENTRIES = 10_000;
 
@@ -58,6 +66,12 @@ public class InMemoryCacheStore implements CacheStore {
 
   /** The earliest time of the next removal of all expired entries. Guarded by {@code this}. */
   private Instant nextSweep;
+
+  /** The listeners. */
+  private final FederationListeners listeners;
+
+  /** Whether the store has dropped an entry that had not expired, and has not had room since. */
+  private boolean full;
 
   /**
    * Creates a store that uses {@link ClockSettings#defaults()} and holds at most {@value #DEFAULT_MAX_ENTRIES}
@@ -84,6 +98,21 @@ public class InMemoryCacheStore implements CacheStore {
    * @throws IllegalArgumentException if {@code maxEntries} is less than 1
    */
   public InMemoryCacheStore(final int maxEntries, final @Nullable ClockSettings clockSettings) {
+    this(maxEntries, null, clockSettings);
+  }
+
+  /**
+   * Creates a store that uses the given clock, holds at most the given number of entries, and tells the
+   * {@link CacheStoreListener}s when it becomes full.
+   *
+   * @param maxEntries the maximum number of entries
+   * @param listeners the listeners, or {@code null} for none
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
+   * @throws IllegalArgumentException if {@code maxEntries} is less than 1
+   */
+  public InMemoryCacheStore(final int maxEntries, final @Nullable FederationListeners listeners,
+      final @Nullable ClockSettings clockSettings) {
+    this.listeners = listeners != null ? listeners : new FederationListeners();
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     if (maxEntries < 1) {
       throw new IllegalArgumentException("maxEntries must be at least 1");
@@ -121,6 +150,16 @@ public class InMemoryCacheStore implements CacheStore {
       final Iterator<CacheEntry> leastRecentlyUsed = this.entries.values().iterator();
       leastRecentlyUsed.next();
       leastRecentlyUsed.remove();
+      if (!this.full) {
+        this.full = true;
+        log.warn("The in-memory cache store is full with {} entries, and drops the least recently used",
+            this.maxEntries);
+        this.listeners.publish(CacheStoreListener.class, () -> new CacheStoreFullEvent(now, this.maxEntries),
+            CacheStoreListener::onStoreFull);
+      }
+    }
+    else if (!this.entries.containsKey(key)) {
+      this.full = false;
     }
     this.entries.put(key, entry);
   }

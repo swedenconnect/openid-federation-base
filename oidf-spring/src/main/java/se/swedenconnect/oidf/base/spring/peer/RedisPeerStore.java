@@ -33,6 +33,7 @@ import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecordSerializer;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerJobLock;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerStore;
+import se.swedenconnect.oidf.base.trust.peer.store.PeerUpdate;
 
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
@@ -47,8 +48,8 @@ import java.util.function.UnaryOperator;
 
 /**
  * A {@link PeerStore} on Spring Data Redis, for a peer registry shared by several instances of an application. Spring
- * Data Redis and {@code oidf-trust} are optional dependencies of {@code oidf-spring}, and must be added by the
- * application that uses this class.
+ * Data Redis is an optional dependency of {@code oidf-spring}, and must be added by the application that uses this
+ * class.
  * <p>
  * A record is stored as the JSON written by {@link PeerRecordSerializer}, under the key
  * {@code <prefix>record:<entity identifier>}, where the prefix is by default {@value #DEFAULT_KEY_PREFIX}. The time
@@ -143,7 +144,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @throws IllegalStateException if other nodes changed the record at every attempt
    */
   @Override
-  public @Nullable PeerRecord<D> update(final @NonNull EntityID entityId,
+  public @NonNull PeerUpdate<D> update(final @NonNull EntityID entityId,
       final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
     Objects.requireNonNull(change, "change must not be null");
     final String key = this.key(entityId);
@@ -151,7 +152,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
       final Outcome<D> outcome = this.template.execute(
           connection -> this.update(new DefaultStringRedisConnection(connection), key, entityId, change), true);
       if (outcome.done()) {
-        return outcome.peer();
+        return new PeerUpdate<>(outcome.previous(), outcome.peer());
       }
       pause(attempt);
     }
@@ -193,7 +194,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @param key the Redis key
    * @param entityId the entity identifier
    * @param change the change
-   * @return whether the transaction was carried out, and the new record
+   * @return whether the transaction was carried out, the record that was replaced and the new record
    */
   private @NonNull Outcome<D> update(final @NonNull StringRedisConnection connection, final @NonNull String key,
       final @NonNull EntityID entityId, final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
@@ -218,7 +219,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
       connection.set(key, this.serializer.serialize(next), SetCondition.upsert(), Expiration.from(timeToLive));
     }
     final List<Object> result = connection.exec();
-    return new Outcome<>(result != null && !result.isEmpty(), keep ? next : null);
+    return new Outcome<>(result != null && !result.isEmpty(), current, keep ? next : null);
   }
 
   /**
@@ -281,10 +282,11 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * The outcome of an attempt to update a record.
    *
    * @param done whether the transaction was carried out
+   * @param previous the record that was replaced, or {@code null}
    * @param peer the new record, or {@code null}
    * @param <D> the type of the application's data
    */
-  private record Outcome<D>(boolean done, @Nullable PeerRecord<D> peer) {
+  private record Outcome<D>(boolean done, @Nullable PeerRecord<D> previous, @Nullable PeerRecord<D> peer) {
   }
 
 }

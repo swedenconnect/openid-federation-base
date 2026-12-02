@@ -19,7 +19,7 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 - `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, and the peer registry.
 
 
-- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, and a peer store on Spring Data Redis.
+- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, and the events of the libraries as Spring events.
 
 ## Documentation
 
@@ -36,6 +36,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 - [The Peer Registry](peer-registry.html) - Holding the peers of a Relying Party or an OpenID Provider: sources, filters, the validator and plugins, expiry, background jobs and peer stores.
 
 - [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, Entity Configurations, Subordinate Statements, trust marks and the metadata builders.
+
+- [Events](events.html) - Listening to what happens in the federation: the listener interfaces, the events of each area, the federation service monitor and the Spring events.
 
 - [Release Notes](release-notes.html)
 

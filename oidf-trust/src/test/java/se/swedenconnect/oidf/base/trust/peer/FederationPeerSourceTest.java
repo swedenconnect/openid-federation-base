@@ -29,7 +29,9 @@ import se.swedenconnect.oidf.base.keys.JwksRepresentation;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
+import se.swedenconnect.oidf.base.trust.EventRecorder;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.event.PeerUpdatedEvent;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolutionException;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolver;
 import se.swedenconnect.oidf.base.trust.peer.store.InMemoryPeerStore;
@@ -255,7 +257,7 @@ class FederationPeerSourceTest {
   void missingMetadataIsRejected() throws Exception {
     final PeerRegistry<String> registry = this.registry(new FederationPeerSource<>(EntityType.OPENID_PROVIDER,
         this.trust, null, this.resolver, TestJwksFetcher.noKeys(), new InMemoryPeerStore<>(this.clockSettings), null,
-        null, null, null, this.clockSettings), null);
+        null, null, null, null, this.clockSettings), null);
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getState()).isEqualTo(PeerState.REJECTED);
   }
 
@@ -446,7 +448,9 @@ class FederationPeerSourceTest {
   void refreshKeys() throws Exception {
     this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
     this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
-    final PeerRegistry<String> registry = this.registry(this.keysBuilder().build(), null);
+    final EventRecorder recorder = new EventRecorder();
+    final PeerRegistry<String> registry =
+        this.registry(this.keysBuilder().listeners(recorder.listeners()).build(), null);
     final PeerRecord<String> first = TestPeers.nonNull(registry.get(id(LEAF)));
     this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-2")));
 
@@ -460,6 +464,9 @@ class FederationPeerSourceTest {
     assertThat(String.valueOf(Objects.requireNonNull(refreshed.getMetadata()).getMetadata(RP))).contains("rp-2");
     assertThat(this.fetcher.calls).last().isEqualTo(JWKS_URI + " REFRESH");
     assertThat(Objects.requireNonNull(TestPeers.nonNull(registry.get(id(LEAF))).getKeys()).hasKey("rp-2")).isTrue();
+    assertThat(recorder.of(PeerUpdatedEvent.class)).singleElement()
+        .satisfies(e -> assertThat(e.getChanges()).containsExactlyInAnyOrder(PeerUpdatedEvent.Change.METADATA,
+            PeerUpdatedEvent.Change.KEYS));
   }
 
   /**

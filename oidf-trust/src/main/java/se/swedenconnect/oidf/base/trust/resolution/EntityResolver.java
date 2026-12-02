@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
@@ -96,12 +97,37 @@ public class EntityResolver {
   public EntityResolver(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
       final @Nullable TrustMarkIssuerPolicy issuerPolicy, final @Nullable TrustMarkStatusPolicy statusPolicy,
       final @Nullable TrustMarkFetchPolicy fetchPolicy, final @Nullable ClockSettings clockSettings) {
+    this(client, validator, issuerPolicy, statusPolicy, fetchPolicy, null, clockSettings);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param client the federation client
+   * @param validator the validator for the trust chains, or {@code null} for a validator with the default steps
+   * @param issuerPolicy decides which trust mark issuers are accepted, or {@code null} for a
+   *     {@link FederationTrustMarkIssuerPolicy} without additional issuers
+   * @param statusPolicy decides when the status of a trust mark is checked, or {@code null} for
+   *     {@link TrustMarkStatusPolicy#defaultPolicy()}
+   * @param fetchPolicy decides which trust marks are fetched from their issuers, or {@code null} for
+   *     {@link TrustMarkFetchPolicy#none()}
+   * @param listeners the listeners, given to the trust chain builder and the trust mark collector, and to the
+   *     validator if none is given, or {@code null} for none
+   * @param clockSettings the clock settings for the time checks, or {@code null} for
+   *     {@link ClockSettings#defaults()}
+   */
+  public EntityResolver(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
+      final @Nullable TrustMarkIssuerPolicy issuerPolicy, final @Nullable TrustMarkStatusPolicy statusPolicy,
+      final @Nullable TrustMarkFetchPolicy fetchPolicy, final @Nullable FederationListeners listeners,
+      final @Nullable ClockSettings clockSettings) {
     Objects.requireNonNull(client, "client must not be null");
-    this.builder = new TrustChainBuilder(client);
-    this.validator = validator != null ? validator : new TrustChainValidator(clockSettings);
+    this.builder = new TrustChainBuilder(client, listeners, clockSettings);
+    this.validator = validator != null
+        ? validator
+        : new TrustChainValidator(TrustChainValidator.defaultSteps(), listeners, clockSettings);
     this.metadataResolver = new MetadataResolver();
-    this.trustMarkCollector =
-        new TrustMarkCollector(client, this.validator, issuerPolicy, statusPolicy, fetchPolicy, clockSettings);
+    this.trustMarkCollector = new TrustMarkCollector(client, this.validator, issuerPolicy, statusPolicy, fetchPolicy,
+        listeners, clockSettings);
   }
 
   /**
@@ -191,6 +217,9 @@ public class EntityResolver {
     /** The trust mark fetch policy, or {@code null} for the default. */
     private @Nullable TrustMarkFetchPolicy fetchPolicy;
 
+    /** The listeners, or {@code null}. */
+    private @Nullable FederationListeners listeners;
+
     /**
      * Constructor.
      *
@@ -260,13 +289,24 @@ public class EntityResolver {
     }
 
     /**
+     * Sets the listeners, of which the resolver calls the trust chain and trust mark listeners. Default is none.
+     *
+     * @param listeners the listeners, or {@code null} for none
+     * @return this builder
+     */
+    public @NonNull Builder listeners(final @Nullable FederationListeners listeners) {
+      this.listeners = listeners;
+      return this;
+    }
+
+    /**
      * Builds the resolver.
      *
      * @return the resolver
      */
     public @NonNull EntityResolver build() {
       return new EntityResolver(this.client, this.validator, this.issuerPolicy, this.statusPolicy, this.fetchPolicy,
-          this.clockSettings);
+          this.listeners, this.clockSettings);
     }
   }
 

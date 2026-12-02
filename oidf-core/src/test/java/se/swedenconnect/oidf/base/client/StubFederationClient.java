@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.client;
 
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import java.io.IOException;
 import java.net.URI;
@@ -46,6 +47,14 @@ class StubFederationClient extends AbstractFederationClient {
 
   StubFederationClient(final CacheSettings cacheSettings) {
     super(cacheSettings);
+  }
+
+  StubFederationClient(final CacheSettings cacheSettings, final FederationListeners listeners) {
+    super(cacheSettings, listeners);
+  }
+
+  void respond(final URI uri, final int status, final String body) {
+    this.responses.put(uri, new HttpResult(status, "application/json", body));
   }
 
   /**

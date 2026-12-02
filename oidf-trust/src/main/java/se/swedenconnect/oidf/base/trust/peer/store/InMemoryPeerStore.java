@@ -46,13 +46,15 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 /**
  * A {@link PeerStore} that keeps the records in memory, for an application that runs on one node.
  * <p>
- * Updates are atomic. A record whose removal time has passed is removed when it is read or updated. The number of
- * not-found records is limited, since anyone can make the registry look up made-up entity identifiers: when the limit
+ * Updates are atomic. A record whose removal time has passed is not given when it is read, and is removed when it is
+ * updated, which the renewal of the registry does, so that the removal gives an event. The number of not-found records
+ * is limited, since anyone can make the registry look up made-up entity identifiers: when the limit
  * is reached, the oldest not-found record is dropped, which only costs a new resolution if the same identifier comes
  * again. Records in the other states are never dropped for size, since they are bounded by the entities of the
  * federation.
@@ -144,21 +146,19 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
   public @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) {
     Objects.requireNonNull(entityId, "entityId must not be null");
     final PeerRecord<D> peer = this.records.get(entityId);
-    if (peer != null && peer.isRemovable(this.clockSettings.now())) {
-      this.update(entityId, current -> current);
-      return null;
-    }
-    return peer;
+    return peer != null && peer.isRemovable(this.clockSettings.now()) ? null : peer;
   }
 
   /** {@inheritDoc} */
   @Override
-  public @Nullable PeerRecord<D> update(final @NonNull EntityID entityId,
+  public @NonNull PeerUpdate<D> update(final @NonNull EntityID entityId,
       final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
     Objects.requireNonNull(entityId, "entityId must not be null");
     Objects.requireNonNull(change, "change must not be null");
     final Instant now = this.clockSettings.now();
+    final AtomicReference<@Nullable PeerRecord<D>> replaced = new AtomicReference<>();
     final PeerRecord<D> updated = this.records.compute(entityId, (id, current) -> {
+      replaced.set(current);
       final PeerRecord<D> next = change.apply(current != null && !current.isRemovable(now) ? current : null);
       if (next != null && !entityId.equals(next.getEntityId())) {
         throw new IllegalArgumentException("A record for %s was given for %s".formatted(next.getEntityId(), id));
@@ -167,7 +167,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
     });
     this.changed.set(true);
     this.trackNotFound(entityId, updated);
-    return updated;
+    return new PeerUpdate<>(replaced.get(), updated);
   }
 
   /** {@inheritDoc} */

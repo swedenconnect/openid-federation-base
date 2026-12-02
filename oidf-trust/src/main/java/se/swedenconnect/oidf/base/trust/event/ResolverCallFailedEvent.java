@@ -1,0 +1,109 @@
+/*
+ * Copyright 2026 Sweden Connect
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package se.swedenconnect.oidf.base.trust.event;
+
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.event.FederationEvent;
+
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * Published by the federation resolver client when its call to the resolver fails with an error response, an invalid
+ * response, a timeout or a connection error. An answer that the subject is not known is not a failure.
+ *
+ * @author Martin Lindström
+ */
+public class ResolverCallFailedEvent extends FederationEvent {
+
+  /** The name of the event type. */
+  public static final String NAME = "federation_resolver_call_failed";
+
+  /** The resolver. */
+  private final EntityID resolver;
+
+  /** The subject asked about. */
+  private final EntityID subject;
+
+  /** The Trust Anchor asked for. */
+  private final EntityID trustAnchor;
+
+  /** What went wrong. */
+  private final FetchError error;
+
+  /**
+   * Constructor.
+   *
+   * @param time when the call failed
+   * @param resolver the resolver
+   * @param subject the subject asked about
+   * @param trustAnchor the Trust Anchor asked for
+   * @param error what went wrong
+   */
+  public ResolverCallFailedEvent(final @NonNull Instant time, final @NonNull EntityID resolver,
+      final @NonNull EntityID subject, final @NonNull EntityID trustAnchor, final @NonNull FetchError error) {
+    super(time);
+    this.resolver = Objects.requireNonNull(resolver, "resolver must not be null");
+    this.subject = Objects.requireNonNull(subject, "subject must not be null");
+    this.trustAnchor = Objects.requireNonNull(trustAnchor, "trustAnchor must not be null");
+    this.error = Objects.requireNonNull(error, "error must not be null");
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public @NonNull String getName() {
+    return NAME;
+  }
+
+  /**
+   * Gets the resolver.
+   *
+   * @return the entity identifier
+   */
+  public @NonNull EntityID getResolver() {
+    return this.resolver;
+  }
+
+  /**
+   * Gets the subject asked about.
+   *
+   * @return the entity identifier
+   */
+  public @NonNull EntityID getSubject() {
+    return this.subject;
+  }
+
+  /**
+   * Gets the Trust Anchor asked for.
+   *
+   * @return the entity identifier
+   */
+  public @NonNull EntityID getTrustAnchor() {
+    return this.trustAnchor;
+  }
+
+  /**
+   * Gets what went wrong.
+   *
+   * @return the error
+   */
+  public @NonNull FetchError getError() {
+    return this.error;
+  }
+
+}

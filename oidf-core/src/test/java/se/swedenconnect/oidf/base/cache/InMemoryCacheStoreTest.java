@@ -15,12 +15,18 @@
  */
 package se.swedenconnect.oidf.base.cache;
 
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.event.CacheStoreFullEvent;
+import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -108,6 +114,33 @@ class InMemoryCacheStoreTest {
     small.put("c", this.entry("w", 600));
     assertThat(small.size()).isEqualTo(2);
     assertThat(small.get("a")).isNotNull();
+  }
+
+  @Test
+  void fullStoreTellsTheListenersOnce() {
+    final List<CacheStoreFullEvent> events = new ArrayList<>();
+    final FederationListeners listeners = new FederationListeners()
+        .add(CacheStoreListener.class, new CacheStoreListener() {
+          @Override
+          public void onStoreFull(final @NonNull CacheStoreFullEvent event) {
+            events.add(event);
+          }
+        });
+    final InMemoryCacheStore small = new InMemoryCacheStore(2, listeners, this.clockSettings);
+    small.put("a", this.entry("v", 600));
+    small.put("b", this.entry("v", 600));
+    small.put("c", this.entry("v", 600));
+    small.put("d", this.entry("v", 600));
+    assertThat(events).singleElement().satisfies(e -> {
+      assertThat(e.getName()).isEqualTo(CacheStoreFullEvent.NAME);
+      assertThat(e.getMaxEntries()).isEqualTo(2);
+      assertThat(e.getTime()).isEqualTo(NOW);
+    });
+
+    small.remove("d");
+    small.put("e", this.entry("v", 600));
+    small.put("f", this.entry("v", 600));
+    assertThat(events).hasSize(2);
   }
 
   @Test

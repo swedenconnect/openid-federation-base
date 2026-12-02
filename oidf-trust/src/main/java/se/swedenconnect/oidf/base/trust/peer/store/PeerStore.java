@@ -52,10 +52,11 @@ public interface PeerStore<D> {
    *
    * @param entityId the entity identifier
    * @param change gives the new record from the current one
-   * @return the new record, or {@code null} if the record was removed
+   * @return the record that was replaced, as it was stored, and the new record, or {@code null} if the record was
+   *     removed
    * @throws IllegalArgumentException if the function gives a record for another entity
    */
-  @Nullable PeerRecord<D> update(final @NonNull EntityID entityId,
+  @NonNull PeerUpdate<D> update(final @NonNull EntityID entityId,
       final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change);
 
   /**

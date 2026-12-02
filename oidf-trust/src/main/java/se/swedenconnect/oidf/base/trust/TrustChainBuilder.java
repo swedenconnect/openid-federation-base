@@ -20,6 +20,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FetchError;
@@ -29,8 +30,12 @@ import se.swedenconnect.oidf.base.builder.SubordinateStatementBuilder;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.client.FederationEndpoint;
 import se.swedenconnect.oidf.base.client.SubordinateListingFilter;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
+import se.swedenconnect.oidf.base.trust.event.NoTrustChainEvent;
+import se.swedenconnect.oidf.base.trust.event.TrustChainListener;
+import se.swedenconnect.oidf.base.trust.event.TrustChainRequestLimitEvent;
 import se.swedenconnect.oidf.base.trust.validation.ConstraintsCheck;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidationException;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
@@ -90,13 +95,35 @@ public class TrustChainBuilder {
   /** The federation client. */
   private final FederationClient client;
 
+  /** The listeners. */
+  private final FederationListeners listeners;
+
+  /** The clock settings. */
+  private final ClockSettings clockSettings;
+
   /**
    * Constructor.
    *
    * @param client the federation client
    */
   public TrustChainBuilder(final @NonNull FederationClient client) {
+    this(client, null, null);
+  }
+
+  /**
+   * Constructor for a builder that tells the {@link TrustChainListener}s when a build stops at the request limit, and
+   * when no chain is found.
+   *
+   * @param client the federation client
+   * @param listeners the listeners, or {@code null} for none
+   * @param clockSettings the clock settings for the time of the events, or {@code null} for
+   *     {@link ClockSettings#defaults()}
+   */
+  public TrustChainBuilder(final @NonNull FederationClient client, final @Nullable FederationListeners listeners,
+      final @Nullable ClockSettings clockSettings) {
     this.client = Objects.requireNonNull(client, "client must not be null");
+    this.listeners = listeners != null ? listeners : new FederationListeners();
+    this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
   }
 
   /**
@@ -190,8 +217,17 @@ public class TrustChainBuilder {
         limitReached = true;
         log.info("Building trust chains for '{}' stopped after {} requests, {} chain(s) found", this.subject,
             this.requests, this.chains.size());
+        TrustChainBuilder.this.listeners.publish(TrustChainListener.class,
+            () -> new TrustChainRequestLimitEvent(TrustChainBuilder.this.clockSettings.now(), this.subject,
+                this.options.getTrustAnchors(), this.chains.size()),
+            TrustChainListener::onRequestLimitReached);
       }
       if (this.chains.isEmpty()) {
+        final boolean limit = limitReached;
+        TrustChainBuilder.this.listeners.publish(TrustChainListener.class,
+            () -> new NoTrustChainEvent(TrustChainBuilder.this.clockSettings.now(), this.subject,
+                this.options.getTrustAnchors(), this.failures, limit),
+            TrustChainListener::onNoTrustChain);
         throw new TrustChainException("No trust chain found for %s to any of %s%s".formatted(this.subject,
             this.options.getTrustAnchors(), limitReached ? " before the request limit was reached" : ""),
             this.failures, limitReached);

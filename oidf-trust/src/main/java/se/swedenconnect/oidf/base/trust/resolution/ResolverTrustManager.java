@@ -26,7 +26,9 @@ import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
+import se.swedenconnect.oidf.base.LibraryVersion;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
@@ -37,9 +39,12 @@ import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
 import se.swedenconnect.oidf.base.trust.TrustChainBuilder;
 import se.swedenconnect.oidf.base.trust.TrustChainException;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
+import se.swedenconnect.oidf.base.trust.event.FederationResolverListener;
+import se.swedenconnect.oidf.base.trust.event.ResolverKeysChangedEvent;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidationException;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
+import java.io.Serial;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -47,7 +52,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Knows the keys that federation resolvers sign their resolve responses with (OpenID Federation 1.0, Section
@@ -102,6 +110,9 @@ public class ResolverTrustManager {
   /** The keys found for each resolver, beyond the configured and trusted ones. */
   private final Map<EntityID, FoundKeys> found = new ConcurrentHashMap<>();
 
+  /** The listeners. */
+  private final FederationListeners listeners;
+
   /**
    * Constructor.
    *
@@ -115,10 +126,31 @@ public class ResolverTrustManager {
   public ResolverTrustManager(final @NonNull FederationClient client,
       final @Nullable Collection<TrustedEntity> configuredResolvers, final @Nullable TrustChainValidator validator,
       final @Nullable ClockSettings clockSettings) {
+    this(client, configuredResolvers, validator, null, clockSettings);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param client the federation client
+   * @param configuredResolvers resolvers whose keys are configured, or {@code null} for none
+   * @param validator the validator for the resolvers' trust chains, or {@code null} for a validator with the default
+   *     steps
+   * @param listeners the listeners, of which the manager calls the {@link FederationResolverListener}s, and the
+   *     builder and validator it creates the trust chain listeners, or {@code null} for none
+   * @param clockSettings the clock settings for the time checks, or {@code null} for {@link ClockSettings#defaults()}
+   * @throws IllegalArgumentException if a resolver is configured twice
+   */
+  public ResolverTrustManager(final @NonNull FederationClient client,
+      final @Nullable Collection<TrustedEntity> configuredResolvers, final @Nullable TrustChainValidator validator,
+      final @Nullable FederationListeners listeners, final @Nullable ClockSettings clockSettings) {
     this.client = Objects.requireNonNull(client, "client must not be null");
-    this.builder = new TrustChainBuilder(client);
+    this.listeners = listeners != null ? listeners : new FederationListeners();
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
-    this.validator = validator != null ? validator : new TrustChainValidator(this.clockSettings);
+    this.builder = new TrustChainBuilder(client, this.listeners, this.clockSettings);
+    this.validator = validator != null
+        ? validator
+        : new TrustChainValidator(TrustChainValidator.defaultSteps(), this.listeners, this.clockSettings);
     this.verifier = new FederationJwtVerifier(this.clockSettings);
     final Map<EntityID, TrustedEntity> resolvers = new LinkedHashMap<>();
     for (final TrustedEntity resolver : configuredResolvers != null ? configuredResolvers : List.<TrustedEntity>of()) {
@@ -144,7 +176,7 @@ public class ResolverTrustManager {
     Objects.requireNonNull(resolver, "resolver must not be null");
     Objects.requireNonNull(entityTrust, "entityTrust must not be null");
     if (this.anchorKeys(resolver, entityTrust) == null && this.validChainKeys(resolver) == null) {
-      this.found.put(resolver, this.buildChain(resolver, entityTrust));
+      this.store(resolver, this.buildChain(resolver, entityTrust), ResolverKeysChangedEvent.Source.TRUST_CHAIN);
     }
   }
 
@@ -174,10 +206,62 @@ public class ResolverTrustManager {
     final JWKSet renewed = this.renew(resolver, trustAnchor, entityTrust, response);
     if (renewed.getKeyByKeyId(kid) == null) {
       log.warn("The resolve response from {} is signed with kid {}, which is not a key of the resolver", resolver, kid);
-      throw new FederationValidationException(
+      throw new UnknownKeyException(
           "The resolve response from %s is signed with an unknown key (kid %s)".formatted(resolver, kid));
     }
     this.verifier.verify(response, renewed);
+  }
+
+  /**
+   * Stores keys found for a resolver, and tells the {@link FederationResolverListener}s if they differ from the keys
+   * held before.
+   *
+   * @param resolver the resolver
+   * @param keys the keys
+   * @param source how the keys were obtained
+   */
+  private void store(final @NonNull EntityID resolver, final @NonNull FoundKeys keys,
+      final ResolverKeysChangedEvent.@NonNull Source source) {
+    final FoundKeys previous = this.found.put(resolver, keys);
+    final Set<String> previousKeyIds = previous != null ? keyIds(previous.keys()) : Set.of();
+    final Set<String> keyIds = keyIds(keys.keys());
+    if (!previousKeyIds.equals(keyIds)) {
+      log.info("The keys of the resolver {} are now {}, before {}", resolver, keyIds, previousKeyIds);
+      this.listeners.publish(FederationResolverListener.class,
+          () -> new ResolverKeysChangedEvent(this.clockSettings.now(), resolver, source, previousKeyIds, keyIds),
+          FederationResolverListener::onResolverKeysChanged);
+    }
+  }
+
+  /**
+   * Gives the key identifiers of a JWK Set.
+   *
+   * @param jwks the JWK Set
+   * @return the key identifiers, without keys that have none
+   */
+  private static @NonNull Set<String> keyIds(final @NonNull JWKSet jwks) {
+    return jwks.getKeys().stream()
+        .map(JWK::getKeyID)
+        .filter(Objects::nonNull)
+        .collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  /**
+   * Gets the clock settings, for the time of the events of the resolver client.
+   *
+   * @return the clock settings
+   */
+  @NonNull ClockSettings getClockSettings() {
+    return this.clockSettings;
+  }
+
+  /**
+   * Gets the listeners, which the resolver client also calls.
+   *
+   * @return the listeners
+   */
+  @NonNull FederationListeners getListeners() {
+    return this.listeners;
   }
 
   /**
@@ -217,14 +301,16 @@ public class ResolverTrustManager {
     final JWKSet anchor = this.anchorKeys(resolver, entityTrust);
     if (anchor != null) {
       final FoundKeys keys = this.fromEntityConfiguration(resolver, anchor);
-      this.found.put(resolver, keys);
+      this.store(resolver, keys, ResolverKeysChangedEvent.Source.ENTITY_CONFIGURATION);
       return merge(anchor, keys.keys());
     }
     FoundKeys keys = this.fromHeaderChain(resolver, trustAnchor, entityTrust, response);
+    ResolverKeysChangedEvent.Source source = ResolverKeysChangedEvent.Source.HEADER_CHAIN;
     if (keys == null) {
       keys = this.buildChain(resolver, entityTrust);
+      source = ResolverKeysChangedEvent.Source.TRUST_CHAIN;
     }
-    this.found.put(resolver, keys);
+    this.store(resolver, keys, source);
     return keys.keys();
   }
 
@@ -370,6 +456,25 @@ public class ResolverTrustManager {
    * @param expirationTime when the statement or chain they come from expires
    */
   private record FoundKeys(@NonNull JWKSet keys, @NonNull Instant expirationTime) {
+  }
+
+  /**
+   * A resolve response signed with a key that is not the resolver's.
+   */
+  static final class UnknownKeyException extends FederationValidationException {
+
+    /** For serialization. */
+    @Serial
+    private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
+
+    /**
+     * Constructor.
+     *
+     * @param message the message
+     */
+    UnknownKeyException(final @NonNull String message) {
+      super(message);
+    }
   }
 
 }
