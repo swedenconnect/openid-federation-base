@@ -27,8 +27,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The endpoints of a {@link FederationClient}, used to set the cache mode per endpoint and to find an endpoint in the
- * federation entity metadata of an Entity Configuration.
+ * The endpoints of a {@link FederationClient} and a {@link JwksFetcher}, used to set the cache mode per endpoint and to
+ * find an endpoint in the federation entity metadata of an Entity Configuration.
  *
  * @author Martin Lindström
  */
@@ -56,12 +56,18 @@ public enum FederationEndpoint {
   RESOLVE("federation_resolve_endpoint"),
 
   /** The historical keys endpoint. */
-  HISTORICAL_KEYS("federation_historical_keys_endpoint");
+  HISTORICAL_KEYS("federation_historical_keys_endpoint"),
+
+  /** A {@code jwks_uri} in the metadata of an Entity Type other than {@code federation_entity}. */
+  JWKS_URI(null),
+
+  /** A {@code signed_jwks_uri} in the metadata of an Entity Type other than {@code federation_entity}. */
+  SIGNED_JWKS_URI(null);
 
   /** The entity type of the metadata holding the endpoints. */
   private static final String FEDERATION_ENTITY = "federation_entity";
 
-  /** The name of the endpoint in the federation entity metadata, or {@code null} for the Entity Configuration. */
+  /** The name of the endpoint in the federation entity metadata, or {@code null} for one not published there. */
   private final @Nullable String metadataParameter;
 
   /**
@@ -76,7 +82,8 @@ public enum FederationEndpoint {
   /**
    * Gives the name of the endpoint in the federation entity metadata (OpenID Federation 1.0, Section 5.1.1).
    *
-   * @return the name, or {@code null} for the Entity Configuration, which is not published in metadata
+   * @return the name, or {@code null} for the Entity Configuration and the JWK Set URLs, which are not published in
+   *     federation entity metadata
    */
   public @Nullable String getMetadataParameter() {
     return this.metadataParameter;
@@ -95,13 +102,14 @@ public enum FederationEndpoint {
    * @return the URL of the endpoint
    * @throws FederationFetchException with {@link FetchError.Type#NO_ENDPOINT} if the entity publishes no usable
    *     endpoint
-   * @throws IllegalStateException for {@link #ENTITY_CONFIGURATION}, which is not published in metadata
+   * @throws IllegalStateException for {@link #ENTITY_CONFIGURATION}, {@link #JWKS_URI} and {@link #SIGNED_JWKS_URI},
+   *     which are not published in federation entity metadata
    */
   public @NonNull URI getEndpointUri(final @NonNull EntityConfigurationJwt entityConfiguration)
       throws FederationFetchException {
     Objects.requireNonNull(entityConfiguration, "entityConfiguration must not be null");
     if (this.metadataParameter == null) {
-      throw new IllegalStateException("The Entity Configuration is not an endpoint in metadata");
+      throw new IllegalStateException("%s is not an endpoint in federation entity metadata".formatted(this));
     }
     final Map<String, Object> metadata = entityConfiguration.getClaimsSet().getMetadata(FEDERATION_ENTITY);
     final Object value = metadata != null ? metadata.get(this.metadataParameter) : null;

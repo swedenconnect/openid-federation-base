@@ -15,6 +15,8 @@
  */
 package se.swedenconnect.oidf.base.client;
 
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
@@ -36,6 +38,7 @@ import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
+import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
@@ -51,6 +54,7 @@ import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,7 +96,7 @@ import java.util.stream.Collectors;
  *
  * @author Martin Lindström
  */
-public abstract class AbstractFederationClient implements FederationClient {
+public abstract class AbstractFederationClient implements FederationClient, JwksFetcher {
 
   /** The logger. */
   private static final Logger log = LoggerFactory.getLogger(AbstractFederationClient.class);
@@ -120,6 +124,9 @@ public abstract class AbstractFederationClient implements FederationClient {
 
   /** The content type of listings. */
   private static final String JSON_CONTENT_TYPE = "application/json";
+
+  /** The content type of a JWK Set (RFC 7517, Section 8.5.1). */
+  private static final String JWK_SET_JSON_CONTENT_TYPE = "application/jwk-set+json";
 
   /**
    * The response of an HTTP call.
@@ -166,7 +173,9 @@ public abstract class AbstractFederationClient implements FederationClient {
       @NonNull FederationFetchCache<TrustMarkStatusResponseJwt> trustMarkStatusResponses,
       @NonNull FederationFetchCache<ResolveResponseJwt> resolveResponses,
       @NonNull FederationFetchCache<List<EntityID>> entityIdLists,
-      @NonNull FederationFetchCache<HistoricalKeysJwt> historicalKeys) {
+      @NonNull FederationFetchCache<HistoricalKeysJwt> historicalKeys,
+      @NonNull FederationFetchCache<JWKSet> jwkSets,
+      @NonNull FederationFetchCache<SignedJwksJwt> signedJwkSets) {
 
     /**
      * Creates the caches.
@@ -181,7 +190,9 @@ public abstract class AbstractFederationClient implements FederationClient {
           FederationFetchCache.trustMarkStatusResponses(store, clockSettings),
           FederationFetchCache.resolveResponses(store, clockSettings),
           FederationFetchCache.entityIdLists(store, clockSettings),
-          FederationFetchCache.historicalKeys(store, clockSettings));
+          FederationFetchCache.historicalKeys(store, clockSettings),
+          FederationFetchCache.jwkSets(store, clockSettings),
+          FederationFetchCache.signedJwkSets(store, clockSettings));
     }
   }
 
@@ -394,6 +405,37 @@ public abstract class AbstractFederationClient implements FederationClient {
   @Override
   public @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityID entityId) throws FederationFetchException {
     return this.historicalKeys(this.lookupEntityConfiguration(entityId));
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The response must be a JWK Set of public keys. It is cached for {@link CacheSettings#jwksTimeToLive()}.
+   * </p>
+   */
+  @Override
+  public @NonNull JWKSet jwks(final @NonNull URI jwksUri, final @Nullable CacheMode cacheMode)
+      throws FederationFetchException {
+    final URI uri = checkEndpoint(jwksUri);
+    return this.cached(FederationEndpoint.JWKS_URI, cacheMode, uri.toString(), Caches::jwkSets,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE, JWK_SET_JSON_CONTENT_TYPE),
+            AbstractFederationClient::parsePublicJwkSet),
+        value -> this.jwksExpirationTime(null), cached -> true);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * It is cached until the earlier of its {@code exp} and {@link CacheSettings#jwksTimeToLive()}.
+   * </p>
+   */
+  @Override
+  public @NonNull SignedJwksJwt signedJwks(final @NonNull URI signedJwksUri, final @Nullable CacheMode cacheMode)
+      throws FederationFetchException {
+    final URI uri = checkEndpoint(signedJwksUri);
+    return this.cached(FederationEndpoint.SIGNED_JWKS_URI, cacheMode, uri.toString(), Caches::signedJwkSets,
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JWK_SET_CONTENT_TYPE), SignedJwksJwt::parse),
+        value -> this.jwksExpirationTime(value.getExpirationTime()), cached -> true);
   }
 
   /**
@@ -806,7 +848,8 @@ public abstract class AbstractFederationClient implements FederationClient {
       refreshTime = lastFetched.plus(this.cacheSettings.refreshPeriod());
     }
     else {
-      final Instant start = value instanceof final AbstractFederationJwt jwt && jwt.getExpirationTime() != null
+      final Instant start = value instanceof final AbstractFederationJwt jwt && jwt.getIssueTime() != null
+          && expirationTime.equals(jwt.getExpirationTime())
           ? jwt.getIssueTime()
           : lastFetched;
       final long lifetime = Math.max(0, Duration.between(start, expirationTime).toMillis());
@@ -814,6 +857,41 @@ public abstract class AbstractFederationClient implements FederationClient {
     }
     final Instant earliest = lastFetched.plus(this.cacheSettings.retryDelay());
     return !now.isBefore(refreshTime.isAfter(earliest) ? refreshTime : earliest);
+  }
+
+  /**
+   * Gives the expiration time of a JWK Set fetched now: the earlier of its own expiration time, if any, and the time
+   * to live of JWK Sets.
+   *
+   * @param expirationTime the expiration time of the JWK Set, or {@code null}
+   * @return the expiration time in the cache
+   */
+  private @NonNull Instant jwksExpirationTime(final @Nullable Instant expirationTime) {
+    final Instant limit = this.cacheSettings.clockSettings().now().plus(this.cacheSettings.jwksTimeToLive());
+    return expirationTime != null && expirationTime.isBefore(limit) ? expirationTime : limit;
+  }
+
+  /**
+   * Parses a JWK Set that must hold public keys only.
+   *
+   * @param body the response
+   * @return the JWK Set
+   * @throws FederationValidationException if the response is not a JWK Set, or holds a private key
+   */
+  private static @NonNull JWKSet parsePublicJwkSet(final @NonNull String body) throws FederationValidationException {
+    final JWKSet jwkSet;
+    try {
+      jwkSet = JWKSet.parse(body);
+    }
+    catch (final ParseException e) {
+      throw new FederationValidationException("Not a JWK Set: " + e.getMessage(), e);
+    }
+    for (final JWK key : jwkSet.getKeys()) {
+      if (key.isPrivate()) {
+        throw new FederationValidationException("The JWK Set holds a private key (kid %s)".formatted(key.getKeyID()));
+      }
+    }
+    return jwkSet;
   }
 
   /**
@@ -946,12 +1024,12 @@ public abstract class AbstractFederationClient implements FederationClient {
    *
    * @param uri the URL, for messages
    * @param call the call
-   * @param contentType the content type that the specification gives for the response
+   * @param contentTypes the content types that the specifications give for the response
    * @return the body
    * @throws FederationFetchException if the call fails, the status is not 200 or the body is empty
    */
-  private @NonNull String call(final @NonNull URI uri, final @NonNull HttpCall call, final @NonNull String contentType)
-      throws FederationFetchException {
+  private @NonNull String call(final @NonNull URI uri, final @NonNull HttpCall call,
+      final @NonNull String... contentTypes) throws FederationFetchException {
     log.debug("Calling {}", uri);
     final HttpResult result;
     try {
@@ -965,8 +1043,9 @@ public abstract class AbstractFederationClient implements FederationClient {
     if (result.status() != 200) {
       throw new FederationFetchException(httpStatusError(uri, result));
     }
-    if (!isMediaType(result.contentType(), contentType)) {
-      log.warn("Response from {} has Content-Type {}, expected {}", uri, result.contentType(), contentType);
+    if (Arrays.stream(contentTypes).noneMatch(contentType -> isMediaType(result.contentType(), contentType))) {
+      log.warn("Response from {} has Content-Type {}, expected {}", uri, result.contentType(),
+          String.join(" or ", contentTypes));
     }
     if (result.body() == null || result.body().isBlank()) {
       throw new FederationFetchException(FetchError.invalidResponse("Empty response from %s".formatted(uri)));
@@ -1133,7 +1212,7 @@ public abstract class AbstractFederationClient implements FederationClient {
    * A view of the client where all calls use one cache mode. The shortcut methods look up Entity Configurations as
    * the client does, and use the cache mode of the view for the last request.
    */
-  private final class CacheModeClient implements FederationClient {
+  private final class CacheModeClient implements FederationClient, JwksFetcher {
 
     /** The cache mode. */
     private final CacheMode cacheMode;
@@ -1254,6 +1333,24 @@ public abstract class AbstractFederationClient implements FederationClient {
     public @NonNull HistoricalKeysJwt historicalKeys(final @NonNull EntityID entityId)
         throws FederationFetchException {
       return this.historicalKeys(AbstractFederationClient.this.lookupEntityConfiguration(entityId));
+    }
+
+    /**
+     * Fetches a JWK Set with the cache mode of this client, unless another is given.
+     */
+    @Override
+    public @NonNull JWKSet jwks(final @NonNull URI jwksUri, final @Nullable CacheMode cacheMode)
+        throws FederationFetchException {
+      return AbstractFederationClient.this.jwks(jwksUri, cacheMode != null ? cacheMode : this.cacheMode);
+    }
+
+    /**
+     * Fetches a signed JWK Set with the cache mode of this client, unless another is given.
+     */
+    @Override
+    public @NonNull SignedJwksJwt signedJwks(final @NonNull URI signedJwksUri, final @Nullable CacheMode cacheMode)
+        throws FederationFetchException {
+      return AbstractFederationClient.this.signedJwks(signedJwksUri, cacheMode != null ? cacheMode : this.cacheMode);
     }
 
     /** {@inheritDoc} */

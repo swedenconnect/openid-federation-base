@@ -194,4 +194,14 @@ public class ResolveResponseJwt extends AbstractFederationJwt {
     return Collections.unmodifiableList(result);
   }
 
+  /**
+   * Gets the {@code iat} claim, which is required in this statement type.
+   *
+   * @return the issue time
+   */
+  @Override
+  public @NonNull Instant getIssueTime() {
+    return Objects.requireNonNull(super.getIssueTime(), "iat is validated when parsed");
+  }
+
 }

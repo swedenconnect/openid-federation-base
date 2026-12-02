@@ -20,9 +20,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The application's check of a peer, and the place where it attaches its own data to the peer. For example, an
- * OpenID Provider checks a Relying Party's metadata against its own rules, and fetches and keeps the keys at its
- * {@code jwks_uri}. The validator runs after the filters, each time a federation peer is resolved, and when a source
- * of configured peers loads them.
+ * OpenID Provider checks that a Relying Party's redirect URIs follow its own rules. The validator sees the effective
+ * metadata with the keys resolved. It runs after the filters, each time a federation peer is resolved or its keys
+ * change, and when a configured peer is read for the first time or its keys change.
  *
  * @param <D> the type of the application's data
  * @author Martin Lindström

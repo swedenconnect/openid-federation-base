@@ -22,6 +22,9 @@ import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkDelegationClaimsSet;
 
+import java.time.Instant;
+import java.util.Objects;
+
 /**
  * A Trust Mark delegation JWT (OpenID Federation 1.0, Section 7.2.1), issued by the owner of a trust mark type to allow
  * another entity to issue trust marks of that type. The Nimbus SDK has no class for it.
@@ -87,6 +90,16 @@ public class TrustMarkDelegationJwt extends AbstractFederationJwt {
    */
   public @NonNull String getTrustMarkType() {
     return this.claimsSet.getTrustMarkType();
+  }
+
+  /**
+   * Gets the {@code iat} claim, which is required in this statement type.
+   *
+   * @return the issue time
+   */
+  @Override
+  public @NonNull Instant getIssueTime() {
+    return Objects.requireNonNull(super.getIssueTime(), "iat is validated when parsed");
   }
 
 }

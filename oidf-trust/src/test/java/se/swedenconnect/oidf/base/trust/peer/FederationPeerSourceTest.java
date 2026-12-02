@@ -15,6 +15,8 @@
  */
 package se.swedenconnect.oidf.base.trust.peer;
 
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
@@ -22,6 +24,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.keys.EntityJwks;
+import se.swedenconnect.oidf.base.keys.JwksRepresentation;
+import se.swedenconnect.oidf.base.keys.JwksResolver;
+import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolutionException;
@@ -32,15 +38,18 @@ import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -63,11 +72,19 @@ class FederationPeerSourceTest {
 
   private static final EntityType RP = EntityType.OPENID_RELYING_PARTY;
 
+  private static final URI JWKS_URI = URI.create(LEAF + "/jwks.json");
+
+  private static final URI SIGNED_JWKS_URI = URI.create(LEAF + "/jwks.jose");
+
   private final TestPeers.MovableClock clock = new TestPeers.MovableClock();
 
   private final ClockSettings clockSettings = ClockSettings.defaults().withClock(this.clock);
 
   private final ScriptedResolver resolver = new ScriptedResolver();
+
+  private final TestJwksFetcher fetcher = new TestJwksFetcher();
+
+  private final AtomicReference<Map<String, Object>> keyParameters = new AtomicReference<>(Map.of());
 
   private TestFederation federation;
 
@@ -237,8 +254,8 @@ class FederationPeerSourceTest {
   @Test
   void missingMetadataIsRejected() throws Exception {
     final PeerRegistry<String> registry = this.registry(new FederationPeerSource<>(EntityType.OPENID_PROVIDER,
-        this.trust, null, this.resolver, new InMemoryPeerStore<>(this.clockSettings), null, null, null, null,
-        this.clockSettings), null);
+        this.trust, null, this.resolver, TestJwksFetcher.noKeys(), new InMemoryPeerStore<>(this.clockSettings), null,
+        null, null, null, this.clockSettings), null);
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getState()).isEqualTo(PeerState.REJECTED);
   }
 
@@ -320,11 +337,129 @@ class FederationPeerSourceTest {
 
   private FederationPeerSource.Builder<String> builder() {
     return FederationPeerSource.<String>builder(RP, this.trust, this.resolver,
-        new InMemoryPeerStore<>(this.clockSettings)).clockSettings(this.clockSettings);
+        this.fetcher.resolver(this.clockSettings), new InMemoryPeerStore<>(this.clockSettings))
+        .clockSettings(this.clockSettings);
+  }
+
+  /**
+   * A builder whose plugin adds the key parameters of {@link #keyParameters} to the metadata.
+   */
+  private FederationPeerSource.Builder<String> keysBuilder() {
+    return this.builder().plugin((entityId, resolved, current) -> {
+      final Map<String, Object> rp = new LinkedHashMap<>(Objects.requireNonNull(current.metadata().getMetadata(RP)));
+      rp.putAll(this.keyParameters.get());
+      return new PeerChanges(ResolvedMetadata.of(Map.of(RP.getValue(), rp)), current.trustMarkTypes());
+    });
   }
 
   private PeerRegistry<String> registry(final FederationPeerSource<String> source, final @Nullable PeerFilter filter) {
     return new PeerRegistry<>(List.of(source), filter, this.clockSettings);
+  }
+
+  @Test
+  void noKeysPublished() throws Exception {
+    final PeerRecord<String> peer = TestPeers.nonNull(this.registry(this.builder().build(), null).get(id(LEAF)));
+    assertThat(peer.getKeys()).isNull();
+    assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(RP)).doesNotContainKey("jwks");
+    assertThat(this.fetcher.calls).isEmpty();
+  }
+
+  @Test
+  void keysFromJwksUri() throws Exception {
+    this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
+    this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
+    final List<String> seen = new ArrayList<>();
+    final PeerRegistry<String> registry = this.registry(this.keysBuilder()
+        .validator((candidate, previous) -> {
+          seen.add(String.valueOf(Objects.requireNonNull(candidate.getMetadata()).getMetadata(RP)));
+          return PeerValidation.valid("checked");
+        })
+        .build(), null);
+
+    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    assertThat(peer.getState()).isEqualTo(PeerState.VALID);
+    final EntityJwks keys = Objects.requireNonNull(peer.getKeys());
+    assertThat(keys.getRepresentation()).isEqualTo(JwksRepresentation.JWKS_URI);
+    assertThat(keys.getUri()).isEqualTo(JWKS_URI);
+    final Map<String, Object> rp = Objects.requireNonNull(Objects.requireNonNull(peer.getMetadata()).getMetadata(RP));
+    assertThat(rp).doesNotContainKey("jwks_uri").containsKey("jwks").containsEntry("client_name", "Leaf");
+    assertThat(JWKSet.parse(JSONObjectUtils.toJSONString(JSONObjectUtils.getJSONObject(rp, "jwks")))
+        .getKeyByKeyId("rp-1")).isNotNull();
+    assertThat(seen).singleElement().asString().contains("rp-1");
+    assertThat(Objects.requireNonNull(peer.getResolvedEntity()).getMetadata().getMetadata(RP))
+        .doesNotContainKey("jwks");
+  }
+
+  @Test
+  void keysFromSignedJwksUri() throws Exception {
+    final Map<String, Object> claims = new LinkedHashMap<>();
+    claims.put("iss", LEAF);
+    claims.put("sub", LEAF);
+    claims.put("iat", NOW.getEpochSecond());
+    claims.put("keys", new JWKSet(TestJwksFetcher.key("signed-1")).toJSONObject().get("keys"));
+    this.fetcher.signed.put(SIGNED_JWKS_URI, SignedJwksJwt.parse(
+        this.federation.signJwt(LEAF, SignedJwksJwt.TYPE, claims, Map.of(), null)));
+    this.keyParameters.set(Map.of("signed_jwks_uri", SIGNED_JWKS_URI.toString()));
+
+    final PeerRecord<String> peer = TestPeers.nonNull(this.registry(this.keysBuilder().build(), null).get(id(LEAF)));
+    assertThat(Objects.requireNonNull(peer.getKeys()).getRepresentation())
+        .isEqualTo(JwksRepresentation.SIGNED_JWKS_URI);
+    assertThat(peer.getKeys().hasKey("signed-1")).isTrue();
+    assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(RP)).doesNotContainKey("signed_jwks_uri");
+  }
+
+  @Test
+  void keysNotObtained() throws Exception {
+    this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
+    final PeerRegistry<String> registry = this.registry(this.keysBuilder().build(), null);
+
+    final PeerRecord<String> invalid = TestPeers.nonNull(registry.get(id(LEAF)));
+    assertThat(invalid.getState()).isEqualTo(PeerState.INVALID);
+    assertThat(invalid.getReason()).contains("keys could not be obtained");
+    assertThat(invalid.getKeys()).isNull();
+    assertThat(invalid.getRecheckTime()).isEqualTo(NOW.plus(FederationPeerSettings.DEFAULT_RETRY_DELAY));
+
+    this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
+    this.clock.advance(FederationPeerSettings.DEFAULT_RETRY_DELAY);
+    assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getState()).isEqualTo(PeerState.VALID);
+  }
+
+  @Test
+  void keysKeptOnlyForTheSameUrl() throws Exception {
+    this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
+    this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
+    final PeerRegistry<String> registry = this.registry(this.keysBuilder().build(), null);
+    final EntityJwks first = Objects.requireNonNull(TestPeers.nonNull(registry.get(id(LEAF))).getKeys());
+
+    this.fetcher.plain.clear();
+    final PeerRecord<String> kept = registry.resolve(id(LEAF), null);
+    assertThat(kept.getState()).isEqualTo(PeerState.VALID);
+    assertThat(kept.getKeys()).isSameAs(first);
+
+    this.keyParameters.set(Map.of("jwks_uri", JWKS_URI + "2"));
+    final PeerRecord<String> moved = registry.resolve(id(LEAF), null);
+    assertThat(moved.getState()).isEqualTo(PeerState.INVALID);
+    assertThat(moved.getKeys()).isNull();
+  }
+
+  @Test
+  void refreshKeys() throws Exception {
+    this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
+    this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
+    final PeerRegistry<String> registry = this.registry(this.keysBuilder().build(), null);
+    final PeerRecord<String> first = TestPeers.nonNull(registry.get(id(LEAF)));
+    this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-2")));
+
+    assertThat(TestPeers.nonNull(registry.refreshKeys(id(LEAF), "rp-1")).getKeys()).isSameAs(first.getKeys());
+    assertThat(TestPeers.nonNull(registry.refreshKeys(id(LEAF), "rp-2")).getKeys()).isSameAs(first.getKeys());
+    assertThat(this.fetcher.calls).hasSize(1);
+
+    this.clock.advance(JwksResolver.DEFAULT_MIN_REFRESH_INTERVAL);
+    final PeerRecord<String> refreshed = TestPeers.nonNull(registry.refreshKeys(id(LEAF), "rp-2"));
+    assertThat(Objects.requireNonNull(refreshed.getKeys()).hasKey("rp-2")).isTrue();
+    assertThat(String.valueOf(Objects.requireNonNull(refreshed.getMetadata()).getMetadata(RP))).contains("rp-2");
+    assertThat(this.fetcher.calls).last().isEqualTo(JWKS_URI + " REFRESH");
+    assertThat(Objects.requireNonNull(TestPeers.nonNull(registry.get(id(LEAF))).getKeys()).hasKey("rp-2")).isTrue();
   }
 
   /**

@@ -15,6 +15,7 @@
  */
 package se.swedenconnect.oidf.base.cache;
 
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.util.JSONArrayUtils;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
@@ -29,10 +30,12 @@ import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
+import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
 
+import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -181,6 +184,37 @@ public class FederationFetchCache<T> {
       final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
     return new FederationFetchCache<>(store, HistoricalKeysJwt::parse,
         AbstractFederationJwt::serialize, clockSettings);
+  }
+
+  /**
+   * Creates a cache for JWK Sets fetched from a {@code jwks_uri}. The sets are stored as JSON, with public keys only.
+   *
+   * @param store the store
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
+   * @return the cache
+   */
+  public static @NonNull FederationFetchCache<JWKSet> jwkSets(
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, value -> {
+      try {
+        return JWKSet.parse(value);
+      }
+      catch (final ParseException e) {
+        throw new FederationValidationException("Not a JWK Set: " + e.getMessage(), e);
+      }
+    }, jwkSet -> jwkSet.toString(true), clockSettings);
+  }
+
+  /**
+   * Creates a cache for signed JWK Sets.
+   *
+   * @param store the store
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
+   * @return the cache
+   */
+  public static @NonNull FederationFetchCache<SignedJwksJwt> signedJwkSets(
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, SignedJwksJwt::parse, AbstractFederationJwt::serialize, clockSettings);
   }
 
   /**

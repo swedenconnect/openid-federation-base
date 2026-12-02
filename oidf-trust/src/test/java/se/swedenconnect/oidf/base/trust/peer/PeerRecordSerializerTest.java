@@ -15,12 +15,16 @@
  */
 package se.swedenconnect.oidf.base.trust.peer;
 
+import com.nimbusds.jose.jwk.JWKSet;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.keys.EntityJwks;
+import se.swedenconnect.oidf.base.keys.JwksRepresentation;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.TestFederation;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
+import java.net.URI;
 import java.text.ParseException;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +59,9 @@ class PeerRecordSerializerTest {
     }
   };
 
+  private static final EntityJwks KEYS = new EntityJwks(new JWKSet(TestJwksFetcher.key("rp-1")),
+      JwksRepresentation.JWKS_URI, URI.create(LEAF + "/jwks.json"), NOW);
+
   private final TestFederation federation = TestPeers.federation();
 
   private final PeerRecordSerializer<String> serializer = new PeerRecordSerializer<>(CODEC);
@@ -67,7 +74,7 @@ class PeerRecordSerializerTest {
     final List<HeldTrustMark> trustMarks = List.of(base.getTrustMarks().getFirst().withStatusTime(NOW),
         TestPeers.held(fetched, true));
     final PeerRecord<String> peer = new PeerRecord<>(base.getEntityId(), PeerState.VALID, base.getSource(),
-        TestPeers.metadata("Changed by a plugin"), Set.of("https://example.com/local"), resolved, trustMarks,
+        TestPeers.metadata("Changed by a plugin"), KEYS, Set.of("https://example.com/local"), resolved, trustMarks,
         Map.of("https://ta.example.com/tm/missing", NOW), NOW, base.getExpirationTime(), base.getRemovalTime(),
         null, null, NOW.minusSeconds(60), "data");
 
@@ -78,6 +85,10 @@ class PeerRecordSerializerTest {
     assertThat(Objects.requireNonNull(read.getMetadata()).getMetadata())
         .isEqualTo(TestPeers.metadata("Changed by a plugin").getMetadata());
     assertThat(read.getAssignedTrustMarkTypes()).containsExactly("https://example.com/local");
+    final EntityJwks keys = Objects.requireNonNull(read.getKeys());
+    assertThat(keys.hasKey("rp-1")).isTrue();
+    assertThat(keys.getUri()).isEqualTo(KEYS.getUri());
+    assertThat(keys.getObtained()).isEqualTo(NOW);
     final ResolvedEntity readResolved = Objects.requireNonNull(read.getResolvedEntity());
     assertThat(readResolved.getResolveResponse()).isNull();
     assertThat(readResolved.getTrustChain().getStatements()).hasSameSizeAs(resolved.getTrustChain().getStatements());
@@ -103,6 +114,7 @@ class PeerRecordSerializerTest {
     assertThat(Objects.requireNonNull(readResolved.getResolveResponse()).serialize())
         .isEqualTo(Objects.requireNonNull(resolved.getResolveResponse()).serialize());
     assertThat(read.getData()).isNull();
+    assertThat(read.getKeys()).isNull();
   }
 
   @Test
@@ -118,7 +130,7 @@ class PeerRecordSerializerTest {
     assertThat(rejected.getReason()).isEqualTo("Not on the allow list");
 
     final PeerRecord<String> invalid = new PeerRecord<>(id(LEAF), PeerState.INVALID, "static",
-        TestPeers.metadata("Static"), Set.of(TYPE), null, List.of(), Map.of(), null, null, null, "Broken",
+        TestPeers.metadata("Static"), null, Set.of(TYPE), null, List.of(), Map.of(), null, null, null, "Broken",
         NOW.plusSeconds(60), null, null);
     final PeerRecord<String> readInvalid = this.serializer.parse(this.serializer.serialize(invalid));
     assertThat(readInvalid.getRecheckTime()).isEqualTo(NOW.plusSeconds(60));

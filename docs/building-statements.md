@@ -105,6 +105,18 @@ TrustMarkJwt trustMark = new TrustMarkBuilder(issuer, subject, trustMarkType, ke
 
 An issuer that is not the owner of the trust mark type adds the owner's delegation. The builder checks that the delegation is issued to the issuer for the same trust mark type, and that the trust mark is not valid longer than the delegation.
 
+## Signed JWK Sets
+
+`SignedJwksBuilder` builds the signed JWK Set that an entity publishes at the `signed_jwks_uri` of an Entity Type (OpenID Federation 1.0, Section 5.2.1), signed with the entity's Federation Entity Keys. Both `iss` and `sub` are the entity. The keys of the Entity Type are given as a `JWKSet`, or as credentials that are made public JWKs without the certificate chain. The set has no `exp` unless `lifetime` or `expirationTime` is chosen.
+
+```java
+SignedJwksJwt signedJwks = new SignedJwksBuilder(entityId, List.of(signingCredential), null, keys)
+    .lifetime(Duration.ofDays(1))
+    .build();
+```
+
+Serve `signedJwks.serialize()` with the content type `application/jwk-set+jwt`. When the set has both signing and encryption keys, every key must have `use`; `build()` fails otherwise.
+
 ## Metadata
 
 Entity Configurations and Subordinate Statements carry metadata for each Entity Type of the subject (OpenID Federation 1.0, [Section 5](https://openid.net/specs/openid-federation-1_0.html#section-5)). The `nimbus-addons` module has a builder for each of the Entity Types `openid_relying_party`, `openid_provider` and `federation_entity`, in the package [se.swedenconnect.oidf.base.nimbus.metadata](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata).

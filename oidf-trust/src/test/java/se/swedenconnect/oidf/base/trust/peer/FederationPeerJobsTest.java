@@ -84,7 +84,7 @@ class FederationPeerJobsTest {
     this.store = new InMemoryPeerStore<>(this.clockSettings);
     this.source = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY, trust,
             new LocalPeerResolver(new EntityResolver(this.federation, null, null, null, null, CLOCK), trust),
-            this.store)
+            TestJwksFetcher.noKeys(), this.store)
         .trustMarkCollector(new TrustMarkCollector(this.federation, new TrustChainValidator(CLOCK), null, null, null,
             this.clockSettings))
         .plugin((entityId, resolved, current) -> this.clientName.get() == null ? current : new PeerChanges(
@@ -204,7 +204,7 @@ class FederationPeerJobsTest {
 
     final FederationPeerSource<Void> withoutCollector = FederationPeerSource.builder(
         EntityType.OPENID_RELYING_PARTY, EntityTrust.of("test", this.federation.trusted(TA)),
-        (subject, trustAnchor, entityType, knownPath) -> null, this.store).build();
+        (subject, trustAnchor, entityType, knownPath) -> null, TestJwksFetcher.noKeys(), this.store).build();
     assertThatThrownBy(() -> new FederationPeerJobs<>(withoutCollector, null, null, null, null, null)
         .checkTrustMarkStatus()).isInstanceOf(IllegalStateException.class);
   }

@@ -10,7 +10,9 @@
 
 An OpenID Provider needs to know the Relying Parties it can accept, and a Relying Party the OpenID Providers it can use. Resolving the peer on every request is slow and fails when the federation cannot be reached. The [PeerRegistry](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerRegistry.java) holds the peers of an application: their effective metadata, their trust mark types, and data of the application's own, and keeps them up to date.
 
-The registry is generic in the type of the application's data, `D`. An OpenID Provider may keep the keys it fetched from a Relying Party's `jwks_uri`; an application with no data of its own uses `Void`.
+A registry holds the peers of one Entity Type: its federation source and its sources of configured peers must have the same Entity Type. An application that deals with peers of several Entity Types, for example an authorization server with clients and resource servers, uses one registry per type. Each registry has its own federation source, store, jobs and filter, and the stores must keep their records apart, for example with different Redis key prefixes. An entity with several roles is then resolved once per registry, mostly from the cache of the federation client.
+
+The registry is generic in the type of the application's data, `D`, for example what an OpenID Provider has recorded about a Relying Party itself. An application with no data of its own uses `Void`.
 
 ```java
 PeerRegistry<RpData> registry = new PeerRegistry<>(List.of(federationSource, configuredSource),
@@ -28,7 +30,7 @@ Map<String, Object> metadata = peer.getMetadata().getMetadata(EntityType.OPENID_
 A [PeerRecord](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerRecord.java) is in one of four states:
 
 - Valid – The peer is accepted by the filters and the validator, and may be used.
-- Invalid – The peer is accepted by the filters, but the validator rejected it, with a reason.
+- Invalid – The peer is accepted by the filters, but the validator rejected it or its keys could not be obtained, with a reason.
 - Rejected – A filter turned the peer away. The record holds only the reason.
 - Not found – The federation does not know the peer. The record keeps the registry from asking again for a while.
 
@@ -41,7 +43,7 @@ A valid or invalid federation peer also holds what was downloaded: the trust cha
 The registry asks its sources in order, and the first source that knows a peer wins. A source that gives a not-found record does not know the peer, so the next source is asked. Listing all peers gives the union of the sources with the same precedence.
 
 - [FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSource.java) – Peers resolved in the federation, kept in a peer store.
-- [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation.
+- [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation. Nothing is fetched when the source is created; the keys of a configured peer are resolved, and the validator runs, when the peer is read for the first time.
 - Your own – Implement [PeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerSource.java), for example on a database.
 
 ## Federation Peers
@@ -50,7 +52,8 @@ The federation source resolves a peer through a [PeerResolver](https://github.co
 
 ```java
 FederationPeerSource<RpData> federationSource = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
-        entityTrust, new LocalPeerResolver(entityResolver, entityTrust), new InMemoryPeerStore<>(null))
+        entityTrust, new LocalPeerResolver(entityResolver, entityTrust), new JwksResolver(client, null, null),
+        new InMemoryPeerStore<>(null))
     .validator(new RpValidator())
     .plugin(new DisplayNamePlugin())
     .trustMarkCollector(trustMarkCollector)
@@ -61,13 +64,14 @@ When the source has several Trust Anchors, they are tried in the configured orde
 
 A peer that is not held is resolved when it is looked up, unless that is turned off in [FederationPeerSettings](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSettings.java); then only peers added by discovery or by `resolve` are held. `resolve` resolves one peer now, with an optional known path from a Trust Anchor down to the peer's superior.
 
-A resolved peer goes through the plugins, the filter and the validator, in that order:
+A resolved peer goes through the plugins, the resolution of its keys, the filter and the validator, in that order:
 
 - Plugins ([PeerPlugin](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerPlugin.java)) compute the effective metadata and the locally assigned trust mark types from the downloaded data. A plugin never edits stored data, so its changes are made again at every renewal, while the rest follows the peer's own updates.
+- The keys of the peer's Entity Type are resolved from the effective metadata, see [Keys of a Peer](#keys-of-a-peer).
 - The filter decides whether the peer is held at all. A peer without metadata of the registry's Entity Type is always rejected.
 - The validator ([PeerValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerValidator.java)) is the application's check, and the place where it attaches its data. It sees the previous record, so that it can keep data that cannot be fetched again, and may ask for an invalid peer to be checked again at an earlier time.
 
-`updateData` changes a peer's data atomically, for example after new keys have been fetched.
+`updateData` changes a peer's data atomically.
 
 ### Expiry
 
@@ -78,6 +82,27 @@ When a peer is read after it has expired, within the threshold, it is resolved a
 ### Trust marks outside resolution
 
 `requestTrustMark` fetches a trust mark of a type for a peer from its issuer, for example when a login needs a trust mark that the peer does not present itself. A type the issuer has not issued is remembered for a while. Fetched trust marks are carried over when the peer is renewed, and the renewal job fetches them again when half of their lifetime has passed.
+
+## Keys of a Peer
+
+The registry resolves the keys of the peers' Entity Type, so that the effective metadata can be used as it is, for example to verify a Relying Party's client assertion. The keys are obtained with a `JwksResolver` (see [Fetching Federation Data](fetching-federation-data.html)), which the federation source and the sources of configured peers are given. In the effective metadata of the Entity Type, `jwks` is set to the keys, and `jwks_uri` and `signed_jwks_uri` are removed. The metadata as the federation published it is still in the resolved data. `getKeys()` of a record tells how the keys were published, where they were fetched from and when. Metadata that publishes no keys is left as it is.
+
+```java
+PeerRecord<RpData> peer = registry.getValid(clientId);
+JWKSet keys = peer.getKeys().getKeys();
+```
+
+The keys of a federation peer are resolved each time the peer is resolved or renewed, and the cache of the federation client decides when they are fetched again. A `signed_jwks_uri` is verified with the Federation Entity Keys of the peer's Entity Configuration. If the keys cannot be obtained, the keys held before are kept, as long as the metadata still publishes them at the same URL. Otherwise the peer is invalid and is checked again after the retry delay.
+
+A configured peer has no Federation Entity Keys, so its `signed_jwks_uri` cannot be verified. If its metadata also has a `jwks`, that is used. Otherwise the peer is invalid. The keys of a configured peer are resolved when it is read for the first time. If that fails, the peer is invalid and the next read tries again.
+
+When a token names a `kid` that is not among the keys, `refreshKeys` gets them again and gives the new record. It does not fetch sooner than a minimum time after the keys were obtained, so tokens with made-up key identifiers cannot make the application fetch again and again.
+
+```java
+if (!peer.getKeys().hasKey(kid)) {
+  peer = registry.refreshKeys(clientId, kid);
+}
+```
 
 ## Filters
 
@@ -98,7 +123,7 @@ The filter runs when a peer is resolved, and again each time a peer is read, so 
 - `renew` – Resolves again the peers that the update strategy finds due, and removes records that can no longer be used. The ready-made strategies renew a peer when a share of its Entity Configuration's lifetime remains (half by default), or at a fixed interval. Trust marks fetched with `requestTrustMark` are fetched again when half of their lifetime has passed.
 - `discover` – Runs the discoveries and resolves the entities found that are not held. The ready-made discoveries are a fixed list, a subordinate listing (one level, or recursive with limits), and the trust-marked entities listing, optionally only entities of one Entity Type. When every discovery is complete, held peers that were not found are resolved again; a peer is never removed only because it is not listed.
 - `checkTrustMarkStatus` – Checks the status of the held trust marks as the status policy decides, and removes those that are no longer active. A status that cannot be obtained keeps the trust mark until the next check.
-- `applyPlugins` – Applies the plugins, the filter and the validator again without resolving, for example after a plugin's configuration has changed.
+- `applyPlugins` – Applies the plugins, the resolution of the keys, the filter and the validator again without resolving, for example after a plugin's configuration has changed.
 
 ```java
 FederationPeerJobs<RpData> jobs = new FederationPeerJobs<>(federationSource, null,
@@ -111,6 +136,8 @@ void renew() {
 ```
 
 Each job runs on one node at a time, under the lock of the peer store, and returns a result with counts. A job that finds the lock held by another node returns at once.
+
+The configured peers are not part of these jobs. `renewStaticKeys` of the registry resolves the keys of the configured peers that have been read again, through the client cache, and runs the validator again. The application schedules it, for example next to `renew`. Each node holds its own configured peers, so it runs on every node.
 
 ## Peer Stores
 

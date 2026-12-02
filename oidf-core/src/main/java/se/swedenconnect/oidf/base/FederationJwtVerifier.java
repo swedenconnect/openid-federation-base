@@ -21,12 +21,16 @@ import com.nimbusds.jose.crypto.factories.DefaultJWSVerifierFactory;
 import com.nimbusds.jose.jwk.AsymmetricJWK;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
+import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkDelegationJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkOwner;
@@ -44,6 +48,9 @@ public class FederationJwtVerifier {
   /** Creates the signature verifiers. */
   private static final DefaultJWSVerifierFactory VERIFIER_FACTORY = new DefaultJWSVerifierFactory();
 
+  /** The logger. */
+  private static final Logger log = LoggerFactory.getLogger(FederationJwtVerifier.class);
+
   /** The clock and clock skew. */
   private final ClockSettings clockSettings;
 
@@ -59,7 +66,7 @@ public class FederationJwtVerifier {
 
   /**
    * Verifies the signature of a JWT with the key identified by its {@code kid}, that it was not issued in the future
-   * ({@code iat}) and that it has not expired ({@code exp}, if present).
+   * ({@code iat}, if present) and that it has not expired ({@code exp}, if present).
    *
    * @param jwt the JWT
    * @param keys the keys of the issuer
@@ -80,6 +87,52 @@ public class FederationJwtVerifier {
   public void verifyEntityConfiguration(final @NonNull EntityConfigurationJwt entityConfiguration)
       throws FederationValidationException {
     this.verify(entityConfiguration, entityConfiguration.getJwks());
+  }
+
+  /**
+   * Verifies a signed JWK Set (OpenID Federation 1.0, Section 5.2.1) with the Federation Entity Keys of the entity
+   * that owns the keys, taken from its Entity Configuration, which the caller has validated through a trust chain.
+   * <p>
+   * The {@code sub} claim must be the entity, the signature must be valid with the entity's keys, the time claims
+   * that are present must be valid, and the keys must follow the {@code use} rule, see {@link #checkKeyUse(JWKSet)}.
+   * The specification says that {@code iss} SHOULD be the same as {@code sub}; another issuer is accepted, since the
+   * set is signed with the entity's own keys, and is logged.
+   * </p>
+   *
+   * @param signedJwks the signed JWK Set
+   * @param entityId the entity that owns the keys
+   * @param entityKeys the Federation Entity Keys of the entity
+   * @throws FederationValidationException if the signed JWK Set is not valid
+   */
+  public void verifySignedJwks(final @NonNull SignedJwksJwt signedJwks, final @NonNull EntityID entityId,
+      final @NonNull JWKSet entityKeys) throws FederationValidationException {
+    if (!entityId.equals(signedJwks.getSubject())) {
+      throw new FederationValidationException("Signed JWK Set sub %s is not the expected entity %s"
+          .formatted(signedJwks.getSubject(), entityId));
+    }
+    this.verify(signedJwks, entityKeys);
+    checkKeyUse(signedJwks.getKeys());
+    if (!entityId.equals(signedJwks.getIssuer())) {
+      log.info("The signed JWK Set of {} is issued by {}, which is accepted since it is signed with the keys of {}",
+          entityId, signedJwks.getIssuer(), entityId);
+    }
+  }
+
+  /**
+   * Checks the {@code use} rule of OpenID Federation 1.0, Section 5.2.1, for the keys of an Entity Type: when both
+   * signing and encryption keys are present, every key must have a {@code use} parameter. A key's purpose can only be
+   * known from its {@code use}, so the rule is broken when a key is marked for encryption and another key has no
+   * {@code use}.
+   *
+   * @param keys the keys
+   * @throws FederationValidationException if the rule is broken
+   */
+  public static void checkKeyUse(final @NonNull JWKSet keys) throws FederationValidationException {
+    final boolean encryption = keys.getKeys().stream().anyMatch(k -> KeyUse.ENCRYPTION.equals(k.getKeyUse()));
+    if (encryption && keys.getKeys().stream().anyMatch(k -> k.getKeyUse() == null)) {
+      throw new FederationValidationException(
+          "The JWK Set has encryption keys and keys without use; every key must then have use");
+    }
   }
 
   /**
@@ -173,13 +226,13 @@ public class FederationJwtVerifier {
   /**
    * Verifies the time claims.
    *
-   * @param issueTime the {@code iat} claim
+   * @param issueTime the {@code iat} claim, or {@code null}
    * @param expirationTime the {@code exp} claim, or {@code null}
    * @throws FederationValidationException if the JWT was issued in the future or has expired
    */
-  private void verifyTime(final @NonNull Instant issueTime, final @Nullable Instant expirationTime)
+  private void verifyTime(final @Nullable Instant issueTime, final @Nullable Instant expirationTime)
       throws FederationValidationException {
-    if (this.clockSettings.isInFuture(issueTime)) {
+    if (issueTime != null && this.clockSettings.isInFuture(issueTime)) {
       throw new FederationValidationException("Issued in the future (iat %s)".formatted(issueTime));
     }
     if (expirationTime != null && this.clockSettings.isExpired(expirationTime)) {

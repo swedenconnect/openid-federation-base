@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.trust.peer;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.ClockSettings;
@@ -33,6 +34,10 @@ import java.util.function.UnaryOperator;
  * holds the peers of its sources ({@link PeerSource}), and gives each peer's metadata, trust mark types and the
  * application's own data, without resolving the peer on every request.
  * <p>
+ * A registry holds the peers of one Entity Type: the federation source and the sources of configured peers must have
+ * the same Entity Type. An application that deals with peers of several Entity Types uses one registry per type.
+ * </p>
+ * <p>
  * The sources are asked in their order, and the first source that knows a peer wins; a source knows a peer when it
  * gives a record that is not in the state {@link PeerState#NOT_FOUND}. The filter of the registry is applied to every
  * valid or invalid record when it is read, and a peer it rejects is given in the state {@link PeerState#REJECTED}. A
@@ -41,6 +46,12 @@ import java.util.function.UnaryOperator;
  * <p>
  * Resolving a peer now, requesting a trust mark and changing the application's data are for federation peers, and
  * need a {@link FederationPeerSource} among the sources.
+ * </p>
+ * <p>
+ * The keys of the peers' Entity Type are resolved by the federation source and the sources of configured peers, and
+ * are in the effective metadata as its {@code jwks}. When a token names a key identifier that is not among the keys,
+ * {@link #refreshKeys(EntityID, String)} gets them again. The federation peers' keys are renewed with the peers, and
+ * {@link #renewStaticKeys()} renews those of the configured peers.
  * </p>
  *
  * @param <D> the type of the application's data
@@ -66,8 +77,9 @@ public class PeerRegistry<D> {
    * @param sources the sources, asked in this order
    * @param filter the filter, or {@code null} to accept every peer
    * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
-   * @throws IllegalArgumentException if there are no sources, two sources have the same name, or there is more than
-   *     one federation source
+   * @throws IllegalArgumentException if there are no sources, two sources have the same name, there is more than
+   *     one federation source, or the federation source and the sources of configured peers have different Entity
+   *     Types
    */
   public PeerRegistry(final @NonNull List<PeerSource<D>> sources, final @Nullable PeerFilter filter,
       final @Nullable ClockSettings clockSettings) {
@@ -125,7 +137,7 @@ public class PeerRegistry<D> {
 
   /**
    * Gets the records of all peers the sources hold now, with the precedence of {@link #get(EntityID)} and the filter
-   * applied, without resolving anything.
+   * applied, without resolving peers. The keys of configured peers that have not been read before are fetched.
    *
    * @return the records
    */
@@ -175,7 +187,62 @@ public class PeerRegistry<D> {
   }
 
   /**
-   * Changes the application's data of a federation peer atomically, for example to store keys fetched from the peer.
+   * Gets the keys of a peer again, after a token arrived with a key identifier that is not among them, see
+   * {@link FederationPeerSource#refreshKeys(EntityID, String)} and {@link StaticPeerSource#refreshKeys(EntityID,
+   * String)}. Keys are not fetched sooner than a minimum time after they were obtained.
+   *
+   * @param entityId the entity identifier
+   * @param kid the key identifier that was not found
+   * @return the record, with the filter applied, or {@code null} if no source knows the peer and none has a not-found
+   *     record of it
+   * @throws PeerRegistryException if a source failed before any source knew the peer
+   */
+  public @Nullable PeerRecord<D> refreshKeys(final @NonNull EntityID entityId, final @NonNull String kid)
+      throws PeerRegistryException {
+    Objects.requireNonNull(kid, "kid must not be null");
+    final PeerRecord<D> peer = this.get(entityId);
+    if (peer == null || peer.getState() != PeerState.VALID && peer.getState() != PeerState.INVALID
+        || peer.getKeys() == null || peer.getKeys().hasKey(kid)) {
+      return peer;
+    }
+    PeerRecord<D> refreshed = null;
+    for (final PeerSource<D> source : this.sources) {
+      if (!source.getName().equals(peer.getSource())) {
+        continue;
+      }
+      if (source instanceof final FederationPeerSource<D> federation) {
+        refreshed = federation.refreshKeys(entityId, kid);
+      }
+      else if (source instanceof final StaticPeerSource<D> configured) {
+        refreshed = configured.refreshKeys(entityId, kid);
+      }
+    }
+    return refreshed != null ? this.filtered(refreshed, this.clockSettings.now()) : peer;
+  }
+
+  /**
+   * Renews the keys of the configured peers, see {@link StaticPeerSource#renewKeys()}. The application schedules it,
+   * for example next to the renewal of the federation peers.
+   *
+   * @return the result of all sources of configured peers together
+   */
+  public @NonNull PeerJobResult renewStaticKeys() {
+    int processed = 0;
+    int changed = 0;
+    int failed = 0;
+    for (final PeerSource<D> source : this.sources) {
+      if (source instanceof final StaticPeerSource<D> configured) {
+        final PeerJobResult result = configured.renewKeys();
+        processed += result.getProcessed();
+        changed += result.getChanged();
+        failed += result.getFailed();
+      }
+    }
+    return new PeerJobResult(StaticPeerSource.KEY_RENEWAL, true, true, processed, changed, 0, failed);
+  }
+
+  /**
+   * Changes the application's data of a federation peer atomically.
    *
    * @param entityId the entity identifier
    * @param change gives the new data from the current data
@@ -203,21 +270,36 @@ public class PeerRegistry<D> {
    * @param sources the sources
    * @param <D> the type of the application's data
    * @return the federation source, or {@code null} if there is none
-   * @throws IllegalArgumentException if two sources have the same name, or there is more than one federation source
+   * @throws IllegalArgumentException if two sources have the same name, there is more than one federation source, or
+   *     the sources have different Entity Types
    */
   private static <D> @Nullable FederationPeerSource<D> federationSource(final @NonNull List<PeerSource<D>> sources) {
     final Set<String> names = new HashSet<>();
     FederationPeerSource<D> federation = null;
+    EntityType entityType = null;
     for (final PeerSource<D> source : sources) {
       if (!names.add(source.getName())) {
         throw new IllegalArgumentException("Two sources are named '%s'".formatted(source.getName()));
       }
+      final EntityType sourceType;
       if (source instanceof final FederationPeerSource<D> f) {
         if (federation != null) {
           throw new IllegalArgumentException("There can only be one federation source");
         }
         federation = f;
+        sourceType = f.getEntityType();
       }
+      else if (source instanceof final StaticPeerSource<D> s) {
+        sourceType = s.getEntityType();
+      }
+      else {
+        continue;
+      }
+      if (entityType != null && !entityType.equals(sourceType)) {
+        throw new IllegalArgumentException("The source '%s' has the Entity Type %s, but the registry has %s"
+            .formatted(source.getName(), sourceType.getValue(), entityType.getValue()));
+      }
+      entityType = sourceType;
     }
     return federation;
   }

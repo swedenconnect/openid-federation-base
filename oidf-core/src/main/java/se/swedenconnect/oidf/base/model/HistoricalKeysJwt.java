@@ -22,6 +22,9 @@ import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.HistoricalKeysClaimsSet;
 
+import java.time.Instant;
+import java.util.Objects;
+
 /**
  * A historical keys response (OpenID Federation 1.0, Section 8.7.2): the Federation Entity Keys that an entity no
  * longer uses, signed with one of its current keys. It has no {@code sub} and no {@code exp}.
@@ -81,6 +84,16 @@ public class HistoricalKeysJwt extends AbstractFederationJwt {
    */
   public @NonNull JWKSet getKeys() {
     return this.claimsSet.getKeys();
+  }
+
+  /**
+   * Gets the {@code iat} claim, which is required in this statement type.
+   *
+   * @return the issue time
+   */
+  @Override
+  public @NonNull Instant getIssueTime() {
+    return Objects.requireNonNull(super.getIssueTime(), "iat is validated when parsed");
   }
 
 }

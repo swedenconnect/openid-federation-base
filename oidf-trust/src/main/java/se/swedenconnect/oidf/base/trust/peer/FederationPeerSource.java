@@ -23,6 +23,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationException;
+import se.swedenconnect.oidf.base.keys.EntityJwks;
+import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
@@ -30,6 +32,7 @@ import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolutionException;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolver;
 import se.swedenconnect.oidf.base.trust.peer.store.PeerStore;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
+import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
 
 import java.time.Duration;
@@ -52,17 +55,26 @@ import java.util.function.UnaryOperator;
  * <p>
  * A peer that is not held is resolved when it is looked up, unless that is turned off. The Trust Anchors are tried in
  * the configured order, and the next is asked only when the federation does not know the peer under the one before;
- * a failure stops the search. A resolved peer goes through the plugins, the filters of the registry and the validator,
- * and is stored as valid, invalid or rejected. A peer the federation does not know is stored as not found for a while,
- * and a held peer the federation no longer knows is kept until it expires, marked as retained, or becomes not found at
- * once, as configured. A failure never changes a record. The records the source gives hold no trust marks that
- * have expired.
+ * a failure stops the search. A resolved peer goes through the plugins, the resolution of its keys, the filters of the
+ * registry and the validator, and is stored as valid, invalid or rejected. A peer the federation does not know is
+ * stored as not found for a while, and a held peer the federation no longer knows is kept until it expires, marked as
+ * retained, or becomes not found at once, as configured. A failure never changes a record. The records the source
+ * gives hold no trust marks that have expired.
  * </p>
  * <p>
  * A peer expires at the {@code exp} of its own Entity Configuration. When it is read after that, within the
  * configured threshold, it is resolved again at once; if that fails, the old record is used, and reads do not try
  * again until the retry delay has passed. Past the threshold the record is gone. An invalid peer with an earlier
  * recheck time is resolved again on read once that time has passed.
+ * </p>
+ * <p>
+ * The keys of the peer's Entity Type are resolved with a {@link JwksResolver} from the effective metadata, after the
+ * plugins, each time the peer is evaluated. In the effective metadata of that Entity Type, the {@code jwks} is set to
+ * the keys, and the {@code jwks_uri} and {@code signed_jwks_uri} are removed; {@link PeerRecord#getKeys()} tells how
+ * and when they were obtained. Metadata that publishes no keys is left as it is. If the keys cannot be obtained, the
+ * keys held before are kept if they were fetched from the same URL; otherwise the peer is invalid, and is checked again
+ * after the retry delay. When a token names a key identifier that is not among the keys, {@link #refreshKeys(EntityID,
+ * String)} gets them again.
  * </p>
  *
  * @param <D> the type of the application's data
@@ -84,6 +96,9 @@ public class FederationPeerSource<D> implements PeerSource<D> {
 
   /** Resolves peers. */
   private final PeerResolver resolver;
+
+  /** Resolves the keys of the peers. */
+  private final JwksResolver jwksResolver;
 
   /** The store. */
   private final PeerStore<D> store;
@@ -120,6 +135,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    * @param trustAnchors the Trust Anchors to resolve against, in the order of preference, or {@code null} for the
    *     trusted entities of {@code entityTrust} in their order
    * @param resolver resolves the peers
+   * @param jwksResolver resolves the keys of the peers
    * @param store keeps the records
    * @param validator the application's check of a peer, or {@code null} to accept every peer with no data
    * @param plugins the plugins, run in their order, or {@code null} for none
@@ -130,7 +146,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    */
   public FederationPeerSource(final @NonNull EntityType entityType, final @NonNull EntityTrust entityTrust,
       final @Nullable List<EntityID> trustAnchors, final @NonNull PeerResolver resolver,
-      final @NonNull PeerStore<D> store, final @Nullable PeerValidator<D> validator,
+      final @NonNull JwksResolver jwksResolver, final @NonNull PeerStore<D> store,
+      final @Nullable PeerValidator<D> validator,
       final @Nullable List<PeerPlugin> plugins, final @Nullable TrustMarkCollector trustMarkCollector,
       final @Nullable FederationPeerSettings settings, final @Nullable ClockSettings clockSettings) {
     this.entityType = Objects.requireNonNull(entityType, "entityType must not be null");
@@ -145,6 +162,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       }
     }
     this.resolver = Objects.requireNonNull(resolver, "resolver must not be null");
+    this.jwksResolver = Objects.requireNonNull(jwksResolver, "jwksResolver must not be null");
     this.store = Objects.requireNonNull(store, "store must not be null");
     this.validator = validator;
     this.plugins = plugins != null ? List.copyOf(plugins) : List.of();
@@ -159,13 +177,15 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    * @param entityType the Entity Type of the peers
    * @param entityTrust the trusted entities
    * @param resolver resolves the peers
+   * @param jwksResolver resolves the keys of the peers
    * @param store keeps the records
    * @param <D> the type of the application's data
    * @return the builder
    */
   public static <D> @NonNull Builder<D> builder(final @NonNull EntityType entityType,
-      final @NonNull EntityTrust entityTrust, final @NonNull PeerResolver resolver, final @NonNull PeerStore<D> store) {
-    return new Builder<>(entityType, entityTrust, resolver, store);
+      final @NonNull EntityTrust entityTrust, final @NonNull PeerResolver resolver,
+      final @NonNull JwksResolver jwksResolver, final @NonNull PeerStore<D> store) {
+    return new Builder<>(entityType, entityTrust, resolver, jwksResolver, store);
   }
 
   /**
@@ -347,6 +367,46 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   }
 
   /**
+   * Gets the keys of a peer again, after a token arrived with a key identifier that is not among them. The keys are
+   * fetched again with {@link JwksResolver#refresh(EntityJwks, EntityID, Map, com.nimbusds.jose.jwk.JWKSet)}, which
+   * does not fetch sooner than a minimum time after they were obtained. New keys are written into the effective
+   * metadata, and the peer goes through the filter and the validator again.
+   *
+   * @param entityId the entity identifier
+   * @param kid the key identifier that was not found
+   * @return the record, unchanged if the keys already hold the key identifier, the peer is not a valid or invalid
+   *     federation peer, it has no keys, or the keys were not fetched again; or {@code null} if the peer is not held
+   */
+  public @Nullable PeerRecord<D> refreshKeys(final @NonNull EntityID entityId, final @NonNull String kid) {
+    Objects.requireNonNull(kid, "kid must not be null");
+    final PeerRecord<D> peer = this.store.get(Objects.requireNonNull(entityId, "entityId must not be null"));
+    if (peer == null || peer.getKeys() == null || peer.getKeys().hasKey(kid) || peer.getResolvedEntity() == null
+        || peer.getResolvedAt() == null || peer.getState() != PeerState.VALID && peer.getState() != PeerState.INVALID) {
+      return peer != null ? this.current(peer) : null;
+    }
+    final ResolvedEntity resolved = peer.getResolvedEntity();
+    final Map<String, Object> typeMetadata =
+        this.applyPlugins(entityId, resolved).metadata().getMetadata(this.entityType);
+    if (typeMetadata == null || !JwksResolver.publishesKeys(typeMetadata)) {
+      return this.current(peer);
+    }
+    final EntityJwks keys = this.jwksResolver.refresh(peer.getKeys(), entityId, typeMetadata,
+        resolved.getTrustChain().getSubjectConfiguration().getJwks());
+    if (keys == peer.getKeys()) {
+      return this.current(peer);
+    }
+    log.debug("Got the keys of {} again, since the key identifier {} was not among them", entityId, kid);
+    final Instant now = this.clockSettings.now();
+    final PeerRecord<D> candidate = this.evaluate(entityId, resolved, peer, now, peer.getResolvedAt(),
+        peer.getRetainedSince(), keys);
+    final PeerRecord<D> updated = this.store.update(entityId, latest ->
+        latest != null && peer.getResolvedAt().equals(latest.getResolvedAt())
+            ? carryOver(candidate, latest, now)
+            : latest);
+    return updated != null ? this.current(updated) : null;
+  }
+
+  /**
    * Gets the store.
    *
    * @return the store
@@ -433,7 +493,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       updated = this.store.update(entityId, current -> this.notFound(entityId, current, now));
     }
     else {
-      final PeerRecord<D> candidate = this.evaluate(entityId, resolved, previous, now, now, null);
+      final PeerRecord<D> candidate = this.evaluate(entityId, resolved, previous, now, now, null, null);
       updated = this.store.update(entityId, current -> carryOver(candidate, current, now));
     }
     return Objects.requireNonNull(updated, "The store removed the new record of " + entityId);
@@ -528,7 +588,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     }
     final Instant now = this.clockSettings.now();
     final PeerRecord<D> candidate = this.evaluate(entityId, current.getResolvedEntity(), current, now,
-        current.getResolvedAt(), current.getRetainedSince());
+        current.getResolvedAt(), current.getRetainedSince(), null);
     final PeerRecord<D> updated = this.store.update(entityId, latest ->
         latest != null && current.getResolvedAt().equals(latest.getResolvedAt())
             ? carryOver(candidate, latest, now)
@@ -537,7 +597,23 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   }
 
   /**
-   * Makes the record of a resolved peer: applies the plugins, the filter and the validator.
+   * Runs the plugins on a resolved peer.
+   *
+   * @param entityId the entity identifier
+   * @param resolved the resolved entity
+   * @return the effective metadata and the assigned trust mark types
+   */
+  private @NonNull PeerChanges applyPlugins(final @NonNull EntityID entityId, final @NonNull ResolvedEntity resolved) {
+    PeerChanges changes = new PeerChanges(resolved.getMetadata(), Set.of());
+    for (final PeerPlugin plugin : this.plugins) {
+      changes = Objects.requireNonNull(plugin.apply(entityId, resolved, changes), "A plugin returned null");
+    }
+    return changes;
+  }
+
+  /**
+   * Makes the record of a resolved peer: applies the plugins, resolves the keys, and applies the filter and the
+   * validator.
    *
    * @param entityId the entity identifier
    * @param resolved the resolved entity
@@ -545,21 +621,47 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    * @param now the current time
    * @param resolvedAt when the peer was resolved
    * @param retainedSince when the federation stopped knowing the peer, or {@code null}
+   * @param givenKeys keys to use instead of resolving them, or {@code null}
    * @return the record
    */
   private @NonNull PeerRecord<D> evaluate(final @NonNull EntityID entityId, final @NonNull ResolvedEntity resolved,
       final @Nullable PeerRecord<D> previous, final @NonNull Instant now, final @NonNull Instant resolvedAt,
-      final @Nullable Instant retainedSince) {
+      final @Nullable Instant retainedSince, final @Nullable EntityJwks givenKeys) {
     final Instant expirationTime = resolved.getTrustChain().getSubjectConfiguration().getExpirationTime();
     final Instant removalTime =
         retainedSince != null ? expirationTime : expirationTime.plus(this.settings.getExpiryThreshold());
     if (resolved.getMetadata().getMetadata(this.entityType) == null) {
       return rejected(entityId, "Has no %s metadata".formatted(this.entityType.getValue()), now, expirationTime);
     }
-    PeerChanges changes = new PeerChanges(resolved.getMetadata(), Set.of());
-    for (final PeerPlugin plugin : this.plugins) {
-      changes = Objects.requireNonNull(plugin.apply(entityId, resolved, changes), "A plugin returned null");
+    final PeerChanges changes = this.applyPlugins(entityId, resolved);
+    final Map<String, Object> typeMetadata = changes.metadata().getMetadata(this.entityType);
+    EntityJwks keys = null;
+    String keyFailure = null;
+    if (typeMetadata != null && JwksResolver.publishesKeys(typeMetadata)) {
+      if (givenKeys != null) {
+        keys = givenKeys;
+      }
+      else {
+        try {
+          keys = this.jwksResolver.resolve(entityId, typeMetadata,
+              resolved.getTrustChain().getSubjectConfiguration().getJwks());
+        }
+        catch (final FederationException e) {
+          final EntityJwks held = previous != null ? previous.getKeys() : null;
+          if (PeerKeys.sameUrl(held, typeMetadata)) {
+            log.warn("The keys of {} could not be obtained, the keys obtained at {} are kept: {}", entityId,
+                Objects.requireNonNull(held).getObtained(), e.getMessage());
+            keys = held;
+          }
+          else {
+            log.info("The keys of {} could not be obtained: {}", entityId, e.getMessage());
+            keyFailure = "The keys could not be obtained: " + e.getMessage();
+          }
+        }
+      }
     }
+    final ResolvedMetadata metadata =
+        keys != null ? PeerKeys.withKeys(changes.metadata(), this.entityType, keys) : changes.metadata();
     final Map<String, Instant> statusTimes = new HashMap<>();
     if (previous != null) {
       previous.getTrustMarks().forEach(t -> {
@@ -572,7 +674,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
         .map(t -> new HeldTrustMark(t, false, statusTimes.get(t.serialize())))
         .toList();
     final PeerRecord<D> candidate = carryOver(new PeerRecord<>(entityId, PeerState.VALID,
-        PeerRecord.FEDERATION_SOURCE, changes.metadata(), changes.trustMarkTypes(), resolved, trustMarks, Map.of(),
+        PeerRecord.FEDERATION_SOURCE, metadata, keys, changes.trustMarkTypes(), resolved, trustMarks, Map.of(),
         resolvedAt, expirationTime, removalTime, null, null, retainedSince,
         previous != null ? previous.getData() : null), previous, now);
     final String rejection = this.filter.check(candidate.withoutExpiredTrustMarks(now));
@@ -580,11 +682,17 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       log.debug("{} is rejected by the filter: {}", entityId, rejection);
       return rejected(entityId, rejection, now, expirationTime);
     }
-    final PeerValidation<D> validation = this.validator != null
-        ? Objects.requireNonNull(this.validator.validate(candidate, previous), "The validator returned null")
-        : PeerValidation.valid(null);
+    final PeerValidation<D> validation;
+    if (keyFailure != null) {
+      validation = PeerValidation.invalid(keyFailure, candidate.getData(), now.plus(this.settings.getRetryDelay()));
+    }
+    else {
+      validation = this.validator != null
+          ? Objects.requireNonNull(this.validator.validate(candidate, previous), "The validator returned null")
+          : PeerValidation.valid(null);
+    }
     final PeerRecord<D> result = new PeerRecord<>(entityId, validation.valid() ? PeerState.VALID : PeerState.INVALID,
-        PeerRecord.FEDERATION_SOURCE, candidate.getMetadata(), candidate.getAssignedTrustMarkTypes(), resolved,
+        PeerRecord.FEDERATION_SOURCE, candidate.getMetadata(), keys, candidate.getAssignedTrustMarkTypes(), resolved,
         candidate.getTrustMarks(), candidate.getMissingTrustMarkTypes(), resolvedAt, expirationTime, removalTime,
         validation.reason(), validation.recheckTime(), retainedSince, validation.data());
     log.debug("Evaluated {}: {}", entityId, result);
@@ -611,7 +719,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
           current.getExpirationTime());
       return current.retained(now);
     }
-    return new PeerRecord<>(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, Set.of(), null,
+    return new PeerRecord<>(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
         List.of(), Map.of(), now, null, now.plus(this.settings.getNotFoundTime()), null, null, null, null);
   }
 
@@ -627,7 +735,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    */
   private static <D> @NonNull PeerRecord<D> rejected(final @NonNull EntityID entityId, final @NonNull String reason,
       final @NonNull Instant now, final @NonNull Instant expirationTime) {
-    return new PeerRecord<>(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, Set.of(), null,
+    return new PeerRecord<>(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
         List.of(), Map.of(), now, null, expirationTime, reason, null, null, null);
   }
 
@@ -708,6 +816,9 @@ public class FederationPeerSource<D> implements PeerSource<D> {
     /** The resolver. */
     private final PeerResolver resolver;
 
+    /** The resolver of the keys. */
+    private final JwksResolver jwksResolver;
+
     /** The store. */
     private final PeerStore<D> store;
 
@@ -735,13 +846,16 @@ public class FederationPeerSource<D> implements PeerSource<D> {
      * @param entityType the Entity Type of the peers
      * @param entityTrust the trusted entities
      * @param resolver resolves the peers
+     * @param jwksResolver resolves the keys of the peers
      * @param store keeps the records
      */
     private Builder(final @NonNull EntityType entityType, final @NonNull EntityTrust entityTrust,
-        final @NonNull PeerResolver resolver, final @NonNull PeerStore<D> store) {
+        final @NonNull PeerResolver resolver, final @NonNull JwksResolver jwksResolver,
+        final @NonNull PeerStore<D> store) {
       this.entityType = entityType;
       this.entityTrust = entityTrust;
       this.resolver = resolver;
+      this.jwksResolver = jwksResolver;
       this.store = store;
     }
 
@@ -820,7 +934,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
      */
     public @NonNull FederationPeerSource<D> build() {
       return new FederationPeerSource<>(this.entityType, this.entityTrust, this.trustAnchors, this.resolver,
-          this.store, this.validator, this.plugins, this.trustMarkCollector, this.settings, this.clockSettings);
+          this.jwksResolver, this.store, this.validator, this.plugins, this.trustMarkCollector, this.settings,
+          this.clockSettings);
     }
   }
 

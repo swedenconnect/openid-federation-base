@@ -22,6 +22,9 @@ import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatus;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkStatusClaimsSet;
 
+import java.time.Instant;
+import java.util.Objects;
+
 /**
  * A Trust Mark Status Response (OpenID Federation 1.0, Section 8.4.2). The specification defines no {@code exp} claim
  * for it.
@@ -94,6 +97,16 @@ public class TrustMarkStatusResponseJwt extends AbstractFederationJwt {
    */
   public @NonNull TrustMarkStatus getStatus() {
     return this.claimsSet.getStatus();
+  }
+
+  /**
+   * Gets the {@code iat} claim, which is required in this statement type.
+   *
+   * @return the issue time
+   */
+  @Override
+  public @NonNull Instant getIssueTime() {
+    return Objects.requireNonNull(super.getIssueTime(), "iat is validated when parsed");
   }
 
 }

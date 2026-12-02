@@ -130,4 +130,14 @@ public abstract class EntityStatementJwt extends AbstractFederationJwt {
     checkEntityId(this.claims().getTrustAnchor(), "trust_anchor");
   }
 
+  /**
+   * Gets the {@code iat} claim, which is required in this statement type.
+   *
+   * @return the issue time
+   */
+  @Override
+  public @NonNull Instant getIssueTime() {
+    return Objects.requireNonNull(super.getIssueTime(), "iat is validated when parsed");
+  }
+
 }

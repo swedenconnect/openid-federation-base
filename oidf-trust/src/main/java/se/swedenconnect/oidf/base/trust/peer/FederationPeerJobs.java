@@ -239,8 +239,8 @@ public class FederationPeerJobs<D> {
   }
 
   /**
-   * Applies the plugins, the filter and the validator again to the valid and invalid peers, without resolving them,
-   * for example after the configuration of a plugin has changed.
+   * Applies the plugins, the resolution of the keys, the filter and the validator again to the valid and invalid peers,
+   * without resolving them, for example after the configuration of a plugin has changed.
    *
    * @return the result
    */

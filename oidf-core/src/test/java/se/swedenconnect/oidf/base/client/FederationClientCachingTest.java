@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.client;
 
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
@@ -36,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -218,8 +220,8 @@ class FederationClientCachingTest {
     final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
     modes.put(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE);
     final StubFederationClient partly = new StubFederationClient(new CacheSettings(this.store,
-        modes, CacheSettings.DEFAULT_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
-        CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
+        modes, CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, 0.5,
+        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
     partly.respond(LEAF_EC, this.entityConfiguration(NOW));
     partly.respond(LIST, "[]");
     partly.entityConfiguration(LEAF_ID);
@@ -402,11 +404,75 @@ class FederationClientCachingTest {
         .clockSettings(this.clockSettings)
         .cacheMode(FederationEndpoint.RESOLVE, CacheMode.NO_CACHE)
         .defaultTimeToLive(Duration.ofMinutes(5))
+        .jwksTimeToLive(Duration.ofHours(6))
         .refreshFactor(0.75)
         .refreshPeriod(Duration.ofHours(12))
         .retryDelay(Duration.ofSeconds(30))
         .build();
     assertThat(cached.withCacheMode(CacheMode.REFRESH)).isNotNull();
+  }
+
+  @Test
+  void jwksAreCachedForTheJwksTimeToLive() throws Exception {
+    final URI jwksUri = URI.create(LEAF + "/jwks.json");
+    this.client.respond(jwksUri, "application/jwk-set+json", new JWKSet(this.key.toPublicJWK()).toString());
+    assertThat(this.client.jwks(jwksUri).getKeyByKeyId("key-1")).isNotNull();
+
+    this.clock.advance(Duration.ofHours(11));
+    this.client.jwks(jwksUri);
+    assertThat(this.client.calls(jwksUri)).isEqualTo(1);
+    this.clock.advance(Duration.ofHours(1));
+    this.client.jwks(jwksUri);
+    assertThat(this.client.calls(jwksUri)).isEqualTo(2);
+
+    this.client.jwks(jwksUri, CacheMode.REFRESH);
+    ((JwksFetcher) this.client.withCacheMode(CacheMode.REFRESH)).jwks(jwksUri);
+    assertThat(this.client.calls(jwksUri)).isEqualTo(4);
+
+    final URI privateUri = URI.create(LEAF + "/private.json");
+    this.client.respond(privateUri, "application/json", new JWKSet(this.key).toString(false));
+    this.assertError(() -> this.client.jwks(privateUri), FetchError.Type.INVALID_RESPONSE);
+    final URI notJwks = URI.create(LEAF + "/not.json");
+    this.client.respond(notJwks, "application/json", "{\"keys\": 1}");
+    this.assertError(() -> this.client.jwks(notJwks), FetchError.Type.INVALID_RESPONSE);
+    assertThatThrownBy(() -> this.client.jwks(URI.create("http://rp.example.com/jwks.json")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void signedJwksAreCachedUntilExpOrTheJwksTimeToLive() throws Exception {
+    final URI shortLived = URI.create(LEAF + "/short.jose");
+    this.client.respond(shortLived, "application/jwk-set+jwt", this.signedJwks(Duration.ofHours(2)));
+    assertThat(this.client.signedJwks(shortLived).getSubject()).isEqualTo(LEAF_ID);
+    this.clock.advance(Duration.ofMinutes(59));
+    this.client.signedJwks(shortLived);
+    assertThat(this.client.calls(shortLived)).isEqualTo(1);
+    this.clock.advance(Duration.ofMinutes(1));
+    this.client.signedJwks(shortLived);
+    assertThat(this.client.calls(shortLived)).isEqualTo(2);
+
+    final URI longLived = URI.create(LEAF + "/long.jose");
+    this.client.respond(longLived, "application/jwk-set+jwt", this.signedJwks(Duration.ofDays(10)));
+    this.client.signedJwks(longLived);
+    this.clock.advance(Duration.ofHours(11));
+    this.client.signedJwks(longLived);
+    assertThat(this.client.calls(longLived)).isEqualTo(1);
+    this.clock.advance(Duration.ofHours(1));
+    this.client.signedJwks(longLived);
+    assertThat(this.client.calls(longLived)).isEqualTo(2);
+
+    ((JwksFetcher) this.client.withCacheMode(CacheMode.REFRESH)).signedJwks(longLived);
+    assertThat(this.client.calls(longLived)).isEqualTo(3);
+  }
+
+  private String signedJwks(final Duration lifetime) {
+    final Map<String, Object> claims = new LinkedHashMap<>();
+    claims.put("iss", LEAF);
+    claims.put("sub", LEAF);
+    claims.put("iat", this.clock.instant().getEpochSecond());
+    claims.put("exp", this.clock.instant().plus(lifetime).getEpochSecond());
+    claims.put("keys", new JWKSet(TestJwts.key("rp-1").toPublicJWK()).toJSONObject().get("keys"));
+    return TestJwts.sign("jwk-set+jwt", this.key, claims);
   }
 
   private CacheSettings settings() {
@@ -415,8 +481,8 @@ class FederationClientCachingTest {
       modes.put(endpoint, CacheMode.USE_CACHE);
     }
     return new CacheSettings(this.store, modes, CacheSettings.DEFAULT_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
-        this.clockSettings);
+        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
+        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings);
   }
 
   private void assertError(final org.junit.jupiter.api.function.Executable call, final FetchError.Type type) {
