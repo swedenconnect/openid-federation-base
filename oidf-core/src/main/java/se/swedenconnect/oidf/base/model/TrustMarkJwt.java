@@ -23,6 +23,9 @@ import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkClaimsSet;
 
+import java.time.Instant;
+import java.util.Objects;
+
 /**
  * A Trust Mark (OpenID Federation 1.0, Section 7). An {@code exp} claim is optional; a trust mark without one does not
  * expire.
@@ -115,6 +118,16 @@ public class TrustMarkJwt extends AbstractFederationJwt {
   private @Nullable TrustMarkDelegationJwt parseDelegation() throws FederationValidationException {
     final String delegation = this.claimsSet.getDelegation();
     return delegation == null ? null : TrustMarkDelegationJwt.parse(delegation);
+  }
+
+  /**
+   * Gets the {@code iat} claim, which is required in this statement type.
+   *
+   * @return the issue time
+   */
+  @Override
+  public @NonNull Instant getIssueTime() {
+    return Objects.requireNonNull(super.getIssueTime(), "iat is validated when parsed");
   }
 
 }

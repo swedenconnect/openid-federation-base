@@ -15,15 +15,26 @@
  */
 package se.swedenconnect.oidf.base.trust.peer;
 
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.keys.JwksRepresentation;
+import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
 import se.swedenconnect.oidf.base.trust.peer.store.InMemoryPeerStore;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
+import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 
+import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,15 +55,19 @@ class PeerRegistryTest {
 
   private static final String STATIC = "https://static.example.com";
 
+  private static final EntityType RP = EntityType.OPENID_RELYING_PARTY;
+
+  private static final JwksResolver NO_KEYS = TestJwksFetcher.noKeys();
+
   private final TestFederation federation = TestPeers.federation();
 
   @Test
   void sourcesInOrder() throws Exception {
-    final StaticPeerSource<String> first = new StaticPeerSource<>("first",
-        List.of(PeerRecord.valid(id(LEAF), "first", TestPeers.metadata("First"), Set.of(), "a")), null);
-    final StaticPeerSource<String> second = new StaticPeerSource<>("second",
+    final StaticPeerSource<String> first = new StaticPeerSource<>("first", RP,
+        List.of(PeerRecord.valid(id(LEAF), "first", TestPeers.metadata("First"), Set.of(), "a")), NO_KEYS, null);
+    final StaticPeerSource<String> second = new StaticPeerSource<>("second", RP,
         List.of(PeerRecord.valid(id(LEAF), "second", TestPeers.metadata("Second"), Set.of(), "b"),
-            PeerRecord.valid(id(STATIC), "second", TestPeers.metadata("Static"), Set.of(), "c")), null);
+            PeerRecord.valid(id(STATIC), "second", TestPeers.metadata("Static"), Set.of(), "c")), NO_KEYS, null);
     final PeerRegistry<String> registry = new PeerRegistry<>(List.of(first, second), null, CLOCK);
 
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getSource()).isEqualTo("first");
@@ -75,11 +90,11 @@ class PeerRegistryTest {
     final FederationPeerSource<Void> federationSource = FederationPeerSource.<Void>builder(
             EntityType.OPENID_RELYING_PARTY, EntityTrust.of("test", this.federation.trusted(TA)),
             (subject, trustAnchor, entityType, knownPath) -> subject.equals(id(LEAF)) ? resolved : null,
-            new InMemoryPeerStore<>(CLOCK))
+            NO_KEYS, new InMemoryPeerStore<>(CLOCK))
         .clockSettings(CLOCK)
         .build();
-    final StaticPeerSource<Void> configured = new StaticPeerSource<>("static",
-        List.of(PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null)), null);
+    final StaticPeerSource<Void> configured = new StaticPeerSource<>("static", RP,
+        List.of(PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null)), NO_KEYS, null);
     final PeerRegistry<Void> registry = new PeerRegistry<>(List.of(federationSource, configured), null, CLOCK);
 
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).isFederationPeer()).isTrue();
@@ -91,13 +106,19 @@ class PeerRegistryTest {
 
     assertThatThrownBy(() -> new PeerRegistry<>(List.of(federationSource, federationSource), null, CLOCK))
         .isInstanceOf(IllegalArgumentException.class);
+    final StaticPeerSource<Void> providers = new StaticPeerSource<>("providers", EntityType.OPENID_PROVIDER,
+        List.of(), NO_KEYS, null);
+    assertThatThrownBy(() -> new PeerRegistry<>(List.of(federationSource, providers), null, CLOCK))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("openid_provider");
+    assertThatThrownBy(() -> new PeerRegistry<>(List.of(configured, providers), null, CLOCK))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void filterOnRead() throws Exception {
-    final StaticPeerSource<Void> source = new StaticPeerSource<>("static",
+    final StaticPeerSource<Void> source = new StaticPeerSource<>("static", RP,
         List.of(PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(TYPE), null),
-            PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Leaf"), Set.of(), null)), null);
+            PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Leaf"), Set.of(), null)), NO_KEYS, null);
     final PeerRegistry<Void> registry = new PeerRegistry<>(List.of(source), PeerFilter.trustMark(TYPE), CLOCK);
 
     assertThat(registry.getValid(id(STATIC))).isNotNull();
@@ -114,9 +135,9 @@ class PeerRegistryTest {
     final PeerValidator<String> validator = (candidate, previous) -> candidate.getEntityId().equals(id(LEAF))
         ? PeerValidation.invalid("No redirect URIs", "kept", null)
         : PeerValidation.valid("checked");
-    final StaticPeerSource<String> source = new StaticPeerSource<>("static",
+    final StaticPeerSource<String> source = new StaticPeerSource<>("static", RP,
         List.of(PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null),
-            PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Leaf"), Set.of(TYPE), null)), validator);
+            PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Leaf"), Set.of(TYPE), null)), NO_KEYS, validator);
 
     assertThat(source.getName()).isEqualTo("static");
     assertThat(TestPeers.nonNull(source.get(id(STATIC))).getData()).isEqualTo("checked");
@@ -127,15 +148,97 @@ class PeerRegistryTest {
     assertThat(invalid.getAssignedTrustMarkTypes()).containsExactly(TYPE);
     assertThat(source.getAll()).hasSize(2);
 
-    assertThatThrownBy(() -> new StaticPeerSource<>("static",
-        List.of(PeerRecord.valid(id(STATIC), "other", TestPeers.metadata("Static"), Set.of(), null)), null))
+    assertThatThrownBy(() -> new StaticPeerSource<>("static", RP,
+        List.of(PeerRecord.valid(id(STATIC), "other", TestPeers.metadata("Static"), Set.of(), null)), NO_KEYS, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new StaticPeerSource<>("static",
+    assertThatThrownBy(() -> new StaticPeerSource<>("static", RP,
         List.of(PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null),
-            PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null)), null))
+            PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null)), NO_KEYS, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new StaticPeerSource<Void>("static",
-        List.of(TestPeers.notFound(id(STATIC), NOW)), null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new StaticPeerSource<Void>("static", RP,
+        List.of(TestPeers.notFound(id(STATIC), NOW)), NO_KEYS, null)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void staticKeys() throws Exception {
+    final TestPeers.MovableClock clock = new TestPeers.MovableClock();
+    final ClockSettings clockSettings = ClockSettings.defaults().withClock(clock);
+    final TestJwksFetcher fetcher = new TestJwksFetcher();
+    final URI jwksUri = URI.create(STATIC + "/jwks.json");
+    final List<EntityID> validated = new ArrayList<>();
+    final StaticPeerSource<Void> source = new StaticPeerSource<>("static", RP,
+        List.of(PeerRecord.valid(id(STATIC), "static", rp(Map.of("jwks_uri", jwksUri.toString())), Set.of(), null)),
+        fetcher.resolver(clockSettings), (candidate, previous) -> {
+          validated.add(candidate.getEntityId());
+          return PeerValidation.valid(null);
+        });
+    final PeerRegistry<Void> registry = new PeerRegistry<>(List.of(source), null, clockSettings);
+    assertThat(fetcher.calls).isEmpty();
+
+    final PeerRecord<Void> failed = TestPeers.nonNull(registry.get(id(STATIC)));
+    assertThat(failed.getState()).isEqualTo(PeerState.INVALID);
+    assertThat(failed.getReason()).contains("keys could not be obtained");
+    assertThat(validated).isEmpty();
+
+    fetcher.plain.put(jwksUri, new JWKSet(TestJwksFetcher.key("s-1")));
+    final PeerRecord<Void> peer = TestPeers.nonNull(registry.get(id(STATIC)));
+    assertThat(peer.getState()).isEqualTo(PeerState.VALID);
+    assertThat(Objects.requireNonNull(peer.getKeys()).hasKey("s-1")).isTrue();
+    assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(RP)).containsKey("jwks")
+        .doesNotContainKey("jwks_uri");
+    assertThat(registry.get(id(STATIC))).isSameAs(peer);
+    assertThat(fetcher.calls).hasSize(2);
+    assertThat(validated).hasSize(1);
+
+    fetcher.plain.put(jwksUri, new JWKSet(TestJwksFetcher.key("s-2")));
+    assertThat(TestPeers.nonNull(registry.refreshKeys(id(STATIC), "s-1")).getKeys()).isSameAs(peer.getKeys());
+    assertThat(TestPeers.nonNull(registry.refreshKeys(id(STATIC), "s-2")).getKeys()).isSameAs(peer.getKeys());
+    clock.advance(JwksResolver.DEFAULT_MIN_REFRESH_INTERVAL);
+    final PeerRecord<Void> refreshed = TestPeers.nonNull(registry.refreshKeys(id(STATIC), "s-2"));
+    assertThat(Objects.requireNonNull(refreshed.getKeys()).hasKey("s-2")).isTrue();
+    assertThat(fetcher.calls).last().isEqualTo(jwksUri + " REFRESH");
+    assertThat(validated).hasSize(2);
+
+    fetcher.plain.put(jwksUri, new JWKSet(TestJwksFetcher.key("s-3")));
+    final PeerJobResult renewed = registry.renewStaticKeys();
+    assertThat(renewed.getProcessed()).isEqualTo(1);
+    assertThat(renewed.getChanged()).isEqualTo(1);
+    assertThat(renewed.getFailed()).isZero();
+    assertThat(Objects.requireNonNull(TestPeers.nonNull(registry.get(id(STATIC))).getKeys()).hasKey("s-3")).isTrue();
+
+    fetcher.plain.clear();
+    final PeerJobResult notRenewed = registry.renewStaticKeys();
+    assertThat(notRenewed.getFailed()).isEqualTo(1);
+    final PeerRecord<Void> kept = TestPeers.nonNull(registry.get(id(STATIC)));
+    assertThat(kept.getState()).isEqualTo(PeerState.VALID);
+    assertThat(Objects.requireNonNull(kept.getKeys()).hasKey("s-3")).isTrue();
+  }
+
+  @Test
+  void staticSignedJwksUri() {
+    final TestJwksFetcher fetcher = new TestJwksFetcher();
+    final Map<String, Object> jwks = new JWKSet(TestJwksFetcher.key("s-1")).toJSONObject();
+    final StaticPeerSource<Void> source = new StaticPeerSource<>("static", RP,
+        List.of(PeerRecord.valid(id(STATIC), "static",
+                rp(Map.of("signed_jwks_uri", STATIC + "/jwks.jose")), Set.of(), null),
+            PeerRecord.valid(id(LEAF), "static",
+                rp(Map.of("signed_jwks_uri", LEAF + "/jwks.jose", "jwks", jwks)), Set.of(), null),
+            PeerRecord.valid(id(TA), "static", TestPeers.metadata("No keys"), Set.of(), null)),
+        fetcher.resolver(), null);
+
+    final PeerRecord<Void> unverifiable = TestPeers.nonNull(source.get(id(STATIC)));
+    assertThat(unverifiable.getState()).isEqualTo(PeerState.INVALID);
+    assertThat(unverifiable.getReason()).contains("signed_jwks_uri");
+    final PeerRecord<Void> inline = TestPeers.nonNull(source.get(id(LEAF)));
+    assertThat(inline.getState()).isEqualTo(PeerState.VALID);
+    assertThat(Objects.requireNonNull(inline.getKeys()).getRepresentation()).isEqualTo(JwksRepresentation.JWKS);
+    assertThat(Objects.requireNonNull(inline.getMetadata()).getMetadata(RP)).doesNotContainKey("signed_jwks_uri");
+    final PeerRecord<Void> noKeys = TestPeers.nonNull(source.get(id(TA)));
+    assertThat(noKeys.getKeys()).isNull();
+    assertThat(source.refreshKeys(id(TA), "x")).isSameAs(noKeys);
+    assertThat(source.refreshKeys(id("https://unknown.example.com"), "x")).isNull();
+    assertThat(source.renewKeys().getProcessed()).isEqualTo(1);
+    assertThat(fetcher.calls).isEmpty();
   }
 
   @Test
@@ -164,6 +267,12 @@ class PeerRegistryTest {
     final PeerRecord<Void> federationPeer = TestPeers.valid(TestPeers.resolveLocally(this.federation), null);
     assertThat(PeerFilter.under(id(TA)).check(federationPeer)).isNull();
     assertThat(PeerFilter.under(id("https://im.example.com")).check(federationPeer)).isNotNull();
+  }
+
+  private static ResolvedMetadata rp(final Map<String, Object> parameters) {
+    final Map<String, Object> metadata = new LinkedHashMap<>(parameters);
+    metadata.put("client_name", "Static");
+    return ResolvedMetadata.of(Map.of(RP.getValue(), metadata));
   }
 
   @Test

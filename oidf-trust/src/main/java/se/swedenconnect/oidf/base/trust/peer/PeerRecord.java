@@ -18,6 +18,7 @@ package se.swedenconnect.oidf.base.trust.peer;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.keys.EntityJwks;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 
@@ -66,6 +67,9 @@ public final class PeerRecord<D> {
   /** The effective metadata, or {@code null} for a rejected or not found peer. */
   private final @Nullable ResolvedMetadata metadata;
 
+  /** The keys of the peer's Entity Type, or {@code null} if they are not resolved or it publishes none. */
+  private final @Nullable EntityJwks keys;
+
   /** The trust mark types assigned locally. */
   private final Set<String> assignedTrustMarkTypes;
 
@@ -106,6 +110,7 @@ public final class PeerRecord<D> {
    * @param state the state
    * @param source the name of the source
    * @param metadata the effective metadata, or {@code null} for a rejected or not found peer
+   * @param keys the keys of the peer's Entity Type, or {@code null}
    * @param assignedTrustMarkTypes the trust mark types assigned locally
    * @param resolvedEntity the data as resolved, or {@code null}
    * @param trustMarks the verified trust marks held
@@ -121,8 +126,9 @@ public final class PeerRecord<D> {
    *     no reason
    */
   PeerRecord(final @NonNull EntityID entityId, final @NonNull PeerState state, final @NonNull String source,
-      final @Nullable ResolvedMetadata metadata, final @NonNull Set<String> assignedTrustMarkTypes,
-      final @Nullable ResolvedEntity resolvedEntity, final @NonNull List<HeldTrustMark> trustMarks,
+      final @Nullable ResolvedMetadata metadata, final @Nullable EntityJwks keys,
+      final @NonNull Set<String> assignedTrustMarkTypes, final @Nullable ResolvedEntity resolvedEntity,
+      final @NonNull List<HeldTrustMark> trustMarks,
       final @NonNull Map<String, Instant> missingTrustMarkTypes, final @Nullable Instant resolvedAt,
       final @Nullable Instant expirationTime, final @Nullable Instant removalTime, final @Nullable String reason,
       final @Nullable Instant recheckTime, final @Nullable Instant retainedSince, final @Nullable D data) {
@@ -130,6 +136,7 @@ public final class PeerRecord<D> {
     this.state = Objects.requireNonNull(state, "state must not be null");
     this.source = Objects.requireNonNull(source, "source must not be null");
     this.metadata = metadata;
+    this.keys = keys;
     this.assignedTrustMarkTypes = Set.copyOf(assignedTrustMarkTypes);
     this.resolvedEntity = resolvedEntity;
     this.trustMarks = List.copyOf(trustMarks);
@@ -163,8 +170,8 @@ public final class PeerRecord<D> {
   public static <D> @NonNull PeerRecord<D> valid(final @NonNull EntityID entityId, final @NonNull String source,
       final @NonNull ResolvedMetadata metadata, final @NonNull Set<String> trustMarkTypes, final @Nullable D data) {
     return new PeerRecord<>(entityId, PeerState.VALID, source,
-        Objects.requireNonNull(metadata, "metadata must not be null"), trustMarkTypes, null, List.of(), Map.of(),
-        null, null, null, null, null, null, data);
+        Objects.requireNonNull(metadata, "metadata must not be null"), null, trustMarkTypes, null, List.of(),
+        Map.of(), null, null, null, null, null, null, data);
   }
 
   /**
@@ -183,8 +190,8 @@ public final class PeerRecord<D> {
       final @NonNull ResolvedMetadata metadata, final @NonNull Set<String> trustMarkTypes,
       final @NonNull String reason, final @Nullable D data) {
     return new PeerRecord<>(entityId, PeerState.INVALID, source,
-        Objects.requireNonNull(metadata, "metadata must not be null"), trustMarkTypes, null, List.of(), Map.of(),
-        null, null, null, Objects.requireNonNull(reason, "reason must not be null"), null, null, data);
+        Objects.requireNonNull(metadata, "metadata must not be null"), null, trustMarkTypes, null, List.of(),
+        Map.of(), null, null, null, Objects.requireNonNull(reason, "reason must not be null"), null, null, data);
   }
 
   /**
@@ -230,6 +237,17 @@ public final class PeerRecord<D> {
    */
   public @Nullable ResolvedMetadata getMetadata() {
     return this.metadata;
+  }
+
+  /**
+   * Gets the keys of the peer's Entity Type, as resolved by the registry. They are also in the effective metadata of
+   * that Entity Type, as its {@code jwks}.
+   *
+   * @return the keys, or {@code null} if the peer is not valid or invalid, its metadata publishes no keys, or they
+   *     could not be obtained
+   */
+  public @Nullable EntityJwks getKeys() {
+    return this.keys;
   }
 
   /**
@@ -370,9 +388,9 @@ public final class PeerRecord<D> {
    * @return the copy
    */
   @NonNull PeerRecord<D> withData(final @Nullable D newData) {
-    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
-        this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt, this.expirationTime,
-        this.removalTime, this.reason, this.recheckTime, this.retainedSince, newData);
+    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.keys,
+        this.assignedTrustMarkTypes, this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt,
+        this.expirationTime, this.removalTime, this.reason, this.recheckTime, this.retainedSince, newData);
   }
 
   /**
@@ -398,9 +416,9 @@ public final class PeerRecord<D> {
    */
   @NonNull PeerRecord<D> withTrustMarks(final @NonNull List<HeldTrustMark> newTrustMarks,
       final @NonNull Map<String, Instant> newMissing) {
-    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
-        this.resolvedEntity, newTrustMarks, newMissing, this.resolvedAt, this.expirationTime, this.removalTime,
-        this.reason, this.recheckTime, this.retainedSince, this.data);
+    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.keys,
+        this.assignedTrustMarkTypes, this.resolvedEntity, newTrustMarks, newMissing, this.resolvedAt,
+        this.expirationTime, this.removalTime, this.reason, this.recheckTime, this.retainedSince, this.data);
   }
 
   /**
@@ -410,9 +428,9 @@ public final class PeerRecord<D> {
    * @return the copy
    */
   @NonNull PeerRecord<D> retained(final @NonNull Instant since) {
-    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.assignedTrustMarkTypes,
-        this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt, this.expirationTime,
-        this.expirationTime, this.reason, this.recheckTime, since, this.data);
+    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.keys,
+        this.assignedTrustMarkTypes, this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt,
+        this.expirationTime, this.expirationTime, this.reason, this.recheckTime, since, this.data);
   }
 
   /**
@@ -423,8 +441,8 @@ public final class PeerRecord<D> {
    * @return the copy
    */
   @NonNull PeerRecord<D> rejected(final @NonNull String rejection) {
-    return new PeerRecord<>(this.entityId, PeerState.REJECTED, this.source, null, Set.of(), null, List.of(), Map.of(),
-        this.resolvedAt, null, this.removalTime, rejection, null, null, null);
+    return new PeerRecord<>(this.entityId, PeerState.REJECTED, this.source, null, null, Set.of(), null, List.of(),
+        Map.of(), this.resolvedAt, null, this.removalTime, rejection, null, null, null);
   }
 
   /**

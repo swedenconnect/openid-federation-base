@@ -93,6 +93,9 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   /** How long a response without {@code exp} is kept. */
   private Duration defaultTimeToLive = CacheSettings.DEFAULT_TIME_TO_LIVE;
 
+  /** How long a JWK Set is kept, at most. */
+  private Duration jwksTimeToLive = CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE;
+
   /** The share of the lifetime after which a value is refreshed. */
   private double refreshFactor = CacheSettings.DEFAULT_REFRESH_FACTOR;
 
@@ -249,6 +252,18 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   }
 
   /**
+   * Sets how long a JWK Set is kept, at most: one from a {@code jwks_uri} is kept this long, and a signed one until the
+   * earlier of its {@code exp} and this time. The default is 1 day.
+   *
+   * @param jwksTimeToLive the time
+   * @return the builder
+   */
+  public @NonNull B jwksTimeToLive(final @NonNull Duration jwksTimeToLive) {
+    this.jwksTimeToLive = Objects.requireNonNull(jwksTimeToLive, "jwksTimeToLive must not be null");
+    return this.self();
+  }
+
+  /**
    * Sets the share of a value's lifetime after which it is refreshed, greater than 0 and at most 1. The default is
    * 0.5.
    *
@@ -298,7 +313,7 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
       modes.put(endpoint, this.endpointCacheModes.getOrDefault(endpoint, defaultMode));
     }
     try {
-      return new CacheSettings(this.cacheStore, modes, this.defaultTimeToLive, this.refreshFactor,
+      return new CacheSettings(this.cacheStore, modes, this.defaultTimeToLive, this.jwksTimeToLive, this.refreshFactor,
           this.refreshPeriod, this.retryDelay, this.clockSettings);
     }
     catch (final IllegalArgumentException e) {

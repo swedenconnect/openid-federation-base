@@ -107,9 +107,9 @@ class PeerRecordTest {
     assertThat(notFound.isRemovable(NOW.plusSeconds(300))).isTrue();
     assertThat(TestPeers.<Void>rejected(id(LEAF), NOW).getReason()).isEqualTo("Not on the allow list");
 
-    assertThatThrownBy(() -> new PeerRecord<Void>(id(LEAF), PeerState.VALID, "static", null, Set.of(), null,
+    assertThatThrownBy(() -> new PeerRecord<Void>(id(LEAF), PeerState.VALID, "static", null, null, Set.of(), null,
         List.of(), Map.of(), null, null, null, null, null, null, null)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new PeerRecord<Void>(id(LEAF), PeerState.REJECTED, "static", null, Set.of(), null,
+    assertThatThrownBy(() -> new PeerRecord<Void>(id(LEAF), PeerState.REJECTED, "static", null, null, Set.of(), null,
         List.of(), Map.of(), null, null, null, null, null, null, null)).isInstanceOf(IllegalArgumentException.class);
   }
 

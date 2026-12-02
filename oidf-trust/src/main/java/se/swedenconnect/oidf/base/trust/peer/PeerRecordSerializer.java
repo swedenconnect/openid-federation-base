@@ -20,6 +20,7 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationValidationException;
+import se.swedenconnect.oidf.base.keys.EntityJwks;
 import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -38,8 +39,8 @@ import java.util.Set;
 
 /**
  * Writes a {@link PeerRecord} as a JSON object and reads it back, for stores that save their records outside the
- * memory. The statements and trust marks are written as compact JWTs, times in seconds since the epoch, and the
- * application's data with its {@link PeerDataCodec}.
+ * memory. The statements and trust marks are written as compact JWTs, times in seconds since the epoch, the keys with
+ * {@link EntityJwks#toJson()}, and the application's data with its {@link PeerDataCodec}.
  * <p>
  * A peer resolved through a federation resolver is written with its resolve response, which holds its trust chain,
  * metadata and trust marks. A peer resolved locally is written with its trust chain, resolved metadata and trust
@@ -55,6 +56,7 @@ public class PeerRecordSerializer<D> {
   private static final String STATE = "state";
   private static final String SOURCE = "source";
   private static final String METADATA = "metadata";
+  private static final String KEYS = "keys";
   private static final String ASSIGNED_TRUST_MARK_TYPES = "assigned_trust_mark_types";
   private static final String RESOLVED = "resolved";
   private static final String RESOLVE_RESPONSE = "resolve_response";
@@ -121,6 +123,9 @@ public class PeerRecordSerializer<D> {
     if (peer.getMetadata() != null) {
       json.put(METADATA, peer.getMetadata().getMetadata());
     }
+    if (peer.getKeys() != null) {
+      json.put(KEYS, peer.getKeys().toJson());
+    }
     if (!peer.getAssignedTrustMarkTypes().isEmpty()) {
       json.put(ASSIGNED_TRUST_MARK_TYPES, new ArrayList<>(peer.getAssignedTrustMarkTypes()));
     }
@@ -184,6 +189,7 @@ public class PeerRecordSerializer<D> {
           missing.put(type, Instant.ofEpochSecond(JSONObjectUtils.getLong(missingJson, type)));
         }
       }
+      final String keys = JSONObjectUtils.getString(json, KEYS);
       final String encodedData = JSONObjectUtils.getString(json, DATA);
       D data = null;
       if (encodedData != null) {
@@ -195,6 +201,7 @@ public class PeerRecordSerializer<D> {
       return new PeerRecord<>(new EntityID(entityId), state,
           required(JSONObjectUtils.getString(json, SOURCE), SOURCE),
           metadata != null ? ResolvedMetadata.of(toMetadata(metadata)) : null,
+          keys != null ? EntityJwks.parse(keys) : null,
           assigned != null ? new LinkedHashSet<>(assigned) : Set.of(),
           resolved != null ? resolvedFromJson(resolved) : null,
           trustMarksFromJson(json), missing, time(json, RESOLVED_AT), time(json, EXPIRATION_TIME),

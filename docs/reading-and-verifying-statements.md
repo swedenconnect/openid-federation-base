@@ -19,6 +19,7 @@ The signed JWTs of OpenID Federation 1.0 are represented by classes in the `oidf
 | `TrustMarkStatusResponseJwt` | Trust Mark Status Response | `trust-mark-status-response+jwt` |
 | `ResolveResponseJwt` | Resolve response | `resolve-response+jwt` |
 | `HistoricalKeysJwt` | Historical keys response | `jwk-set+jwt` |
+| `SignedJwksJwt` | Signed JWK Set at a `signed_jwks_uri` | `jwk-set+jwt` |
 
 `EntityConfigurationJwt` and `SubordinateStatementJwt` share the abstract base class `EntityStatementJwt`. A `HistoricalKeysJwt` holds the Federation Entity Keys that an entity no longer uses, as a Nimbus `JWKSet`; each key gives its expiration time and any revocation, with its time and reason, through the Nimbus `JWK`. Each class gives the issuer, the subject and the time claims directly, and the Nimbus `SignedJWT` with `getSignedJWT()`. All claims are available through `getClaimsSet()`, which gives a copy of the claims set, so that changes to it do not affect the statement. The claims set is from the `nimbus-addons` package [se.swedenconnect.oidf.base.nimbus.federation](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/federation), with typed getters for the claims of OpenID Federation 1.0.
 
@@ -54,9 +55,12 @@ FederationJwtVerifier verifier = new FederationJwtVerifier(ClockSettings.default
 verifier.verifyEntityConfiguration(entityConfiguration);   // with its own jwks
 verifier.verify(subordinateStatement, superiorConfiguration.getJwks());
 verifier.verifyTrustMark(trustMark, subject, issuer, issuerKeys, owner);
+verifier.verifySignedJwks(signedJwks, entityId, entityConfiguration.getJwks());
 ```
 
 The signature is verified with the key that the `kid` header names. RSA and EC keys are supported. The JWT must not be issued in the future (`iat`) and must not have expired (`exp`, when present).
+
+`verifySignedJwks` verifies a signed JWK Set with the Federation Entity Keys of the entity that owns the keys, taken from its validated Entity Configuration. The `sub` must be that entity, and the keys must follow the `use` rule of OpenID Federation 1.0, Section 5.2.1. A signed JWK Set may lack `iat` and `exp`. An `iss` other than the entity is accepted, since the set is signed with the entity's own keys, and is logged at INFO.
 
 `verifyTrustMark` also checks the `iss` and `sub` of the trust mark. If the Trust Anchor lists an owner of the trust mark type in its `trust_mark_owners` claim, the owner is given as the last argument, and the trust mark must then have a valid delegation from that owner.
 

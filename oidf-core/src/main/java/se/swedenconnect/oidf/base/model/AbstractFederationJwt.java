@@ -177,12 +177,14 @@ public abstract class AbstractFederationJwt {
   }
 
   /**
-   * Gets the {@code iat} claim.
+   * Gets the {@code iat} claim. It is required in all statement types except the signed JWK Set, and the types where it
+   * is required override this method to return a non-null value.
    *
-   * @return the issue time
+   * @return the issue time, or {@code null} if the JWT has none
    */
-  public @NonNull Instant getIssueTime() {
-    return this.claims().getIssueTime().toInstant();
+  public @Nullable Instant getIssueTime() {
+    final Date iat = this.claims().getIssueTime();
+    return iat == null ? null : iat.toInstant();
   }
 
   /**

@@ -241,8 +241,9 @@ class FederationClientShortcutsTest {
     final InMemoryCacheStore store = new InMemoryCacheStore(this.clockSettings);
     final StubFederationClient cached = new StubFederationClient(new CacheSettings(store,
         Map.of(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE, FederationEndpoint.FETCH,
-            CacheMode.USE_CACHE), CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
-        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
+            CacheMode.USE_CACHE), CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
+        this.clockSettings));
     cached.respond(IM_EC, this.entityConfiguration(IM, Map.of("federation_fetch_endpoint", IM + "/fetch")));
     cached.respond(FETCH, this.subordinateStatement());
 

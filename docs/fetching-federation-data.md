@@ -70,6 +70,31 @@ EntityConfigurationJwt ec = client.entityConfiguration(subject, ecLocation);
 
 Whether it is fetched from `/.well-known/openid-federation` or from an `ec_location`, the `iss` and `sub` of the Entity Configuration must be the entity identifier that was asked for.
 
+## Keys of an Entity Type
+
+An entity publishes the keys of an Entity Type, for example the keys an OpenID Provider signs ID tokens with, in the metadata of that Entity Type: as `jwks`, at a `jwks_uri`, or as a signed JWK Set at a `signed_jwks_uri` (OpenID Federation 1.0, Section 5.2.1). The clients implement [JwksFetcher](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/JwksFetcher.java), which fetches and caches the JWK Sets at the two URLs.
+
+[JwksResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/keys/JwksResolver.java) gets the keys whichever way they are published. Give it the resolved metadata of the Entity Type and the entity's Federation Entity Keys from its validated Entity Configuration:
+
+```java
+JwksResolver jwksResolver = new JwksResolver(client, null, null);
+EntityJwks keys = jwksResolver.resolve(entityId,
+    resolved.getMetadata().getMetadata(EntityType.OPENID_PROVIDER),
+    resolved.getTrustChain().getSubjectConfiguration().getJwks());
+```
+
+The representations are used in this order:
+
+1. `signed_jwks_uri`, verified with the entity's Federation Entity Keys. If it cannot be fetched or is not valid, `jwks` is used, if the metadata has one.
+2. `jwks`, which is protected by the trust chain.
+3. `jwks_uri`, which is protected by TLS only, and only used when the metadata has neither of the others.
+
+There is never a fallback from `signed_jwks_uri` to `jwks_uri`. A signed JWK Set protects against someone who can change what is sent over TLS, and such a fallback would let that someone choose the keys.
+
+When a token arrives with a `kid` that is not among the keys, `refresh` gets the keys again from their source, but not sooner than a minimum time, by default 5 minutes, after they were last obtained. Until then, and if the new fetch fails, the current keys are given. This follows key rotation as OpenID Connect Core 1.0, Section 10.1.1, describes it, without letting tokens with made-up key identifiers make the application fetch the keys again and again.
+
+The peer registry uses a `JwksResolver` to put the keys into the metadata of its peers, see [The Peer Registry](peer-registry.html#keys-of-a-peer).
+
 ## Caching
 
 When the client is given a cache store, it caches its responses, refreshes them before they expire, and does not ask an endpoint that has failed again until a retry delay has passed. The cache mode can be set per endpoint, and `withCacheMode` gives a client where all calls use another mode. See [Caching](caching.html).

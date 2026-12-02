@@ -48,7 +48,8 @@ public interface PeerSource<D> {
   @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) throws PeerRegistryException;
 
   /**
-   * Gets the records of all peers the source holds now, without asking anything outside the application.
+   * Gets the records of all peers the source holds now, without resolving peers. A source of configured peers fetches
+   * the keys of the peers that have not been read before.
    *
    * @return the records
    */

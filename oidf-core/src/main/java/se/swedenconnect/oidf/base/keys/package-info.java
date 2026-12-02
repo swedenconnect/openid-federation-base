@@ -15,6 +15,8 @@
  */
 /**
  * The Federation Entity Keys of an entity: the {@link se.swedenconnect.oidf.base.keys.FederationEntityKeys} interface,
- * which gives the keys to publish, the historical keys and signing, and an implementation on credentials-support.
+ * which gives the keys to publish, the historical keys and signing, and an implementation on credentials-support. Also
+ * the keys of the other Entity Types of an entity, published as {@code jwks}, {@code jwks_uri} or
+ * {@code signed_jwks_uri}, which {@link se.swedenconnect.oidf.base.keys.JwksResolver} gets.
  */
 package se.swedenconnect.oidf.base.keys;
