@@ -144,7 +144,7 @@ The configured peers are not part of these jobs. `renewStaticKeys` of the regist
 The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/store/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
 
 - `InMemoryPeerStore` – Keeps the records in memory, limits the number of not-found records, and can be backed by a file that is read at startup and written after each background job and when the store is closed.
-- `RedisPeerStore` in `oidf-spring` – Keeps the records in Redis, for several instances of an application. Each key's time to live is the record's own end plus a margin, so that the renewal normally removes it first. Spring Data Redis and `oidf-trust` are optional dependencies of `oidf-spring`, and must be added by the application.
+- `RedisPeerStore` in `oidf-spring` – Keeps the records in Redis, for several instances of an application. Each key's time to live is the record's own end plus a margin, so that the renewal normally removes it first. Spring Data Redis is an optional dependency of `oidf-spring`, and must be added by the application.
 
 All writes go through the store's atomic update, which gives the record it replaced together with the new one. The federation source makes the events of the registry from these two records after the change is stored, so a change made on one node gives one event in the whole deployment, see [Events](events.html). A store of your own must give the replaced record as it was stored, also when its removal time has passed.
 

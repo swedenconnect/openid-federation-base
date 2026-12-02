@@ -92,6 +92,33 @@ class FederationServiceMonitorTest {
   }
 
   @Test
+  void json() throws Exception {
+    final FederationServiceMonitor monitor = new FederationServiceMonitor(null);
+    monitor.onServiceCall(this.call(NOW, RESOLVER, RESOLVE, Outcome.SUCCESS, null));
+    final FederationServiceState success = monitor.getStates().getFirst();
+    final FederationServiceState readSuccess = FederationServiceState.parse(success.toJson());
+    assertThat(readSuccess.getLastFailure()).isNull();
+    assertThat(readSuccess.getLatestCall()).isEqualTo(NOW);
+
+    monitor.onServiceCall(this.call(NOW.plusSeconds(1), RESOLVER, RESOLVE, Outcome.ERROR_RESPONSE,
+        FetchError.httpStatus(400, "invalid_request", "Bad")));
+    final FederationServiceState failed = monitor.getStates().getFirst();
+    final FederationServiceState read = FederationServiceState.parse(failed.toJson());
+    assertThat(read.getEndpoint()).isEqualTo(FederationEndpoint.RESOLVE);
+    assertThat(read.getService()).isEqualTo(RESOLVER.getValue());
+    assertThat(read.getLatestOutcome()).isEqualTo(Outcome.ERROR_RESPONSE);
+    assertThat(read.getLatestDuration()).isEqualTo(Duration.ofMillis(5));
+    assertThat(read.getLastFailure()).isEqualTo(NOW.plusSeconds(1));
+    assertThat(read.getLastFailureOutcome()).isEqualTo(Outcome.ERROR_RESPONSE);
+    assertThat(read.getLastFailureError()).isEqualTo(FetchError.httpStatus(400, "invalid_request", "Bad"));
+    assertThat(read.getFailuresSinceSuccess()).isOne();
+
+    assertThatThrownBy(() -> FederationServiceState.parse("{}")).isInstanceOf(java.text.ParseException.class);
+    assertThatThrownBy(() -> FederationServiceState.parse(failed.toJson().replace("RESOLVE", "OTHER")))
+        .isInstanceOf(java.text.ParseException.class);
+  }
+
+  @Test
   void stateChecks() {
     assertThatThrownBy(() -> new FederationServiceState(FederationEndpoint.RESOLVE, "s", Outcome.SUCCESS, NOW,
         Duration.ZERO, null, null, null, -1)).isInstanceOf(IllegalArgumentException.class);

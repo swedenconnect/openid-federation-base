@@ -48,8 +48,8 @@ import java.util.function.UnaryOperator;
 
 /**
  * A {@link PeerStore} on Spring Data Redis, for a peer registry shared by several instances of an application. Spring
- * Data Redis and {@code oidf-trust} are optional dependencies of {@code oidf-spring}, and must be added by the
- * application that uses this class.
+ * Data Redis is an optional dependency of {@code oidf-spring}, and must be added by the application that uses this
+ * class.
  * <p>
  * A record is stored as the JSON written by {@link PeerRecordSerializer}, under the key
  * {@code <prefix>record:<entity identifier>}, where the prefix is by default {@value #DEFAULT_KEY_PREFIX}. The time

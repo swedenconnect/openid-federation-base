@@ -15,6 +15,7 @@
  */
 package se.swedenconnect.oidf.base.monitor;
 
+import com.nimbusds.jose.util.JSONObjectUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FetchError;
@@ -24,8 +25,11 @@ import se.swedenconnect.oidf.base.event.FederationServiceCallEvent.Outcome;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -39,6 +43,21 @@ import java.util.Objects;
  * @author Martin Lindström
  */
 public final class FederationServiceState {
+
+  /** The JSON member names. */
+  private static final String ENDPOINT = "endpoint";
+  private static final String SERVICE = "service";
+  private static final String LATEST_OUTCOME = "latest_outcome";
+  private static final String LATEST_CALL = "latest_call";
+  private static final String LATEST_DURATION = "latest_duration_ms";
+  private static final String LAST_FAILURE = "last_failure";
+  private static final String LAST_FAILURE_OUTCOME = "last_failure_outcome";
+  private static final String LAST_FAILURE_ERROR = "last_failure_error";
+  private static final String FAILURES_SINCE_SUCCESS = "failures_since_success";
+  private static final String ERROR_TYPE = "type";
+  private static final String ERROR_HTTP_STATUS = "http_status";
+  private static final String ERROR_CODE = "error_code";
+  private static final String ERROR_MESSAGE = "message";
 
   /** The endpoint. */
   private final FederationEndpoint endpoint;
@@ -144,6 +163,98 @@ public final class FederationServiceState {
     catch (final URISyntaxException e) {
       return uri.toString();
     }
+  }
+
+  /**
+   * Writes the state as JSON, for a store that keeps strings. Read it back with {@link #parse(String)}.
+   *
+   * @return the JSON
+   */
+  public @NonNull String toJson() {
+    final Map<String, Object> json = new LinkedHashMap<>();
+    json.put(ENDPOINT, this.endpoint.name());
+    json.put(SERVICE, this.service);
+    json.put(LATEST_OUTCOME, this.latestOutcome.name());
+    json.put(LATEST_CALL, this.latestCall.toEpochMilli());
+    json.put(LATEST_DURATION, this.latestDuration.toMillis());
+    if (this.lastFailure != null) {
+      json.put(LAST_FAILURE, this.lastFailure.toEpochMilli());
+    }
+    if (this.lastFailureOutcome != null) {
+      json.put(LAST_FAILURE_OUTCOME, this.lastFailureOutcome.name());
+    }
+    if (this.lastFailureError != null) {
+      final Map<String, Object> error = new LinkedHashMap<>();
+      error.put(ERROR_TYPE, this.lastFailureError.type().name());
+      if (this.lastFailureError.httpStatus() != null) {
+        error.put(ERROR_HTTP_STATUS, this.lastFailureError.httpStatus());
+      }
+      if (this.lastFailureError.errorCode() != null) {
+        error.put(ERROR_CODE, this.lastFailureError.errorCode());
+      }
+      error.put(ERROR_MESSAGE, this.lastFailureError.message());
+      json.put(LAST_FAILURE_ERROR, error);
+    }
+    json.put(FAILURES_SINCE_SUCCESS, this.failuresSinceSuccess);
+    return JSONObjectUtils.toJSONString(json);
+  }
+
+  /**
+   * Reads a state written by {@link #toJson()}.
+   *
+   * @param json the JSON
+   * @return the state
+   * @throws ParseException if the JSON is not a state
+   */
+  public static @NonNull FederationServiceState parse(final @NonNull String json) throws ParseException {
+    final Map<String, Object> object = JSONObjectUtils.parse(Objects.requireNonNull(json, "json must not be null"));
+    try {
+      final Map<String, Object> error = JSONObjectUtils.getJSONObject(object, LAST_FAILURE_ERROR);
+      final String failureOutcome = JSONObjectUtils.getString(object, LAST_FAILURE_OUTCOME);
+      return new FederationServiceState(
+          FederationEndpoint.valueOf(required(JSONObjectUtils.getString(object, ENDPOINT), ENDPOINT)),
+          required(JSONObjectUtils.getString(object, SERVICE), SERVICE),
+          Outcome.valueOf(required(JSONObjectUtils.getString(object, LATEST_OUTCOME), LATEST_OUTCOME)),
+          Instant.ofEpochMilli(JSONObjectUtils.getLong(object, LATEST_CALL)),
+          Duration.ofMillis(JSONObjectUtils.getLong(object, LATEST_DURATION)),
+          object.get(LAST_FAILURE) != null ? Instant.ofEpochMilli(JSONObjectUtils.getLong(object, LAST_FAILURE)) : null,
+          failureOutcome != null ? Outcome.valueOf(failureOutcome) : null,
+          error != null ? errorOf(error) : null,
+          JSONObjectUtils.getInt(object, FAILURES_SINCE_SUCCESS));
+    }
+    catch (final IllegalArgumentException e) {
+      throw new ParseException("Invalid federation service state: " + e.getMessage(), 0);
+    }
+  }
+
+  /**
+   * Reads a fetch error.
+   *
+   * @param json the JSON object of the error
+   * @return the error
+   * @throws ParseException if the object is not an error
+   */
+  private static @NonNull FetchError errorOf(final @NonNull Map<String, Object> json) throws ParseException {
+    return new FetchError(FetchError.Type.valueOf(required(JSONObjectUtils.getString(json, ERROR_TYPE), ERROR_TYPE)),
+        json.get(ERROR_HTTP_STATUS) != null ? JSONObjectUtils.getInt(json, ERROR_HTTP_STATUS) : null,
+        JSONObjectUtils.getString(json, ERROR_CODE), required(JSONObjectUtils.getString(json, ERROR_MESSAGE),
+        ERROR_MESSAGE));
+  }
+
+  /**
+   * Checks that a required member is present.
+   *
+   * @param value the value
+   * @param name the member name
+   * @return the value
+   * @throws ParseException if the value is missing
+   */
+  private static @NonNull String required(final @Nullable String value, final @NonNull String name)
+      throws ParseException {
+    if (value == null) {
+      throw new ParseException("Missing " + name, 0);
+    }
+    return value;
   }
 
   /**

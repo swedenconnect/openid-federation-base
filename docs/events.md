@@ -108,7 +108,31 @@ FederationServiceMonitor monitor = new FederationServiceMonitor(null);
 listeners.register(monitor);
 ```
 
-The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory for one node.
+The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory for one node. `RedisFederationServiceStateStore` in `oidf-spring` shares the state between the nodes of a deployment, so that every node reports the same. Each service's state is kept for a time after the latest call to it, by default 7 days, so that services that are no longer called are forgotten.
+
+## Spring Events
+
+`oidf-spring` hands the events to Spring's `ApplicationEventPublisher`, wrapped in a [FederationApplicationEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/event/FederationApplicationEvent.java), which is a Spring `ApplicationEvent`. [SpringFederationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/event/SpringFederationListener.java) implements all listener interfaces and hands every event over.
+
+```java
+listeners.register(new SpringFederationListener(applicationEventPublisher));
+```
+
+Spring knows the type of the federation event, so a listener receives only the events it declares. Spring matches the type exactly: a listener for a group of events declares a wildcard, and one for `FederationApplicationEvent<?>` receives every federation event.
+
+```java
+@EventListener
+void peerAdded(FederationApplicationEvent<PeerAddedEvent> event) {
+  log.info("New client {}", event.getEvent().getEntityId());
+}
+
+@EventListener
+void peerChanged(FederationApplicationEvent<? extends PeerEvent> event) {
+  ...
+}
+```
+
+Spring calls its listeners synchronously by default, so they too run in the thread that caused the event. A Spring listener that does slow work is made asynchronous with `@Async`.
 
 -----
 

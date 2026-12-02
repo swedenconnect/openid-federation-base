@@ -64,11 +64,9 @@
       <optional>true</optional>
     </dependency>
 
-    <!-- Optional dependency on oidf-trust, for the peer store on Redis -->
     <dependency>
       <groupId>se.swedenconnect.oidf.base</groupId>
       <artifactId>oidf-trust</artifactId>
-      <optional>true</optional>
     </dependency>
 
     <!-- Optional Redis dependency -->
