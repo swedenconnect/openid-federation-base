@@ -57,7 +57,7 @@ public class TrustChainException extends FederationException {
   /**
    * Gets the paths that were given up.
    *
-   * @return the path failures, may be empty if there was no path to follow
+   * @return the path failures, which are empty if there was no path to follow
    */
   public @NonNull List<PathFailure> getFailures() {
     return this.failures;

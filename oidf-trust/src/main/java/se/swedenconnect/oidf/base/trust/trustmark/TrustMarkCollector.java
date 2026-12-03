@@ -168,8 +168,8 @@ public class TrustMarkCollector {
    * @param fetchPolicy decides which trust marks are fetched from their issuers, or {@code null} for
    *     {@link TrustMarkFetchPolicy#none()}
    * @param listeners the listeners, of which the collector calls the {@link TrustMarkListener}s, and the builder and
-   *     validator it creates the {@link se.swedenconnect.oidf.base.trust.event.TrustChainListener}s, or {@code null}
-   *     for none
+   *     validator it creates call the {@link se.swedenconnect.oidf.base.trust.event.TrustChainListener}s, or
+   *     {@code null} for none
    * @param clockSettings the clock settings for the time checks, or {@code null} for {@link ClockSettings#defaults()}
    */
   public TrustMarkCollector(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
@@ -195,7 +195,7 @@ public class TrustMarkCollector {
    *
    * @param chain the validated trust chain of the subject
    * @param entityTrust the trusted entities of the context, used to establish trust in the issuers
-   * @return the valid trust marks, may be empty
+   * @return the valid trust marks, which may be empty
    */
   public @NonNull List<TrustMarkJwt> collect(final @NonNull TrustChain chain, final @NonNull EntityTrust entityTrust) {
     Objects.requireNonNull(chain, "chain must not be null");

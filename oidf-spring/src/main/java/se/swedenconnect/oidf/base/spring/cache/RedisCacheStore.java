@@ -41,7 +41,7 @@ import java.util.Objects;
 
 /**
  * A {@link CacheStore} on Spring Data Redis, for federation data shared by several instances of an application.
- * Spring Data Redis is an optional dependency of {@code oidf-spring}, and must be added by the application that uses
+ * Spring Data Redis is an optional dependency of {@code oidf-spring} and must be added by the application that uses
  * this class.
  * <p>
  * An entry is stored as the JSON object written by {@link CacheEntry#serialize()}, under the cache key with a prefix,

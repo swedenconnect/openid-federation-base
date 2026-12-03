@@ -25,7 +25,7 @@ import java.util.List;
 
 /**
  * Builder for federation entity metadata ({@code federation_entity}, OpenID Federation 1.0, Section 5.1.1). It builds
- * an {@link FederationEntityMetadata}, since the corresponding class of the Nimbus SDK follows an earlier
+ * a {@link FederationEntityMetadata}, since the corresponding class of the Nimbus SDK follows an earlier
  * draft of the specification.
  *
  * @author Martin Lindström

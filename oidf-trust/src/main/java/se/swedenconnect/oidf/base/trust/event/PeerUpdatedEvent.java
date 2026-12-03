@@ -46,7 +46,7 @@ public class PeerUpdatedEvent extends PeerEvent {
     /** The trust mark types of the peer. */
     TRUST_MARKS,
 
-    /** The reason of an invalid peer. */
+    /** The reason for an invalid peer. */
     REASON
   }
 

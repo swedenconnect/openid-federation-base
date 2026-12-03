@@ -77,7 +77,7 @@ public final class ResolvedMetadata {
   /**
    * Gets the resolved metadata.
    *
-   * @return the metadata by Entity Type Identifier, may be empty
+   * @return the metadata by Entity Type Identifier, which may be empty
    */
   public @NonNull Map<String, Map<String, Object>> getMetadata() {
     return this.metadata;

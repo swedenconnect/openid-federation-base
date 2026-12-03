@@ -45,7 +45,7 @@ public interface TrustMarkStatusPolicy {
    * Gets the default policy, a {@link LifetimeTrustMarkStatusPolicy} with its default values: the status of a trust
    * mark that lives less than 7 days is not checked, and the status of a trust mark that lives 7 days or longer, or
    * has no expiration time, may be one day old. OpenID Federation 1.0, Section 7.3, recommends a status mechanism for
-   * trust marks without expiration time; a long-lived trust mark is checked too, so that a revocation is seen before
+   * trust marks without an expiration time; a long-lived trust mark is checked too, so that a revocation is seen before
    * it expires.
    *
    * @return the default policy

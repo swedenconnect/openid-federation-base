@@ -39,8 +39,8 @@ import java.util.List;
 public interface FederationEntityKeys {
 
   /**
-   * Gets the keys to publish in the {@code jwks} claim of the Entity Configuration: the public keys that are in use, and
-   * those that will be used later, each with a {@code kid}.
+   * Gets the keys to publish in the {@code jwks} claim of the Entity Configuration: the public keys that are in use,
+   * and those that will be used later, each with a {@code kid}.
    *
    * @return the public keys
    */
@@ -50,7 +50,7 @@ public interface FederationEntityKeys {
    * Gets the keys that are no longer used, for the historical keys endpoint (Section 8.7). Each key has a {@code kid}
    * and an {@code exp}, and a revoked key has its revocation.
    *
-   * @return the public historical keys (may be empty)
+   * @return the public historical keys, which may be empty
    */
   @NonNull JWKSet getHistoricalKeys();
 
@@ -74,7 +74,7 @@ public interface FederationEntityKeys {
    *
    * @param claims the claims
    * @param type the {@code typ} header
-   * @param preferredAlgorithms the preferred algorithms, may be empty
+   * @param preferredAlgorithms the preferred algorithms, which may be empty
    * @return the signed JWT
    * @throws FederationSigningException if there is no key to sign with, or the signing fails
    */

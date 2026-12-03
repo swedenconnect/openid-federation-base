@@ -156,7 +156,7 @@ public final class ResolvedEntity {
   /**
    * Gets the valid trust marks of the entity.
    *
-   * @return the trust marks, may be empty
+   * @return the trust marks, which may be empty
    */
   public @NonNull List<TrustMarkJwt> getTrustMarks() {
     return this.trustMarks;

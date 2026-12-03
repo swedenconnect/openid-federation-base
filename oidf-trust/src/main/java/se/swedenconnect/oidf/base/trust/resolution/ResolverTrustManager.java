@@ -137,7 +137,7 @@ public class ResolverTrustManager {
    * @param validator the validator for the resolvers' trust chains, or {@code null} for a validator with the default
    *     steps
    * @param listeners the listeners, of which the manager calls the {@link FederationResolverListener}s, and the
-   *     builder and validator it creates the trust chain listeners, or {@code null} for none
+   *     builder and validator it creates call the trust chain listeners, or {@code null} for none
    * @param clockSettings the clock settings for the time checks, or {@code null} for {@link ClockSettings#defaults()}
    * @throws IllegalArgumentException if a resolver is configured twice
    */
@@ -181,8 +181,8 @@ public class ResolverTrustManager {
   }
 
   /**
-   * Verifies the signature of a resolve response with the keys of the resolver. Called by the resolver client for
-   * each response, with the Trust Anchor it asked for.
+   * Verifies the signature of a resolve response with the keys of the resolver. It is called by the resolver client
+   * for each response, with the Trust Anchor it asked for.
    *
    * @param response the resolve response
    * @param resolver the resolver the response came from

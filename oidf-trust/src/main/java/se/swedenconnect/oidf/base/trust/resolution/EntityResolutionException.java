@@ -84,7 +84,7 @@ public class EntityResolutionException extends FederationException {
   /**
    * Gets the paths that were given up while building trust chains.
    *
-   * @return the path failures, may be empty
+   * @return the path failures, which may be empty
    */
   public @NonNull List<PathFailure> getPathFailures() {
     return this.pathFailures;

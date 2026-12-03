@@ -91,7 +91,7 @@ public class NoTrustChainEvent extends FederationEvent {
   }
 
   /**
-   * Gets the paths that were given up, with why.
+   * Gets the paths that were given up, and why.
    *
    * @return the failures
    */

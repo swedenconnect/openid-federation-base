@@ -134,7 +134,7 @@ final class ClaimsValidation {
   /**
    * Turns a value into an entity identifier.
    *
-   * @param value the value, may be {@code null}
+   * @param value the value, or {@code null}
    * @param name the claim name, for the error message
    * @return the entity identifier
    * @throws ParseException if the value is not an entity identifier
@@ -168,7 +168,7 @@ final class ClaimsValidation {
   /**
    * Turns a value into a list of strings.
    *
-   * @param value the value, may be {@code null}
+   * @param value the value, or {@code null}
    * @param name the claim name, for the error message
    * @return the strings, or {@code null} if the value is {@code null}
    * @throws ParseException if the value is not an array of strings
@@ -187,7 +187,7 @@ final class ClaimsValidation {
   /**
    * Turns a value into a list of URIs.
    *
-   * @param value the value, may be {@code null}
+   * @param value the value, or {@code null}
    * @param name the claim name, for the error message
    * @return the URIs, or {@code null} if the value is {@code null}
    * @throws ParseException if the value is not an array of strings that are URIs
@@ -286,7 +286,7 @@ final class ClaimsValidation {
   /**
    * Turns a value into a JSON object.
    *
-   * @param value the value, may be {@code null}
+   * @param value the value, or {@code null}
    * @param name the claim name, for the error message
    * @return the JSON object, unmodifiable
    * @throws ParseException if the value is not a JSON object
@@ -338,7 +338,7 @@ final class ClaimsValidation {
   /**
    * Turns a value into a JWK Set.
    *
-   * @param value the value, may be {@code null}
+   * @param value the value, or {@code null}
    * @param name the claim name, for the error message
    * @return the JWK Set
    * @throws ParseException if the value is not a JWK Set where every key has a unique {@code kid}

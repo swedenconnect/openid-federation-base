@@ -186,7 +186,7 @@ public abstract class AbstractEntityConfigurationBuilder<B extends AbstractEntit
   /**
    * Checks a list of entity identifiers.
    *
-   * @param entityIds the entity identifiers, may be {@code null}
+   * @param entityIds the entity identifiers, or {@code null}
    * @param name the name of the setting, for the error message
    * @return a copy of the list, or {@code null}
    * @throws IllegalArgumentException if the list is empty or holds an invalid entity identifier

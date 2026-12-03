@@ -84,7 +84,7 @@ public abstract class AbstractMetadataBuilder<B extends AbstractMetadataBuilder<
   }
 
   /**
-   * Gives the metadata as JSON, with parameter names as keys. Nothing is checked, so this works also for metadata
+   * Gives the metadata as JSON, with parameter names as keys. Nothing is checked, so this also works for metadata
    * that is incomplete, for example metadata that a superior adds in a Subordinate Statement.
    *
    * @return a copy of the metadata
@@ -338,7 +338,7 @@ public abstract class AbstractMetadataBuilder<B extends AbstractMetadataBuilder<
   /**
    * Copies a list.
    *
-   * @param values the list, may be {@code null}
+   * @param values the list, or {@code null}
    * @return a modifiable copy, or {@code null}
    */
   private static @Nullable List<Object> copy(final @Nullable List<?> values) {

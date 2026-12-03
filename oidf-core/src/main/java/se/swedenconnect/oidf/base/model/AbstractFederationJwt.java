@@ -261,7 +261,7 @@ public abstract class AbstractFederationJwt {
   /**
    * Checks an entity identifier against OpenID Federation 1.0, Section 1.2.
    *
-   * @param entityId the entity identifier, may be {@code null}
+   * @param entityId the entity identifier, or {@code null}
    * @param name the name of the claim that holds it, for the error message
    * @throws FederationValidationException if the entity identifier is not valid
    */
@@ -281,7 +281,7 @@ public abstract class AbstractFederationJwt {
   /**
    * Checks entity identifiers against OpenID Federation 1.0, Section 1.2.
    *
-   * @param entityIds the entity identifiers, may be {@code null}
+   * @param entityIds the entity identifiers, or {@code null}
    * @param name the name of the claim that holds them, for the error message
    * @throws FederationValidationException if an entity identifier is not valid
    */
@@ -297,7 +297,7 @@ public abstract class AbstractFederationJwt {
   /**
    * Parses the trust marks of a {@code trust_marks} claim.
    *
-   * @param entries the trust mark entries, may be {@code null}
+   * @param entries the trust mark entries, or {@code null}
    * @return the trust marks, or {@code null}
    * @throws FederationValidationException if a trust mark is not valid
    */

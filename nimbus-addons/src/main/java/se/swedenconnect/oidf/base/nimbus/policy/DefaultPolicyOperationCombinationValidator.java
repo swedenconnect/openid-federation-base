@@ -31,8 +31,8 @@ import java.util.Map;
  * <p>
  * It replaces the Nimbus SDK's
  * {@link com.nimbusds.openid.connect.sdk.federation.policy.operations.DefaultPolicyOperationCombinationValidator},
- * which follows an earlier draft of the specification, where for example {@code value} could only be combined with
- * {@code essential}.
+ * which follows an earlier draft of the specification, where, for example, {@code value} could only be combined
+ * with {@code essential}.
  * </p>
  * <p>
  * Operators that are not defined by the specification are not checked. The operations are returned in the order they
@@ -86,7 +86,7 @@ public class DefaultPolicyOperationCombinationValidator
 
   /**
    * Validates the combinations of {@code value} with the other operators (OpenID Federation 1.0, Section 6.1.3.1.1).
-   * When {@code value} is {@code null} the metadata parameter is removed, so its value is not checked against
+   * When {@code value} is {@code null}, the metadata parameter is removed, so its value is not checked against
    * {@code one_of}, {@code subset_of} and {@code superset_of}.
    *
    * @param configurations the operator configurations, by operator name

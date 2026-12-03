@@ -472,7 +472,7 @@ public class FederationEntityMetadata
    *
    * @param json the JSON object
    * @param name the member name
-   * @param value the value, may be {@code null}
+   * @param value the value, or {@code null}
    */
   private static void putIfSet(
       final @NonNull JSONObject json, final @NonNull String name, final @Nullable Object value) {

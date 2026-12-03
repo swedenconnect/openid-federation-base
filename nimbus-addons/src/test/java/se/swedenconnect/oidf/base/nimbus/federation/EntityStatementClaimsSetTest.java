@@ -97,7 +97,7 @@ class EntityStatementClaimsSetTest {
 
   @Test
   void entityConfigurationWithoutMetadata() throws Exception {
-    // The Nimbus SDK requires metadata in an Entity Configuration, the specification does not
+    // The Nimbus SDK requires metadata in an Entity Configuration; the specification does not
     assertThat(new EntityConfigurationClaimsSet(JWTClaimsSet.parse(ec(TA))).getMetadata()).isNull();
   }
 
@@ -115,7 +115,7 @@ class EntityStatementClaimsSetTest {
     assertThat(owner.subject()).isEqualTo(new EntityID(OWNER));
     assertThat(owner.jwks().getKeyByKeyId("owner-1")).isNotNull();
 
-    // Deprecated Nimbus method reads the claim of the final specification
+    // The deprecated Nimbus method reads the claim of the final specification
     assertThat(ec.getTrustMarksIssuers()).containsEntry(new Identifier(TM_TYPE), List.of(new Issuer(TMI)));
   }
 
@@ -138,7 +138,7 @@ class EntityStatementClaimsSetTest {
         new TrustChainConstraints(1, List.of(".example.com"), null, List.of("openid_provider")));
     assertThat(ss.getSourceEndpoint()).isEqualTo(URI.create(IM + "/fetch"));
 
-    // Deprecated Nimbus methods read the claims of the final specification
+    // The deprecated Nimbus methods read the claims of the final specification
     assertThat(ss.getCriticalPolicyExtensions()).containsExactly("regexp");
     assertThat(Objects.requireNonNull(ss.getConstraints()).getMaxPathLength()).isEqualTo(1);
     assertThat(ss.getConstraints().getLeafEntityTypeConstraint().getAllowedAsStringList())

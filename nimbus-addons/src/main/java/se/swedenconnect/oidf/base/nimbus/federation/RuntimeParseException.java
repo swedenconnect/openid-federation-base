@@ -22,7 +22,7 @@ import se.swedenconnect.oidf.base.nimbus.LibraryVersion;
 import java.io.Serial;
 
 /**
- * Unchecked exception for a claim that cannot be parsed, thrown by getters that override Nimbus SDK methods which
+ * Unchecked exception for a claim that cannot be parsed, thrown by getters that override Nimbus SDK methods that
  * cannot throw a {@link ParseException}. The {@link ParseException} is the cause.
  *
  * @author Martin Lindström

@@ -30,7 +30,7 @@ import java.util.Objects;
  * <p>
  * The Nimbus SDK has {@link com.nimbusds.openid.connect.sdk.federation.api.TrustMarkStatusSuccessResponse}, which
  * follows an earlier draft where the response was a JSON object with an {@code active} member. In the final
- * specification the response is a signed JWT with a {@code status} claim.
+ * specification, the response is a signed JWT with a {@code status} claim.
  * </p>
  *
  * @author Martin Lindström

@@ -39,7 +39,7 @@ import java.util.Objects;
  * <p>
  * {@link FederationFetchCache} keeps the parsed value in the entry, so a store that returns the same entry object on
  * each read, such as {@link InMemoryCacheStore}, saves parsing the value again. The parsed value is not part of
- * {@link #equals(Object)} and is not serialized, neither by {@link #serialize()} nor by Java serialization.
+ * {@link #equals(Object)} and is not serialized, either by {@link #serialize()} or by Java serialization.
  * </p>
  *
  * @author Martin Lindström
