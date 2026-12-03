@@ -16,11 +16,14 @@
 package se.swedenconnect.oidf.base.keys;
 
 import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.FederationSigningException;
+
+import java.util.List;
 
 /**
  * The Federation Entity Keys of an entity (OpenID Federation 1.0, Section 3.1.1): the keys that sign its Entity
@@ -62,5 +65,22 @@ public interface FederationEntityKeys {
    */
   @NonNull SignedJWT sign(@NonNull JWTClaimsSet claims, @NonNull JOSEObjectType type)
       throws FederationSigningException;
+
+  /**
+   * Signs claims with a key that supports one of the preferred algorithms, if there is one, and otherwise as
+   * {@link #sign(JWTClaimsSet, JOSEObjectType)} does. It is used where the receiver lists the algorithms it accepts,
+   * such as for client authentication at federation endpoints. The default implementation ignores the preferred
+   * algorithms.
+   *
+   * @param claims the claims
+   * @param type the {@code typ} header
+   * @param preferredAlgorithms the preferred algorithms, may be empty
+   * @return the signed JWT
+   * @throws FederationSigningException if there is no key to sign with, or the signing fails
+   */
+  default @NonNull SignedJWT sign(final @NonNull JWTClaimsSet claims, final @NonNull JOSEObjectType type,
+      final @NonNull List<JWSAlgorithm> preferredAlgorithms) throws FederationSigningException {
+    return this.sign(claims, type);
+  }
 
 }

@@ -226,6 +226,30 @@ public class CredentialFederationEntityKeys implements FederationEntityKeys {
   }
 
   /**
+   * Signs with a credential that supports one of the preferred algorithms, if there is one, and otherwise as
+   * {@link #sign(JWTClaimsSet, JOSEObjectType)} does. When allowed algorithms are set, only preferred algorithms that
+   * are also allowed are tried, in the order of the allowed algorithms.
+   */
+  @Override
+  public @NonNull SignedJWT sign(final @NonNull JWTClaimsSet claims, final @NonNull JOSEObjectType type,
+      final @NonNull List<JWSAlgorithm> preferredAlgorithms) throws FederationSigningException {
+    Objects.requireNonNull(preferredAlgorithms, "preferredAlgorithms must not be null");
+    final List<JWSAlgorithm> candidates = this.allowedAlgorithms != null
+        ? this.allowedAlgorithms.stream().filter(preferredAlgorithms::contains).toList()
+        : preferredAlgorithms;
+    if (candidates.isEmpty() || this.credentials.getCredentialForSigning(
+        c -> candidates.stream().anyMatch(a -> JwkCredentialCollection.supportsAlgorithm(a).test(c))) == null) {
+      return this.sign(claims, type);
+    }
+    try {
+      return this.jwkCredentials.sign(claims, Objects.requireNonNull(type, "type must not be null"), candidates);
+    }
+    catch (final JOSEException e) {
+      throw new FederationSigningException("Failed to sign %s: %s".formatted(type, e.getMessage()), e);
+    }
+  }
+
+  /**
    * Gets the time a credential that is no longer active stopped being valid for signing: the earliest of
    * {@code expires-at} and {@code active-to}, or {@code revoked-at} if neither is set.
    *

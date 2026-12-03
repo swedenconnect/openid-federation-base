@@ -39,6 +39,7 @@ import java.net.URI;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -59,6 +60,8 @@ class RestClientFederationClientTest {
   private final AtomicReference<String> requestBody = new AtomicReference<>();
 
   private final AtomicReference<String> requestContentType = new AtomicReference<>();
+
+  private final AtomicReference<String> requestAuthorization = new AtomicReference<>();
 
   private HttpServer server;
 
@@ -90,6 +93,7 @@ class RestClientFederationClientTest {
     this.server.createContext("/status", exchange -> {
       this.requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
       this.requestContentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+      this.requestAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
       respond(exchange, 200, "application/trust-mark-status-response+jwt", exchange.getRequestMethod());
     });
     this.server.start();
@@ -115,10 +119,19 @@ class RestClientFederationClientTest {
   @MethodSource("libraries")
   void postForm(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
     final AbstractFederationClient.HttpResult result =
-        this.client(library).postForm(this.uri("/status"), "trust_mark=a.b.c");
+        this.client(library).postForm(this.uri("/status"), "trust_mark=a.b.c", Map.of());
     assertThat(result.body()).isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("trust_mark=a.b.c");
     assertThat(this.requestContentType.get()).startsWith("application/x-www-form-urlencoded");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("libraries")
+  void postFormWithHeaders(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
+    assertThat(this.client(library).postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x")).body())
+        .isEqualTo("POST");
+    assertThat(this.requestBody.get()).isEqualTo("a=b");
+    assertThat(this.requestAuthorization.get()).isEqualTo("Basic x");
   }
 
   @ParameterizedTest(name = "{0}")

@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.cache.CacheStore;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
@@ -108,6 +109,9 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
 
   /** The listeners, or {@code null}. */
   private @Nullable FederationListeners listeners;
+
+  /** The client authentication callback, or {@code null}. */
+  private @Nullable ClientAuthenticationCallback clientAuthentication;
 
   /**
    * Gives this builder.
@@ -312,6 +316,28 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   public @NonNull B listeners(final @NonNull FederationListeners listeners) {
     this.listeners = Objects.requireNonNull(listeners, "listeners must not be null");
     return this.self();
+  }
+
+  /**
+   * Sets the callback that the client asks when an endpoint accepts or requires client authentication (OpenID
+   * Federation 1.0, Section 8.8). The default is {@link ClientAuthenticationCallback#none()}, which never
+   * authenticates.
+   *
+   * @param clientAuthentication the callback
+   * @return the builder
+   */
+  public @NonNull B clientAuthentication(final @NonNull ClientAuthenticationCallback clientAuthentication) {
+    this.clientAuthentication = Objects.requireNonNull(clientAuthentication, "clientAuthentication must not be null");
+    return this.self();
+  }
+
+  /**
+   * Gives the client authentication callback.
+   *
+   * @return the callback, or {@code null} if none is set
+   */
+  protected @Nullable ClientAuthenticationCallback getClientAuthentication() {
+    return this.clientAuthentication;
   }
 
   /**

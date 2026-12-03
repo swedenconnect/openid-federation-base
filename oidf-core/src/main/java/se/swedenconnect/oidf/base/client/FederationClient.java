@@ -242,24 +242,6 @@ public interface FederationClient {
       final @NonNull EntityID subject) throws FederationFetchException;
 
   /**
-   * Gets a trust mark from a {@code federation_trust_mark_endpoint}, as {@link #trustMark(URI, String, EntityID)},
-   * naming the issuer that publishes the endpoint, for example an endpoint taken from the issuer's resolved metadata.
-   * The issuer is not checked; an implementation may use it to report the call. The default implementation ignores
-   * it.
-   *
-   * @param endpoint the trust mark endpoint
-   * @param issuer the issuer that publishes the endpoint
-   * @param trustMarkType the trust mark type
-   * @param subject the entity the trust mark is issued to
-   * @return the trust mark
-   * @throws FederationFetchException if the trust mark cannot be fetched, or has another subject or type
-   */
-  default @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull EntityID issuer,
-      final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
-    return this.trustMark(endpoint, trustMarkType, subject);
-  }
-
-  /**
    * Gets a trust mark from its issuer. The {@code federation_trust_mark_endpoint} is read from the issuer's Entity
    * Configuration, which is fetched and not validated. The default implementation fetches it in the same cache mode
    * as the call.
@@ -349,23 +331,6 @@ public interface FederationClient {
    */
   @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
       final @NonNull TrustMarkJwt trustMark) throws FederationFetchException;
-
-  /**
-   * Gets the status of a trust mark from a {@code federation_trust_mark_status_endpoint}, as
-   * {@link #trustMarkStatus(URI, TrustMarkJwt)}, naming the issuer that publishes the endpoint, for example an
-   * endpoint taken from the issuer's resolved metadata. The issuer is not checked; an implementation may use it to
-   * report the call. The default implementation ignores it.
-   *
-   * @param endpoint the trust mark status endpoint
-   * @param issuer the issuer that publishes the endpoint
-   * @param trustMark the trust mark
-   * @return the trust mark status response
-   * @throws FederationFetchException if the status cannot be fetched
-   */
-  default @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
-      final @NonNull EntityID issuer, final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
-    return this.trustMarkStatus(endpoint, trustMark);
-  }
 
   /**
    * Gets the status of a trust mark from its issuer, the {@code iss} of the trust mark. The

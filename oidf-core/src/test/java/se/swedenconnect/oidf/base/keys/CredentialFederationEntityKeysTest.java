@@ -21,10 +21,12 @@ import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyRevocation;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.security.credential.PkiCredential;
@@ -159,6 +161,43 @@ class CredentialFederationEntityKeysTest {
     assertThatThrownBy(() -> keys.withAllowedAlgorithms(List.of(JWSAlgorithm.ES256))
         .sign(new JWTClaimsSet.Builder().build(), TYPE)).isInstanceOf(FederationSigningException.class);
     assertThatThrownBy(() -> keys.withAllowedAlgorithms(List.of())).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void preferredAlgorithms() throws Exception {
+    final CredentialFederationEntityKeys keys = keys(NOW, ec("ec"), rsa("rsa"));
+    final JWTClaimsSet claims = new JWTClaimsSet.Builder().build();
+    assertThat(keys.sign(claims, TYPE, List.of(JWSAlgorithm.RS256)).getHeader().getKeyID()).isEqualTo("rsa");
+    assertThat(keys.sign(claims, TYPE, List.of(JWSAlgorithm.ES256)).getHeader().getKeyID()).isEqualTo("ec");
+    assertThat(keys.sign(claims, TYPE, List.of(JWSAlgorithm.ES512, JWSAlgorithm.PS384)).getHeader().getAlgorithm())
+        .isEqualTo(JWSAlgorithm.PS384);
+    final String defaultKid = keys.sign(claims, TYPE).getHeader().getKeyID();
+    assertThat(keys.sign(claims, TYPE, List.of(JWSAlgorithm.ES512)).getHeader().getKeyID()).isEqualTo(defaultKid);
+    assertThat(keys.sign(claims, TYPE, List.of()).getHeader().getKeyID()).isEqualTo(defaultKid);
+
+    final CredentialFederationEntityKeys onlyPs256 = keys.withAllowedAlgorithms(List.of(JWSAlgorithm.PS256));
+    assertThat(onlyPs256.sign(claims, TYPE, List.of(JWSAlgorithm.ES256)).getHeader().getAlgorithm())
+        .isEqualTo(JWSAlgorithm.PS256);
+
+    final FederationEntityKeys plain = new FederationEntityKeys() {
+      @Override
+      public @NonNull JWKSet getJwkSet() {
+        return keys.getJwkSet();
+      }
+
+      @Override
+      public @NonNull JWKSet getHistoricalKeys() {
+        return keys.getHistoricalKeys();
+      }
+
+      @Override
+      public @NonNull SignedJWT sign(final @NonNull JWTClaimsSet c, final @NonNull JOSEObjectType t)
+          throws FederationSigningException {
+        return onlyPs256.sign(c, t);
+      }
+    };
+    assertThat(plain.sign(claims, TYPE, List.of(JWSAlgorithm.ES256)).getHeader().getAlgorithm())
+        .isEqualTo(JWSAlgorithm.PS256);
   }
 
   @Test

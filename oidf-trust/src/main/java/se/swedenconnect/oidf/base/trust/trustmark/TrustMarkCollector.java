@@ -15,7 +15,6 @@
  */
 package se.swedenconnect.oidf.base.trust.trustmark;
 
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
@@ -54,8 +53,6 @@ import se.swedenconnect.oidf.base.trust.resolution.ResolvedMetadata;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
 import java.io.Serial;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -364,15 +361,15 @@ public class TrustMarkCollector {
       this.rejected(chain.getSubject(), type, issuer, true, e);
       throw e;
     }
-    final URI endpoint = endpoint(trust.metadata(), TRUST_MARK_ENDPOINT);
-    if (endpoint == null) {
+    final EntityConfigurationJwt issuerConfiguration = trust.chain().getSubjectConfiguration();
+    if (lacks(issuerConfiguration, TRUST_MARK_ENDPOINT)) {
       log.debug("The trust mark issuer {} publishes no trust mark endpoint, the trust mark of type {} is not "
           + "fetched", issuer, type);
       return Optional.empty();
     }
     final TrustMarkJwt trustMark;
     try {
-      trustMark = this.client.trustMark(endpoint, issuer, type, chain.getSubject());
+      trustMark = this.client.trustMark(issuerConfiguration, type, chain.getSubject());
     }
     catch (final FederationFetchException e) {
       final Integer status = e.getError().httpStatus();
@@ -582,37 +579,35 @@ public class TrustMarkCollector {
    */
   private @Nullable TrustMarkStatusResponseJwt status(final @NonNull TrustMarkJwt trustMark,
       final @NonNull IssuerTrust issuer, final @NonNull Duration maxAge) throws FederationException {
-    final URI endpoint = endpoint(issuer.metadata(), STATUS_ENDPOINT);
-    if (endpoint == null) {
+    final EntityConfigurationJwt issuerConfiguration = issuer.chain().getSubjectConfiguration();
+    if (lacks(issuerConfiguration, STATUS_ENDPOINT)) {
       log.debug("The trust mark issuer {} publishes no status endpoint, the status of the trust mark of type {} is "
           + "not checked", trustMark.getIssuer(), trustMark.getTrustMarkType());
       return null;
     }
-    final JWKSet issuerKeys = issuer.chain().getSubjectConfiguration().getJwks();
-    final TrustMarkStatusResponseJwt response = this.status(endpoint, trustMark, issuerKeys, CacheMode.USE_CACHE);
+    final TrustMarkStatusResponseJwt response = this.status(issuerConfiguration, trustMark, CacheMode.USE_CACHE);
     if (Duration.between(response.getIssueTime(), this.clockSettings.now()).compareTo(maxAge) > 0) {
-      return this.status(endpoint, trustMark, issuerKeys, CacheMode.REFRESH);
+      return this.status(issuerConfiguration, trustMark, CacheMode.REFRESH);
     }
     return response;
   }
 
   /**
-   * Gets and checks the status of a trust mark.
+   * Gets and checks the status of a trust mark at the status endpoint in the issuer's Entity Configuration.
    *
-   * @param endpoint the status endpoint
+   * @param issuerConfiguration the Entity Configuration of the issuer, from its validated trust chain
    * @param trustMark the trust mark
-   * @param issuerKeys the issuer's keys
    * @param cacheMode the cache mode of the call
    * @return the status response
    * @throws FederationFetchException if the status cannot be obtained
    * @throws FederationValidationException if the status response is not valid
    */
-  private @NonNull TrustMarkStatusResponseJwt status(final @NonNull URI endpoint,
-      final @NonNull TrustMarkJwt trustMark, final @NonNull JWKSet issuerKeys, final @NonNull CacheMode cacheMode)
+  private @NonNull TrustMarkStatusResponseJwt status(final @NonNull EntityConfigurationJwt issuerConfiguration,
+      final @NonNull TrustMarkJwt trustMark, final @NonNull CacheMode cacheMode)
       throws FederationFetchException, FederationValidationException {
     final TrustMarkStatusResponseJwt response;
     try {
-      response = this.client.withCacheMode(cacheMode).trustMarkStatus(endpoint, trustMark.getIssuer(), trustMark);
+      response = this.client.withCacheMode(cacheMode).trustMarkStatus(issuerConfiguration, trustMark);
     }
     catch (final FederationFetchException e) {
       this.listeners.publish(TrustMarkListener.class,
@@ -628,7 +623,7 @@ public class TrustMarkCollector {
     if (!trustMark.serialize().equals(response.getTrustMark().serialize())) {
       throw new FederationValidationException("The status response is about another trust mark");
     }
-    this.verifier.verify(response, issuerKeys);
+    this.verifier.verify(response, issuerConfiguration.getJwks());
     return response;
   }
 
@@ -653,31 +648,20 @@ public class TrustMarkCollector {
   }
 
   /**
-   * Gets an endpoint from an issuer's resolved federation entity metadata.
+   * Tells whether an issuer publishes no endpoint of a kind in the federation entity metadata of its Entity
+   * Configuration.
    *
-   * @param metadata the resolved metadata
+   * @param issuerConfiguration the Entity Configuration of the issuer
    * @param parameter the metadata parameter of the endpoint
-   * @return the endpoint, or {@code null} if none is published
-   * @throws FederationValidationException if the endpoint is not a valid {@code https} URL
+   * @return whether the endpoint is missing
    */
-  private static @Nullable URI endpoint(final @NonNull ResolvedMetadata metadata, final @NonNull String parameter)
-      throws FederationValidationException {
-    final Map<String, Object> federationEntity = metadata.getMetadata(EntityType.FEDERATION_ENTITY);
-    final Object value = federationEntity != null ? federationEntity.get(parameter) : null;
-    if (value == null) {
-      return null;
-    }
-    try {
-      final URI uri = new URI(String.valueOf(value));
-      if (!"https".equalsIgnoreCase(uri.getScheme())) {
-        throw new URISyntaxException(String.valueOf(value), "not https");
-      }
-      return uri;
-    }
-    catch (final URISyntaxException e) {
-      throw new FederationValidationException("Invalid %s: %s".formatted(parameter, value), e);
-    }
+  private static boolean lacks(final @NonNull EntityConfigurationJwt issuerConfiguration,
+      final @NonNull String parameter) {
+    final Map<String, Object> federationEntity =
+        issuerConfiguration.getClaimsSet().getMetadata(EntityType.FEDERATION_ENTITY.getValue());
+    return federationEntity == null || federationEntity.get(parameter) == null;
   }
+
 
   /**
    * The established trust in a trust mark issuer.

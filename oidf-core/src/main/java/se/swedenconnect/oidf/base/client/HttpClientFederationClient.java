@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.client;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
@@ -28,6 +29,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -54,7 +56,7 @@ public class HttpClientFederationClient extends AbstractFederationClient {
    */
   public HttpClientFederationClient() {
     this(builder().createHttpClient(), AbstractFederationClientBuilder.DEFAULT_READ_TIMEOUT, CacheSettings.none(),
-        null);
+        null, null);
   }
 
   /**
@@ -64,10 +66,12 @@ public class HttpClientFederationClient extends AbstractFederationClient {
    * @param readTimeout the time within which a request must be answered
    * @param cacheSettings the cache settings
    * @param listeners the listeners, or {@code null}
+   * @param clientAuthentication the client authentication callback, or {@code null}
    */
   private HttpClientFederationClient(final @NonNull HttpClient httpClient, final @NonNull Duration readTimeout,
-      final @NonNull CacheSettings cacheSettings, final @Nullable FederationListeners listeners) {
-    super(cacheSettings, listeners);
+      final @NonNull CacheSettings cacheSettings, final @Nullable FederationListeners listeners,
+      final @Nullable ClientAuthenticationCallback clientAuthentication) {
+    super(cacheSettings, listeners, clientAuthentication);
     this.httpClient = httpClient;
     this.readTimeout = readTimeout;
   }
@@ -89,13 +93,14 @@ public class HttpClientFederationClient extends AbstractFederationClient {
 
   /** {@inheritDoc} */
   @Override
-  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-      throws IOException {
-    return this.send(HttpRequest.newBuilder(uri)
+  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+      final @NonNull Map<String, String> headers) throws IOException {
+    final HttpRequest.Builder request = HttpRequest.newBuilder(uri)
         .timeout(this.readTimeout)
         .header("Content-Type", "application/x-www-form-urlencoded")
-        .POST(HttpRequest.BodyPublishers.ofString(encodedForm, StandardCharsets.UTF_8))
-        .build());
+        .POST(HttpRequest.BodyPublishers.ofString(encodedForm, StandardCharsets.UTF_8));
+    headers.forEach(request::header);
+    return this.send(request.build());
   }
 
   /**
@@ -162,10 +167,10 @@ public class HttpClientFederationClient extends AbstractFederationClient {
           throw new IllegalStateException("Only the read timeout can be combined with a supplied HttpClient");
         }
         return new HttpClientFederationClient(this.httpClient, this.getReadTimeout(), this.createCacheSettings(),
-            this.getListeners());
+            this.getListeners(), this.getClientAuthentication());
       }
       return new HttpClientFederationClient(this.createHttpClient(), this.getReadTimeout(),
-          this.createCacheSettings(), this.getListeners());
+          this.createCacheSettings(), this.getListeners(), this.getClientAuthentication());
     }
 
     /**

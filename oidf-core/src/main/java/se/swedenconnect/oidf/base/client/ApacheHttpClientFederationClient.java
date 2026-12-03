@@ -38,6 +38,7 @@ import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.util.Timeout;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
@@ -46,6 +47,7 @@ import java.io.IOException;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -78,7 +80,7 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
    * Creates a client with the default settings.
    */
   public ApacheHttpClientFederationClient() {
-    this(builder().createHttpClient(), true, CacheSettings.none(), null);
+    this(builder().createHttpClient(), true, CacheSettings.none(), null, null);
   }
 
   /**
@@ -88,11 +90,13 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
    * @param ownsHttpClient whether the HTTP client is closed by {@link #close()}
    * @param cacheSettings the cache settings
    * @param listeners the listeners, or {@code null}
+   * @param clientAuthentication the client authentication callback, or {@code null}
    */
   private ApacheHttpClientFederationClient(final @NonNull CloseableHttpClient httpClient,
       final boolean ownsHttpClient, final @NonNull CacheSettings cacheSettings,
-      final @Nullable FederationListeners listeners) {
-    super(cacheSettings, listeners);
+      final @Nullable FederationListeners listeners,
+      final @Nullable ClientAuthenticationCallback clientAuthentication) {
+    super(cacheSettings, listeners, clientAuthentication);
     this.httpClient = httpClient;
     this.ownsHttpClient = ownsHttpClient;
   }
@@ -114,10 +118,11 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
 
   /** {@inheritDoc} */
   @Override
-  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-      throws IOException {
+  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+      final @NonNull Map<String, String> headers) throws IOException {
     final HttpPost post = new HttpPost(uri);
     post.setEntity(new StringEntity(encodedForm, FORM));
+    headers.forEach(post::addHeader);
     return this.send(post);
   }
 
@@ -193,10 +198,10 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
           throw new IllegalStateException("No other settings can be combined with a supplied HttpClient");
         }
         return new ApacheHttpClientFederationClient(this.httpClient, false, this.createCacheSettings(),
-            this.getListeners());
+            this.getListeners(), this.getClientAuthentication());
       }
       return new ApacheHttpClientFederationClient(this.createHttpClient(), true, this.createCacheSettings(),
-          this.getListeners());
+          this.getListeners(), this.getClientAuthentication());
     }
 
     /**
