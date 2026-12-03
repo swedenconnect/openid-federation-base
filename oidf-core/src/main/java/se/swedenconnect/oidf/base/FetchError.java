@@ -59,7 +59,13 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @Null
      * The entity publishes no usable endpoint for the request: its Entity Configuration has no such endpoint in its
      * federation entity metadata, or the value is not an {@code https} URL.
      */
-    NO_ENDPOINT
+    NO_ENDPOINT,
+
+    /**
+     * The endpoint requires client authentication, and the client's authentication callback cannot give it. The
+     * request is not sent.
+     */
+    AUTHENTICATION_REQUIRED
   }
 
   /**
@@ -141,6 +147,16 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @Null
    */
   public static @NonNull FetchError noEndpoint(final @NonNull String message) {
     return new FetchError(Type.NO_ENDPOINT, null, null, message);
+  }
+
+  /**
+   * Creates an error for an endpoint that requires client authentication that the client cannot give.
+   *
+   * @param message a description of the failure
+   * @return the error
+   */
+  public static @NonNull FetchError authenticationRequired(final @NonNull String message) {
+    return new FetchError(Type.AUTHENTICATION_REQUIRED, null, null, message);
   }
 
   /**

@@ -211,7 +211,7 @@ TrustMarkFetchPolicy fetchPolicy = new TrustMarkFetchPolicy(List.of(
     new TrustMarkFetchPolicy.Entry("https://example.com/tm/open", issuer, null)));
 ```
 
-An entry without an issuer asks the issuers that the subject's Trust Anchor lists for the type in `trust_mark_issuers`. An entry that names an issuer asks only that one, and accepts it for the type without the issuer policy, for example for a type that anyone may issue. An entry that has no one to ask is a configuration error, which is logged at WARN. Each issuer is asked at its trust mark endpoint (Section 8.6).
+An entry without an issuer asks the issuers that the subject's Trust Anchor lists for the type in `trust_mark_issuers`. An entry that names an issuer asks only that one, and accepts it for the type without the issuer policy, for example for a type that anyone may issue. An entry that has no one to ask is a configuration error, which is logged at WARN. Each issuer is asked at its trust mark endpoint (Section 8.6), and the status at its status endpoint, both as published in the issuer's Entity Configuration, like all federation endpoints. The federation client authenticates to them when they require it, see [Client Authentication](fetching-federation-data.html#client-authentication).
 
 A fetched trust mark is checked like one presented by the subject, except for its status, since it was just issued. An issuer that has no trust mark for the subject answers `not_found`, which is logged at DEBUG; an issuer that cannot be reached is logged at WARN. In both cases the trust mark is simply absent.
 

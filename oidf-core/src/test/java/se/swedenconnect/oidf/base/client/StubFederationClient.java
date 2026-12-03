@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.client;
 
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import java.io.IOException;
@@ -41,6 +42,10 @@ class StubFederationClient extends AbstractFederationClient {
 
   private final List<URI> requests = new CopyOnWriteArrayList<>();
 
+  private final Map<URI, String> forms = new ConcurrentHashMap<>();
+
+  private final Map<URI, Map<String, String>> headers = new ConcurrentHashMap<>();
+
   private CountDownLatch started;
 
   private CountDownLatch release;
@@ -51,6 +56,18 @@ class StubFederationClient extends AbstractFederationClient {
 
   StubFederationClient(final CacheSettings cacheSettings, final FederationListeners listeners) {
     super(cacheSettings, listeners);
+  }
+
+  StubFederationClient(final CacheSettings cacheSettings, final ClientAuthenticationCallback authentication) {
+    super(cacheSettings, null, authentication);
+  }
+
+  String form(final URI uri) {
+    return this.forms.get(uri);
+  }
+
+  Map<String, String> headers(final URI uri) {
+    return this.headers.get(uri);
   }
 
   void respond(final URI uri, final int status, final String body) {
@@ -98,8 +115,10 @@ class StubFederationClient extends AbstractFederationClient {
   }
 
   @Override
-  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-      throws IOException {
+  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+      final @NonNull Map<String, String> headers) throws IOException {
+    this.forms.put(uri, encodedForm);
+    this.headers.put(uri, headers);
     return this.response(uri);
   }
 

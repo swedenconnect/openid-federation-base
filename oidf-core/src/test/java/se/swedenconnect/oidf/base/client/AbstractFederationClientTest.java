@@ -406,8 +406,8 @@ class AbstractFederationClientTest {
     }
 
     @Override
-    protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-        throws IOException {
+    protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+        final @NonNull Map<String, String> headers) throws IOException {
       this.requests.add("POST " + uri + " " + encodedForm);
       return this.response(uri);
     }

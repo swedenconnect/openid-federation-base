@@ -95,6 +95,30 @@ When a token arrives with a `kid` that is not among the keys, `refresh` gets the
 
 The peer registry uses a `JwksResolver` to put the keys into the metadata of its peers, see [The Peer Registry](peer-registry.html#keys-of-a-peer).
 
+## Client Authentication
+
+A federation can allow or require client authentication at its federation endpoints (OpenID Federation 1.0, Section 8.8). An endpoint lists the methods it accepts in its federation entity metadata, for example `federation_fetch_endpoint_auth_methods`; without it, only unauthenticated requests are accepted.
+
+The client asks a [ClientAuthenticationCallback](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/auth/ClientAuthenticationCallback.java), given to the builder with `clientAuthentication(...)`, whenever an endpoint lists methods other than `none`. The callback is told the endpoint, its URL, the entity whose endpoint is called, the methods the endpoint accepts and the signing algorithms the entity lists in `endpoint_auth_signing_alg_values_supported`. It gives the authentication to send, as HTTP headers and parameters for the body, or declines:
+
+- When it gives an authentication, the request is sent as a POST to the endpoint, with the request parameters and the authentication in the body.
+- When it declines and the endpoint also accepts `none`, the request is sent without authentication.
+- When it declines and the endpoint requires authentication, the call fails at once with the error `AUTHENTICATION_REQUIRED`, and no request is sent.
+
+The default callback never authenticates. The client knows an endpoint's methods only from the Entity Configuration of the entity that publishes it, so authentication is used by the shortcut methods and the methods that take an Entity Configuration. A call made with only the URL of an endpoint is sent without authentication.
+
+[PrivateKeyJwtAuthentication](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/auth/PrivateKeyJwtAuthentication.java) authenticates with `private_key_jwt` to every endpoint that accepts it. The client assertion is signed with our Federation Entity Keys, with a key that supports one of the algorithms the entity lists if there is one, and otherwise as our Entity Configuration is signed. Its audience is the entity whose endpoint is called, and it is made new for each request.
+
+```java
+FederationClient client = HttpClientFederationClient.builder()
+    .clientAuthentication(new PrivateKeyJwtAuthentication(ourEntityId, ourFederationEntityKeys, null, null))
+    .build();
+```
+
+A federation that also uses other methods is served by a callback of the application's own, which can use `PrivateKeyJwtAuthentication.create(...)` for `private_key_jwt` and give headers for a method such as `client_secret_basic`. Mutual TLS is set up with the `SSLContext` of the client builder; the callback then only adds `client_id`.
+
+Responses are cached as other responses, whether the request was authenticated or not. Clients that authenticate as different entities must therefore not share a cache store.
+
 ## Caching
 
 When the client is given a cache store, it caches its responses, refreshes them before they expire, and does not ask an endpoint that has failed again until a retry delay has passed. The cache mode can be set per endpoint, and `withCacheMode` gives a client where all calls use another mode. See [Caching](caching.html).
@@ -106,6 +130,7 @@ A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 - `HTTP_STATUS` – the endpoint answered with another status than 200. The `error` code of an error response (OpenID Federation 1.0, Section 8.9), such as `not_found` or `unsupported_parameter`, is given by `errorCode()`, and the code and `error_description` are in the message.
 - `TIMEOUT` and `CONNECTION_ERROR` – the endpoint could not be reached in time, or not at all.
 - `NO_ENDPOINT` – a shortcut method found no usable endpoint in the Entity Configuration of the entity.
+- `AUTHENTICATION_REQUIRED` – the endpoint requires client authentication, and the callback could not give it. No request was sent.
 - `INVALID_RESPONSE` – the response could not be parsed, had the wrong type, was an Entity Configuration of another entity, or the `ec_location` was not an `https` URL or a data URL.
 
 A response with another `Content-Type` than the one given by the specification is used anyway, and a warning is logged.
@@ -169,7 +194,7 @@ You can also create the federation client with a `RestClient` that you have conf
 
 ## Another HTTP Stack
 
-To use another HTTP library, extend [AbstractFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClient.java) and implement `get` and `postForm`. They make the HTTP call and return the status, the `Content-Type` and the body. A failed call throws an `IOException`; a timeout is told by a `HttpTimeoutException` or `SocketTimeoutException`, also as a cause. The base class does the rest. For a builder with the same settings as the other implementations, extend [AbstractFederationClientBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClientBuilder.java) and create the HTTP client from its settings.
+To use another HTTP library, extend [AbstractFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClient.java) and implement `get` and `postForm`. They make the HTTP call and return the status, the `Content-Type` and the body. `postForm` also sends the extra headers it is given, which a client authentication may need. A failed call throws an `IOException`; a timeout is told by a `HttpTimeoutException` or `SocketTimeoutException`, also as a cause. The base class does the rest. For a builder with the same settings as the other implementations, extend [AbstractFederationClientBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClientBuilder.java) and create the HTTP client from its settings.
 
 -----
 

@@ -32,6 +32,7 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +54,8 @@ class ApacheHttpClientFederationClientTest {
   private final AtomicReference<String> requestBody = new AtomicReference<>();
 
   private final AtomicReference<String> requestContentType = new AtomicReference<>();
+
+  private final AtomicReference<String> requestAuthorization = new AtomicReference<>();
 
   private HttpServer server;
 
@@ -78,6 +81,7 @@ class ApacheHttpClientFederationClientTest {
     this.server.createContext("/status", exchange -> {
       this.requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
       this.requestContentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+      this.requestAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
       respond(exchange, 200, "application/trust-mark-status-response+jwt", exchange.getRequestMethod());
     });
     this.server.start();
@@ -100,10 +104,19 @@ class ApacheHttpClientFederationClientTest {
 
   @Test
   void postForm() throws Exception {
-    final AbstractFederationClient.HttpResult result = this.client.postForm(this.uri("/status"), "trust_mark=a.b.c");
+    final AbstractFederationClient.HttpResult result = this.client.postForm(this.uri("/status"), "trust_mark=a.b.c",
+        Map.of());
     assertThat(result.body()).isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("trust_mark=a.b.c");
     assertThat(this.requestContentType.get()).isEqualTo("application/x-www-form-urlencoded");
+  }
+
+  @Test
+  void postFormWithHeaders() throws Exception {
+    assertThat(this.client.postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x")).body())
+        .isEqualTo("POST");
+    assertThat(this.requestBody.get()).isEqualTo("a=b");
+    assertThat(this.requestAuthorization.get()).isEqualTo("Basic x");
   }
 
   @Test

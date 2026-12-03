@@ -90,8 +90,8 @@ public class CachingTestClient extends AbstractFederationClient {
   }
 
   @Override
-  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-      throws IOException {
+  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+      final @NonNull Map<String, String> headers) throws IOException {
     this.requests.add(uri);
     if (!"/status".equals(uri.getPath())) {
       return new HttpResult(404, null, null);

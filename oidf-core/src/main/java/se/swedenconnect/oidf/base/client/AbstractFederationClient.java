@@ -15,6 +15,7 @@
  */
 package se.swedenconnect.oidf.base.client;
 
+import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.util.JSONObjectUtils;
@@ -27,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
 import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.InvalidEntityIdentifierException;
@@ -34,6 +36,9 @@ import se.swedenconnect.oidf.base.cache.CacheEntryMetadata;
 import se.swedenconnect.oidf.base.cache.CacheStore;
 import se.swedenconnect.oidf.base.cache.CachedValue;
 import se.swedenconnect.oidf.base.cache.FederationFetchCache;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthentication;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationRequest;
 import se.swedenconnect.oidf.base.event.EntityKeysChangedEvent;
 import se.swedenconnect.oidf.base.event.FederationClientListener;
 import se.swedenconnect.oidf.base.event.FederationListeners;
@@ -63,6 +68,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
@@ -76,9 +82,9 @@ import java.util.stream.Collectors;
 /**
  * Base class for {@link FederationClient} implementations, holding all logic except the HTTP calls.
  * <p>
- * The class builds the request URLs, sends the requests through {@link #get(URI)} and {@link #postForm(URI, String)},
- * and parses the responses into the statement types. Failures are reported as a {@link FederationFetchException}
- * with a {@link FetchError}:
+ * The class builds the request URLs, sends the requests through {@link #get(URI)} and
+ * {@link #postForm(URI, String, Map)}, and parses the responses into the statement types. Failures are reported as a
+ * {@link FederationFetchException} with a {@link FetchError}:
  * </p>
  * <ul>
  * <li>{@link FetchError.Type#HTTP_STATUS} for a status other than 200, with the {@code error} and
@@ -134,6 +140,15 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
 
   /** The content type of a JWK Set (RFC 7517, Section 8.5.1). */
   private static final String JWK_SET_JSON_CONTENT_TYPE = "application/jwk-set+json";
+
+  /** The suffix of the metadata parameters that list the authentication methods of an endpoint. */
+  private static final String AUTH_METHODS = "_auth_methods";
+
+  /** The metadata parameter that lists the signing algorithms for {@code private_key_jwt}. */
+  private static final String SIGNING_ALGORITHMS = "endpoint_auth_signing_alg_values_supported";
+
+  /** The authentication method that means no authentication. */
+  private static final String NONE = "none";
 
   /** The error code of an answer that the subject is not known. */
   private static final String NOT_FOUND = "not_found";
@@ -221,6 +236,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   /** The listeners. */
   private final FederationListeners listeners;
 
+  /** The client authentication callback. */
+  private final ClientAuthenticationCallback authentication;
+
   /**
    * Constructor for a client without caching.
    */
@@ -246,6 +264,21 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    */
   protected AbstractFederationClient(final @NonNull CacheSettings cacheSettings,
       final @Nullable FederationListeners listeners) {
+    this(cacheSettings, listeners, null);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param cacheSettings the cache settings
+   * @param listeners the listeners, of which the client calls the {@link FederationClientListener}s, or {@code null}
+   *     for none
+   * @param authentication the callback asked when an endpoint accepts or requires client authentication, or
+   *     {@code null} for {@link ClientAuthenticationCallback#none()}
+   */
+  protected AbstractFederationClient(final @NonNull CacheSettings cacheSettings,
+      final @Nullable FederationListeners listeners, final @Nullable ClientAuthenticationCallback authentication) {
+    this.authentication = authentication != null ? authentication : ClientAuthenticationCallback.none();
     this.cacheSettings = Objects.requireNonNull(cacheSettings, "cacheSettings must not be null");
     this.caches = cacheSettings.store() != null
         ? new Caches(cacheSettings.store(), cacheSettings.clockSettings())
@@ -264,20 +297,22 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   protected abstract @NonNull HttpResult get(final @NonNull URI uri) throws IOException;
 
   /**
-   * Sends a POST request with a body of the type {@code application/x-www-form-urlencoded}. The form is already
-   * encoded, and is sent as it is.
+   * Sends a POST request with a body of the type {@code application/x-www-form-urlencoded}, and any extra headers. The
+   * form is already encoded, and is sent as it is. The headers are those of a client authentication, for example
+   * {@code Authorization}, and are empty for other requests.
    *
    * @param uri the URL
    * @param encodedForm the form parameters, encoded as {@code application/x-www-form-urlencoded}
+   * @param headers the extra headers, may be empty
    * @return the response
    * @throws IOException if the request fails; a timeout is told by a {@link HttpTimeoutException} or
    *     {@link SocketTimeoutException}, also as a cause
    */
-  protected abstract @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-      throws IOException;
+  protected abstract @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+      final @NonNull Map<String, String> headers) throws IOException;
 
   /**
-   * Encodes form parameters and sends them with {@link #postForm(URI, String)}.
+   * Encodes form parameters and sends them with {@link #postForm(URI, String, Map)}, without extra headers.
    *
    * @param uri the URL
    * @param parameters the form parameters
@@ -286,7 +321,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    */
   private @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull RequestParameters parameters)
       throws IOException {
-    return this.postForm(uri, parameters.encode());
+    return this.postForm(uri, parameters.encode(), Map.of());
   }
 
   /** {@inheritDoc} */
@@ -348,7 +383,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   public @NonNull List<EntityID> subordinateListing(final @NonNull EntityConfigurationJwt entityConfiguration,
       final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
     return this.subordinateListing(FederationEndpoint.SUBORDINATE_LISTING.getEndpointUri(entityConfiguration), filter,
-        null, entityConfiguration.getSubject());
+        null, entityConfiguration);
   }
 
   /** {@inheritDoc} */
@@ -358,15 +393,6 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     return this.trustMark(endpoint, trustMarkType, subject, null, null);
   }
 
-  /**
-   * Gets a trust mark, and names the issuer in the call event.
-   */
-  @Override
-  public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull EntityID issuer,
-      final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
-    return this.trustMark(endpoint, trustMarkType, subject, null, Objects.requireNonNull(issuer,
-        "issuer must not be null"));
-  }
 
   /**
    * {@inheritDoc}
@@ -413,7 +439,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   public @NonNull List<EntityID> trustMarkedListing(final @NonNull EntityConfigurationJwt issuer,
       final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
     return this.trustMarkedListing(FederationEndpoint.TRUST_MARKED_LISTING.getEndpointUri(issuer), trustMarkType,
-        subject, null, issuer.getSubject());
+        subject, null, issuer);
   }
 
   /** {@inheritDoc} */
@@ -423,14 +449,6 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     return this.trustMarkStatus(endpoint, trustMark, null, null);
   }
 
-  /**
-   * Gets the status of a trust mark, and names the issuer in the call event.
-   */
-  @Override
-  public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
-      final @NonNull EntityID issuer, final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
-    return this.trustMarkStatus(endpoint, trustMark, null, Objects.requireNonNull(issuer, "issuer must not be null"));
-  }
 
   /**
    * {@inheritDoc}
@@ -480,7 +498,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       final @NonNull EntityID subject, final @NonNull List<EntityID> trustAnchors,
       final @NonNull List<EntityType> entityTypes) throws FederationFetchException {
     return this.resolve(FederationEndpoint.RESOLVE.getEndpointUri(resolver), subject, trustAnchors, entityTypes,
-        null, resolver.getSubject());
+        null, resolver);
   }
 
   /** {@inheritDoc} */
@@ -607,13 +625,15 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the statement cannot be fetched
    */
   private @NonNull SubordinateStatementJwt fetch(final @NonNull URI endpoint, final @NonNull EntityID subject,
-      final @Nullable CacheMode cacheMode, final @Nullable EntityID superior) throws FederationFetchException {
+      final @Nullable CacheMode cacheMode, final @Nullable EntityConfigurationJwt superior)
+      throws FederationFetchException {
     checkEntityId(subject, "subject");
-    final URI uri = withQuery(endpoint, new RequestParameters().add("sub", subject.getValue()));
-    return this.cached(new Service(FederationEndpoint.FETCH, uri, superior), cacheMode, uri.toString(),
-        Caches::subordinateStatements,
+    final RequestParameters parameters = new RequestParameters().add("sub", subject.getValue());
+    final Service service = service(FederationEndpoint.FETCH, endpoint, parameters, false, superior);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, uri.toString(), Caches::subordinateStatements,
         () -> checkSubject(uri, subject, this.parse(uri,
-            this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE), SubordinateStatementJwt::parse)),
+            this.request(service, ENTITY_STATEMENT_CONTENT_TYPE), SubordinateStatementJwt::parse)),
         AbstractFederationJwt::getExpirationTime, cached -> subject.equals(cached.getSubject()), null);
   }
 
@@ -629,7 +649,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   private @NonNull SubordinateStatementJwt fetch(final @NonNull EntityConfigurationJwt superior,
       final @NonNull EntityID subject, final @Nullable CacheMode cacheMode) throws FederationFetchException {
     return FederationClientChecks.checkSubordinateIssuer(superior,
-        this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject, cacheMode, superior.getSubject()));
+        this.fetch(FederationEndpoint.FETCH.getEndpointUri(superior), subject, cacheMode, superior));
   }
 
   /**
@@ -643,11 +663,12 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    */
   private @NonNull List<EntityID> subordinateListing(final @NonNull URI endpoint,
       final @NonNull SubordinateListingFilter filter, final @Nullable CacheMode cacheMode,
-      final @Nullable EntityID entityId) throws FederationFetchException {
-    final URI uri = withQuery(endpoint, listingParameters(Objects.requireNonNull(filter, "filter must not be null")));
-    return this.cached(new Service(FederationEndpoint.SUBORDINATE_LISTING, uri, entityId), cacheMode, uri.toString(),
-        Caches::entityIdLists,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
+      final @Nullable EntityConfigurationJwt entityConfiguration) throws FederationFetchException {
+    final Service service = service(FederationEndpoint.SUBORDINATE_LISTING, endpoint,
+        listingParameters(Objects.requireNonNull(filter, "filter must not be null")), false, entityConfiguration);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, uri.toString(), Caches::entityIdLists,
+        () -> this.parse(uri, this.request(service, JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
         value -> this.defaultExpirationTime(), cached -> true, null);
   }
 
@@ -685,16 +706,16 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the trust mark cannot be fetched
    */
   private @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull String trustMarkType,
-      final @NonNull EntityID subject, final @Nullable CacheMode cacheMode, final @Nullable EntityID issuer)
-      throws FederationFetchException {
+      final @NonNull EntityID subject, final @Nullable CacheMode cacheMode,
+      final @Nullable EntityConfigurationJwt issuer) throws FederationFetchException {
     Objects.requireNonNull(trustMarkType, "trustMarkType must not be null");
     checkEntityId(subject, "subject");
-    final URI uri = withQuery(endpoint,
-        new RequestParameters().add("trust_mark_type", trustMarkType).add("sub", subject.getValue()));
-    return this.cached(new Service(FederationEndpoint.TRUST_MARK, uri, issuer), cacheMode, uri.toString(),
-        Caches::trustMarks,
+    final Service service = service(FederationEndpoint.TRUST_MARK, endpoint,
+        new RequestParameters().add("trust_mark_type", trustMarkType).add("sub", subject.getValue()), false, issuer);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, uri.toString(), Caches::trustMarks,
         () -> checkTrustMark(uri, trustMarkType, subject,
-            this.parse(uri, this.call(uri, () -> this.get(uri), TRUST_MARK_CONTENT_TYPE), TrustMarkJwt::parse)),
+            this.parse(uri, this.request(service, TRUST_MARK_CONTENT_TYPE), TrustMarkJwt::parse)),
         AbstractFederationJwt::getExpirationTime,
         cached -> subject.equals(cached.getSubject()) && trustMarkType.equals(cached.getTrustMarkType()), null);
   }
@@ -713,7 +734,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       final @NonNull String trustMarkType, final @NonNull EntityID subject, final @Nullable CacheMode cacheMode)
       throws FederationFetchException {
     return FederationClientChecks.checkTrustMarkIssuer(issuer, this.trustMark(
-        FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject, cacheMode, issuer.getSubject()));
+        FederationEndpoint.TRUST_MARK.getEndpointUri(issuer), trustMarkType, subject, cacheMode, issuer));
   }
 
   /**
@@ -727,18 +748,18 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the listing cannot be fetched
    */
   private @NonNull List<EntityID> trustMarkedListing(final @NonNull URI endpoint, final @NonNull String trustMarkType,
-      final @Nullable EntityID subject, final @Nullable CacheMode cacheMode, final @Nullable EntityID issuer)
-      throws FederationFetchException {
+      final @Nullable EntityID subject, final @Nullable CacheMode cacheMode,
+      final @Nullable EntityConfigurationJwt issuer) throws FederationFetchException {
     Objects.requireNonNull(trustMarkType, "trustMarkType must not be null");
     final RequestParameters parameters = new RequestParameters().add("trust_mark_type", trustMarkType);
     if (subject != null) {
       checkEntityId(subject, "subject");
       parameters.add("sub", subject.getValue());
     }
-    final URI uri = withQuery(endpoint, parameters);
-    return this.cached(new Service(FederationEndpoint.TRUST_MARKED_LISTING, uri, issuer), cacheMode, uri.toString(),
-        Caches::entityIdLists,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
+    final Service service = service(FederationEndpoint.TRUST_MARKED_LISTING, endpoint, parameters, false, issuer);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, uri.toString(), Caches::entityIdLists,
+        () -> this.parse(uri, this.request(service, JSON_CONTENT_TYPE), EntityIdentifierUtils::parseList),
         value -> this.defaultExpirationTime(), cached -> true, null);
   }
 
@@ -754,18 +775,17 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the status cannot be fetched
    */
   private @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
-      final @NonNull TrustMarkJwt trustMark, final @Nullable CacheMode cacheMode, final @Nullable EntityID issuer)
-      throws FederationFetchException {
+      final @NonNull TrustMarkJwt trustMark, final @Nullable CacheMode cacheMode,
+      final @Nullable EntityConfigurationJwt issuer) throws FederationFetchException {
     Objects.requireNonNull(trustMark, "trustMark must not be null");
-    final URI uri = checkEndpoint(endpoint);
     final String key = withQuery(endpoint, new RequestParameters()
         .add("sub", trustMark.getSubject().getValue())
         .add("trust_mark_type", trustMark.getTrustMarkType())).toString();
-    final RequestParameters form = new RequestParameters().add("trust_mark", trustMark.serialize());
-    return this.cached(new Service(FederationEndpoint.TRUST_MARK_STATUS, uri, issuer), cacheMode, key,
-        Caches::trustMarkStatusResponses,
-        () -> this.parse(uri, this.call(uri, () -> this.postForm(uri, form), TRUST_MARK_STATUS_CONTENT_TYPE),
-            TrustMarkStatusResponseJwt::parse),
+    final Service service = service(FederationEndpoint.TRUST_MARK_STATUS, endpoint,
+        new RequestParameters().add("trust_mark", trustMark.serialize()), true, issuer);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, key, Caches::trustMarkStatusResponses,
+        () -> this.parse(uri, this.request(service, TRUST_MARK_STATUS_CONTENT_TYPE), TrustMarkStatusResponseJwt::parse),
         value -> value.getExpirationTime() != null ? value.getExpirationTime() : this.defaultExpirationTime(),
         cached -> cached.getTrustMark().serialize().equals(trustMark.serialize()), null);
   }
@@ -784,7 +804,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       final @NonNull TrustMarkJwt trustMark, final @Nullable CacheMode cacheMode) throws FederationFetchException {
     FederationClientChecks.checkStatusIssuer(issuer, trustMark);
     return this.trustMarkStatus(FederationEndpoint.TRUST_MARK_STATUS.getEndpointUri(issuer), trustMark, cacheMode,
-        issuer.getSubject());
+        issuer);
   }
 
   /**
@@ -800,7 +820,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    */
   private @NonNull ResolveResponseJwt resolve(final @NonNull URI endpoint, final @NonNull EntityID subject,
       final @NonNull List<EntityID> trustAnchors, final @NonNull List<EntityType> entityTypes,
-      final @Nullable CacheMode cacheMode, final @Nullable EntityID resolver) throws FederationFetchException {
+      final @Nullable CacheMode cacheMode, final @Nullable EntityConfigurationJwt resolver)
+      throws FederationFetchException {
     checkEntityId(subject, "subject");
     if (Objects.requireNonNull(trustAnchors, "trustAnchors must not be null").isEmpty()) {
       throw new IllegalArgumentException("At least one Trust Anchor is required");
@@ -813,11 +834,11 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     for (final EntityType entityType : Objects.requireNonNull(entityTypes, "entityTypes must not be null")) {
       parameters.add("entity_type", entityType.getValue());
     }
-    final URI uri = withQuery(endpoint, parameters);
-    return this.cached(new Service(FederationEndpoint.RESOLVE, uri, resolver), cacheMode, uri.toString(),
-        Caches::resolveResponses,
+    final Service service = service(FederationEndpoint.RESOLVE, endpoint, parameters, false, resolver);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, uri.toString(), Caches::resolveResponses,
         () -> checkResolveSubject(uri, subject, this.parse(uri,
-            this.call(uri, () -> this.get(uri), RESOLVE_RESPONSE_CONTENT_TYPE), ResolveResponseJwt::parse)),
+            this.request(service, RESOLVE_RESPONSE_CONTENT_TYPE), ResolveResponseJwt::parse)),
         AbstractFederationJwt::getExpirationTime, cached -> subject.equals(cached.getSubject()), null);
   }
 
@@ -830,11 +851,12 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the keys cannot be fetched
    */
   private @NonNull HistoricalKeysJwt historicalKeys(final @NonNull URI endpoint, final @Nullable CacheMode cacheMode,
-      final @Nullable EntityID entityId) throws FederationFetchException {
-    final URI uri = checkEndpoint(endpoint);
-    return this.cached(new Service(FederationEndpoint.HISTORICAL_KEYS, uri, entityId), cacheMode, uri.toString(),
-        Caches::historicalKeys,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JWK_SET_CONTENT_TYPE), HistoricalKeysJwt::parse),
+      final @Nullable EntityConfigurationJwt entityConfiguration) throws FederationFetchException {
+    final Service service = service(FederationEndpoint.HISTORICAL_KEYS, checkEndpoint(endpoint),
+        new RequestParameters(), false, entityConfiguration);
+    final URI uri = service.uri();
+    return this.cached(service, cacheMode, uri.toString(), Caches::historicalKeys,
+        () -> this.parse(uri, this.request(service, JWK_SET_CONTENT_TYPE), HistoricalKeysJwt::parse),
         value -> this.defaultExpirationTime(), cached -> true, null);
   }
 
@@ -850,7 +872,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       final @Nullable CacheMode cacheMode) throws FederationFetchException {
     return FederationClientChecks.checkHistoricalKeysIssuer(entityConfiguration,
         this.historicalKeys(FederationEndpoint.HISTORICAL_KEYS.getEndpointUri(entityConfiguration), cacheMode,
-            entityConfiguration.getSubject()));
+            entityConfiguration));
   }
 
   /**
@@ -871,13 +893,139 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   }
 
   /**
-   * A federation service that is called: an endpoint, the URL and the entity that publishes the endpoint.
+   * A federation service that is called: an endpoint, the URL and the entity that publishes the endpoint, and for a
+   * federation endpoint the request and the metadata that tells whether to authenticate.
    *
    * @param endpoint the endpoint, also for its default cache mode
-   * @param uri the URL that is called
+   * @param uri the URL that is called, with the request parameters of a GET request
    * @param entityId the entity that publishes the endpoint, or {@code null} if it is not known
+   * @param target the URL of the endpoint without the request parameters, or {@code null} for a plain GET of
+   *     {@code uri}
+   * @param parameters the request parameters, or {@code null} for a plain GET of {@code uri}
+   * @param post whether the request is a POST even without authentication
+   * @param metadata the federation entity metadata of the entity that publishes the endpoint, or {@code null}
    */
-  private record Service(@NonNull FederationEndpoint endpoint, @NonNull URI uri, @Nullable EntityID entityId) {
+  private record Service(@NonNull FederationEndpoint endpoint, @NonNull URI uri, @Nullable EntityID entityId,
+      @Nullable URI target, @Nullable RequestParameters parameters, boolean post,
+      @Nullable Map<String, Object> metadata) {
+
+    /**
+     * Constructor for a plain GET of a URL, without authentication.
+     *
+     * @param endpoint the endpoint
+     * @param uri the URL
+     * @param entityId the entity that publishes the endpoint, or {@code null}
+     */
+    Service(final @NonNull FederationEndpoint endpoint, final @NonNull URI uri, final @Nullable EntityID entityId) {
+      this(endpoint, uri, entityId, null, null, false, null);
+    }
+  }
+
+  /**
+   * Describes a request to a federation endpoint.
+   *
+   * @param endpoint the endpoint
+   * @param target the URL of the endpoint
+   * @param parameters the request parameters
+   * @param post whether the request is a POST even without authentication
+   * @param owner the Entity Configuration of the entity that publishes the endpoint, or {@code null} if it is not
+   *     known, in which case the request is not authenticated
+   * @return the service
+   */
+  private static @NonNull Service service(final @NonNull FederationEndpoint endpoint, final @NonNull URI target,
+      final @NonNull RequestParameters parameters, final boolean post, final @Nullable EntityConfigurationJwt owner) {
+    final URI uri = post ? checkEndpoint(target) : withQuery(target, parameters);
+    return new Service(endpoint, uri, owner != null ? owner.getSubject() : null, target, parameters, post,
+        owner != null ? owner.getClaimsSet().getMetadata(EntityType.FEDERATION_ENTITY.getValue()) : null);
+  }
+
+  /**
+   * Sends a request to a federation endpoint, authenticated if the endpoint accepts or requires it and the callback
+   * gives the authentication: then as a POST with the parameters and the authentication in the body.
+   *
+   * @param service the service
+   * @param contentTypes the content types that the specifications give for the response
+   * @return the body of the response
+   * @throws FederationFetchException if the call fails, or the endpoint requires authentication that the callback
+   *     does not give
+   */
+  private @NonNull String request(final @NonNull Service service, final @NonNull String... contentTypes)
+      throws FederationFetchException {
+    final URI target = service.target();
+    final RequestParameters parameters = service.parameters();
+    if (target == null || parameters == null) {
+      return this.call(service.uri(), () -> this.get(service.uri()), contentTypes);
+    }
+    final ClientAuthentication authentication = this.authenticate(service);
+    if (authentication != null) {
+      final RequestParameters form = parameters.copy().addAll(authentication.getParameters());
+      return this.call(service.uri(), () -> this.postForm(target, form.encode(), authentication.getHeaders()),
+          contentTypes);
+    }
+    return service.post()
+        ? this.call(service.uri(), () -> this.postForm(target, parameters), contentTypes)
+        : this.call(service.uri(), () -> this.get(service.uri()), contentTypes);
+  }
+
+  /**
+   * Gives the client authentication of a request: asks the callback when the endpoint's {@code *_auth_methods}
+   * metadata lists methods other than {@code none}.
+   *
+   * @param service the service
+   * @return the authentication, or {@code null} to send the request without
+   * @throws FederationFetchException with {@link FetchError.Type#AUTHENTICATION_REQUIRED} if the endpoint requires
+   *     authentication that the callback does not give
+   */
+  private @Nullable ClientAuthentication authenticate(final @NonNull Service service)
+      throws FederationFetchException {
+    final Map<String, Object> metadata = service.metadata();
+    final EntityID entityId = service.entityId();
+    final URI target = service.target();
+    if (metadata == null || entityId == null || target == null) {
+      return null;
+    }
+    final List<String> methods = stringList(metadata.get(service.endpoint().getMetadataParameter() + AUTH_METHODS));
+    if (methods.stream().allMatch(NONE::equals)) {
+      return null;
+    }
+    final List<JWSAlgorithm> algorithms = stringList(metadata.get(SIGNING_ALGORITHMS)).stream()
+        .map(JWSAlgorithm::parse)
+        .toList();
+    final ClientAuthenticationRequest request =
+        new ClientAuthenticationRequest(service.endpoint(), target, entityId, methods, algorithms);
+    String failure = null;
+    try {
+      final Optional<ClientAuthentication> authentication = this.authentication.authenticate(request);
+      if (authentication.isPresent()) {
+        log.debug("Authenticating to the {} of {} with {}", service.endpoint(), entityId,
+            authentication.get().getMethod());
+        return authentication.get();
+      }
+    }
+    catch (final FederationSigningException e) {
+      failure = e.getMessage();
+    }
+    if (methods.contains(NONE)) {
+      log.debug("Sending the request to the {} of {} without client authentication", service.endpoint(), entityId);
+      return null;
+    }
+    final String message = "The %s of %s requires client authentication with %s, which the client cannot give%s"
+        .formatted(service.endpoint(), entityId, methods, failure != null ? ": " + failure : "");
+    log.warn(message);
+    throw new FederationFetchException(FetchError.authenticationRequired(message));
+  }
+
+  /**
+   * Reads a metadata value that is a list of strings.
+   *
+   * @param value the value, or {@code null}
+   * @return the strings, empty if the value is not a list
+   */
+  private static @NonNull List<String> stringList(final @Nullable Object value) {
+    if (!(value instanceof final List<?> list)) {
+      return List.of();
+    }
+    return list.stream().filter(String.class::isInstance).map(String.class::cast).toList();
   }
 
   /**
@@ -1041,7 +1189,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       return value;
     }
     catch (final FederationFetchException e) {
-      this.serviceCalled(service, e.getError(), start);
+      if (e.getError().type() != FetchError.Type.AUTHENTICATION_REQUIRED) {
+        this.serviceCalled(service, e.getError(), start);
+      }
       throw e;
     }
   }
@@ -1598,13 +1748,6 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
 
     /** {@inheritDoc} */
     @Override
-    public @NonNull TrustMarkJwt trustMark(final @NonNull URI endpoint, final @NonNull EntityID issuer,
-        final @NonNull String trustMarkType, final @NonNull EntityID subject) throws FederationFetchException {
-      return AbstractFederationClient.this.trustMark(endpoint, trustMarkType, subject, this.cacheMode, issuer);
-    }
-
-    /** {@inheritDoc} */
-    @Override
     public @NonNull TrustMarkJwt trustMark(final @NonNull EntityID issuer, final @NonNull String trustMarkType,
         final @NonNull EntityID subject) throws FederationFetchException {
       return this.trustMark(AbstractFederationClient.this.lookupEntityConfiguration(issuer), trustMarkType, subject);
@@ -1631,13 +1774,6 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
         final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
       return AbstractFederationClient.this.trustMarkStatus(endpoint, trustMark, this.cacheMode, null);
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public @NonNull TrustMarkStatusResponseJwt trustMarkStatus(final @NonNull URI endpoint,
-        final @NonNull EntityID issuer, final @NonNull TrustMarkJwt trustMark) throws FederationFetchException {
-      return AbstractFederationClient.this.trustMarkStatus(endpoint, trustMark, this.cacheMode, issuer);
     }
 
     /** {@inheritDoc} */
@@ -1692,7 +1828,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         final @NonNull SubordinateListingFilter filter) throws FederationFetchException {
       return AbstractFederationClient.this.subordinateListing(
           FederationEndpoint.SUBORDINATE_LISTING.getEndpointUri(entityConfiguration), filter, this.cacheMode,
-          entityConfiguration.getSubject());
+          entityConfiguration);
     }
 
     /** {@inheritDoc} */
@@ -1708,7 +1844,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         final @NonNull String trustMarkType, final @Nullable EntityID subject) throws FederationFetchException {
       return AbstractFederationClient.this.trustMarkedListing(
           FederationEndpoint.TRUST_MARKED_LISTING.getEndpointUri(issuer), trustMarkType, subject, this.cacheMode,
-          issuer.getSubject());
+          issuer);
     }
 
     /** {@inheritDoc} */
@@ -1724,7 +1860,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         final @NonNull EntityID subject, final @NonNull List<EntityID> trustAnchors,
         final @NonNull List<EntityType> entityTypes) throws FederationFetchException {
       return AbstractFederationClient.this.resolve(FederationEndpoint.RESOLVE.getEndpointUri(resolver), subject,
-          trustAnchors, entityTypes, this.cacheMode, resolver.getSubject());
+          trustAnchors, entityTypes, this.cacheMode, resolver);
     }
 
     /** {@inheritDoc} */
@@ -1787,6 +1923,28 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     @NonNull RequestParameters add(final @NonNull String name, final @NonNull String value) {
       this.parameters.add(new Parameter(name, Objects.requireNonNull(value, name + " must not be null")));
       return this;
+    }
+
+    /**
+     * Adds parameters.
+     *
+     * @param values the parameters
+     * @return this object
+     */
+    @NonNull RequestParameters addAll(final @NonNull Map<String, String> values) {
+      values.forEach(this::add);
+      return this;
+    }
+
+    /**
+     * Gives a copy.
+     *
+     * @return the copy
+     */
+    @NonNull RequestParameters copy() {
+      final RequestParameters copy = new RequestParameters();
+      copy.parameters.addAll(this.parameters);
+      return copy;
     }
 
     /**

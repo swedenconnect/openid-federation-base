@@ -38,6 +38,7 @@ import se.swedenconnect.oidf.base.client.AbstractFederationClient;
 import se.swedenconnect.oidf.base.client.AbstractFederationClientBuilder;
 import se.swedenconnect.oidf.base.client.CacheSettings;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 
 import javax.net.ssl.SSLContext;
@@ -48,6 +49,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -87,7 +89,23 @@ public class RestClientFederationClient extends AbstractFederationClient {
    */
   public RestClientFederationClient(final @NonNull RestClient restClient,
       final @Nullable CacheSettings cacheSettings, final @Nullable FederationListeners listeners) {
-    super(cacheSettings != null ? cacheSettings : CacheSettings.none(), listeners);
+    this(restClient, cacheSettings, listeners, null);
+  }
+
+  /**
+   * Constructor.
+   *
+   * @param restClient the REST client, used as it is configured
+   * @param cacheSettings the cache settings, or {@code null} for no cache
+   * @param listeners the listeners, of which the client calls the
+   *     {@link se.swedenconnect.oidf.base.event.FederationClientListener}s, or {@code null} for none
+   * @param clientAuthentication the callback asked when an endpoint accepts or requires client authentication, or
+   *     {@code null} for none
+   */
+  public RestClientFederationClient(final @NonNull RestClient restClient,
+      final @Nullable CacheSettings cacheSettings, final @Nullable FederationListeners listeners,
+      final @Nullable ClientAuthenticationCallback clientAuthentication) {
+    super(cacheSettings != null ? cacheSettings : CacheSettings.none(), listeners, clientAuthentication);
     this.restClient = Objects.requireNonNull(restClient, "restClient must not be null");
   }
 
@@ -108,11 +126,12 @@ public class RestClientFederationClient extends AbstractFederationClient {
 
   /** {@inheritDoc} */
   @Override
-  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm)
-      throws IOException {
+  protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+      final @NonNull Map<String, String> headers) throws IOException {
     return exchange(this.restClient.post()
         .uri(uri)
         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+        .headers(h -> headers.forEach(h::set))
         .body(encodedForm));
   }
 
@@ -272,7 +291,7 @@ public class RestClientFederationClient extends AbstractFederationClient {
       }
       return new RestClientFederationClient(
           RestClient.builder().requestFactory(configured.build(settings)).build(), this.createCacheSettings(),
-          this.getListeners());
+          this.getListeners(), this.getClientAuthentication());
     }
 
     /**
