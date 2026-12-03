@@ -64,7 +64,7 @@ public final class PeerRecord<D> {
   /** The name of the source. */
   private final String source;
 
-  /** The effective metadata, or {@code null} for a rejected or not found peer. */
+  /** The effective metadata, or {@code null} for a rejected or not-found peer. */
   private final @Nullable ResolvedMetadata metadata;
 
   /** The keys of the peer's Entity Type, or {@code null} if they are not resolved or it publishes none. */
@@ -109,7 +109,7 @@ public final class PeerRecord<D> {
    * @param entityId the entity identifier
    * @param state the state
    * @param source the name of the source
-   * @param metadata the effective metadata, or {@code null} for a rejected or not found peer
+   * @param metadata the effective metadata, or {@code null} for a rejected or not-found peer
    * @param keys the keys of the peer's Entity Type, or {@code null}
    * @param assignedTrustMarkTypes the trust mark types assigned locally
    * @param resolvedEntity the data as resolved, or {@code null}
@@ -233,7 +233,7 @@ public final class PeerRecord<D> {
   /**
    * Gets the effective metadata: for a federation peer, the resolved metadata as changed by the plugins.
    *
-   * @return the metadata, or {@code null} for a rejected or not found peer
+   * @return the metadata, or {@code null} for a rejected or not-found peer
    */
   public @Nullable ResolvedMetadata getMetadata() {
     return this.metadata;

@@ -96,7 +96,7 @@ import java.util.stream.Collectors;
  * entity.</li>
  * </ul>
  * <p>
- * A response with another {@code Content-Type} than the one given by the specification is used anyway, and a warning
+ * A response with a {@code Content-Type} other than the one given by the specification is used anyway, and a warning
  * is logged.
  * </p>
  * <p>
@@ -291,7 +291,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    *
    * @param uri the URL, with any query parameters
    * @return the response
-   * @throws IOException if the request fails; a timeout is told by a {@link HttpTimeoutException} or
+   * @throws IOException if the request fails; a timeout is told by an {@link HttpTimeoutException} or
    *     {@link SocketTimeoutException}, also as a cause
    */
   protected abstract @NonNull HttpResult get(final @NonNull URI uri) throws IOException;
@@ -303,9 +303,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    *
    * @param uri the URL
    * @param encodedForm the form parameters, encoded as {@code application/x-www-form-urlencoded}
-   * @param headers the extra headers, may be empty
+   * @param headers the extra headers, which may be empty
    * @return the response
-   * @throws IOException if the request fails; a timeout is told by a {@link HttpTimeoutException} or
+   * @throws IOException if the request fails; a timeout is told by an {@link HttpTimeoutException} or
    *     {@link SocketTimeoutException}, also as a cause
    */
   protected abstract @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,

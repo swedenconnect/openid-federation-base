@@ -30,7 +30,7 @@ import java.util.Map;
  * The {@code value} operator of OpenID Federation 1.0, Section 6.1.3.1.1, for values of any JSON type, including
  * {@code null}. A {@code null} value removes the metadata parameter.
  * <p>
- * The {@code value} operator of the Nimbus SDK does not accept {@code null}, arrays of other values than strings, or
+ * The {@code value} operator of the Nimbus SDK does not accept {@code null}, arrays of values other than strings, or
  * merging of JSON object values.
  * </p>
  *
@@ -48,7 +48,7 @@ public class ValueOperation implements UntypedOperation {
   /**
    * Configures the value.
    *
-   * @param value the value, {@code null} if the metadata parameter is to be removed
+   * @param value the value, or {@code null} if the metadata parameter is to be removed
    */
   public void configure(final @Nullable Object value) {
     this.value = JsonValues.copy(value);
@@ -57,7 +57,7 @@ public class ValueOperation implements UntypedOperation {
   /**
    * Gets the configured value.
    *
-   * @return the value, {@code null} if the metadata parameter is to be removed
+   * @return the value, or {@code null} if the metadata parameter is to be removed
    */
   public @Nullable Object getValue() {
     return JsonValues.copy(this.value);

@@ -55,7 +55,7 @@ import java.util.List;
  * </p>
  * <p>
  * The responses are parsed into the statement types. A statement whose claims do not match the request, for example
- * a Subordinate Statement about another entity than the one asked for, is rejected with
+ * a Subordinate Statement about an entity other than the one asked for, is rejected with
  * {@link FetchError.Type#INVALID_RESPONSE}, so that a wrong answer is neither cached nor returned. This only compares
  * the claims with the request. The responses are not validated: signatures, time claims and trust are checked by the
  * caller, for example with {@link se.swedenconnect.oidf.base.FederationJwtVerifier FederationJwtVerifier}, and a

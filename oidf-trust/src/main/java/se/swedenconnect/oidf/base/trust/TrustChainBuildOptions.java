@@ -35,8 +35,8 @@ import java.util.Set;
  * The options of a build of trust chains with {@link TrustChainBuilder}. The options are immutable; each
  * {@code with} method gives a copy with one option changed, so a caller can keep one object and reuse it.
  * <ul>
- * <li>The Trust Anchors that a chain may end at. Required. Building bottom-up, a path stops when it reaches one of
- * them. Building top-down, the search starts at each of them.</li>
+ * <li>The Trust Anchors that a chain may end at. Required. When building bottom-up, a path stops when it reaches
+ * one of them. When building top-down, the search starts at each of them.</li>
  * <li>The {@link Direction}, bottom-up by default.</li>
  * <li>Hints: entities that host the subject's Entity Configuration, and known paths from a Trust Anchor down to the
  * subject. When the hints give at least one chain, the build stops there, so a hint narrows the build.</li>
@@ -66,15 +66,15 @@ public final class TrustChainBuildOptions {
 
     /**
      * From the subject's Entity Configuration upward through {@code authority_hints} (OpenID Federation 1.0, Section
-     * 10.1). Needs few requests, but needs the subject's Entity Configuration at its configuration endpoint, or given
-     * in the options.
+     * 10.1). It needs few requests, but needs the subject's Entity Configuration at its configuration endpoint, or
+     * given in the options.
      */
     BOTTOM_UP,
 
     /**
      * From each Trust Anchor downward through the subordinate listings, fetching each Subordinate Statement before the
-     * Entity Configuration of its subject. Finds subjects whose Entity Configuration is hosted elsewhere and given by
-     * {@code ec_location} (OpenID Federation Entity Configuration Hosting 1.0), but searches the whole federation
+     * Entity Configuration of its subject. It finds subjects whose Entity Configuration is hosted elsewhere and given
+     * by {@code ec_location} (OpenID Federation Entity Configuration Hosting 1.0), but searches the whole federation
      * below each Trust Anchor.
      */
     TOP_DOWN
@@ -334,7 +334,7 @@ public final class TrustChainBuildOptions {
   /**
    * Gets the entities that host the subject's Entity Configuration.
    *
-   * @return the hosting entities, may be empty
+   * @return the hosting entities, which may be empty
    */
   public @NonNull List<EntityID> getHostingEntities() {
     return this.hostingEntities;
@@ -343,7 +343,7 @@ public final class TrustChainBuildOptions {
   /**
    * Gets the known paths.
    *
-   * @return the known paths, each from a Trust Anchor down to the subject's immediate superior, may be empty
+   * @return the known paths, which may be empty, each from a Trust Anchor down to the subject's immediate superior
    */
   public @NonNull List<List<EntityID>> getKnownPaths() {
     return this.knownPaths;
@@ -352,7 +352,7 @@ public final class TrustChainBuildOptions {
   /**
    * Gets the excluded entities.
    *
-   * @return the excluded entities, may be empty
+   * @return the excluded entities, which may be empty
    */
   public @NonNull Set<EntityID> getExcludedEntities() {
     return this.excludedEntities;

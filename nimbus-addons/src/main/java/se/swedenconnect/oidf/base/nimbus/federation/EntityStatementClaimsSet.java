@@ -468,7 +468,7 @@ public abstract class EntityStatementClaimsSet
    * Turns the domain names of {@code naming_constraints} into Nimbus entity identifier constraints, with {@code https}
    * added.
    *
-   * @param names the domain names, may be {@code null}
+   * @param names the domain names, or {@code null}
    * @return the constraints, or {@code null}
    * @throws ParseException if a name gives no valid constraint
    */

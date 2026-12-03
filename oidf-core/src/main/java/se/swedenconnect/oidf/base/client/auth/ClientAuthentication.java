@@ -65,7 +65,7 @@ public final class ClientAuthentication {
   /**
    * Gets the HTTP headers to send.
    *
-   * @return the headers, may be empty
+   * @return the headers, which may be empty
    */
   public @NonNull Map<String, String> getHeaders() {
     return this.headers;
@@ -74,7 +74,7 @@ public final class ClientAuthentication {
   /**
    * Gets the parameters to add to the POST body.
    *
-   * @return the parameters, may be empty
+   * @return the parameters, which may be empty
    */
   public @NonNull Map<String, String> getParameters() {
     return this.parameters;

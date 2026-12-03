@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A present metadata parameter is assigned the intersection of its values and the operator values, and the
  * intersection may be an empty array. The {@code subset_of} operator of the Nimbus SDK instead removes the parameter
- * when the intersection is empty, which together with {@code essential} set to {@code true} gives a policy error where
- * the specification gives an empty array (Table 1 in Section 6.1.3.1.8).
+ * when the intersection is empty, which, together with {@code essential} set to {@code true}, gives a policy error
+ * where the specification gives an empty array (Table 1 in Section 6.1.3.1.8).
  * </p>
  *
  * @author Martin Lindström

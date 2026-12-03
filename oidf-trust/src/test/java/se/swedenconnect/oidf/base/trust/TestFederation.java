@@ -211,7 +211,7 @@ public class TestFederation implements FederationClient {
   }
 
   /**
-   * Gives an entity metadata of the given Entity Type instead of {@code federation_entity} metadata.
+   * Gives an entity the metadata of the given Entity Type instead of {@code federation_entity} metadata.
    */
   public TestFederation entityType(final String entity, final String entityType) {
     this.entityTypes.put(id(entity), entityType);

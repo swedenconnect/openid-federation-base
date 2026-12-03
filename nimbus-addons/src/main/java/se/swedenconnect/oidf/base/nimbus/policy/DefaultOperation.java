@@ -29,7 +29,7 @@ import java.util.Map;
 
 /**
  * The {@code default} operator of OpenID Federation 1.0, Section 6.1.3.1.3, for strings, numbers, booleans and
- * arrays. The {@code default} operator of the Nimbus SDK does not accept numbers or arrays of other values than
+ * arrays. The {@code default} operator of the Nimbus SDK does not accept numbers or arrays of values other than
  * strings.
  *
  * @author Martin Lindström

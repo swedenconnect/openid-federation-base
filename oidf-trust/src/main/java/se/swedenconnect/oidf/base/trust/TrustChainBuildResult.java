@@ -72,7 +72,7 @@ public final class TrustChainBuildResult {
   /**
    * Gets the paths that were given up.
    *
-   * @return the path failures, may be empty
+   * @return the path failures, which may be empty
    */
   public @NonNull List<PathFailure> getFailures() {
     return this.failures;

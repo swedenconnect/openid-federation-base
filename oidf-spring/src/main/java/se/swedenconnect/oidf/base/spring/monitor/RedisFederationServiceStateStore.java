@@ -41,7 +41,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * A {@link FederationServiceStateStore} on Spring Data Redis, where the nodes of a deployment share the state of the
  * federation services, so that every node reports the same. Spring Data Redis is an optional dependency of
- * {@code oidf-spring}, and must be added by the application that uses this class.
+ * {@code oidf-spring} and must be added by the application that uses this class.
  * <p>
  * The state of a service is stored as the JSON of {@link FederationServiceState#toJson()} under the key
  * {@code <prefix><endpoint> <service>}, where the prefix is by default {@value #DEFAULT_KEY_PREFIX}. A call is recorded

@@ -185,7 +185,7 @@ public class TrustChainValidator {
   }
 
   /**
-   * Gives the reason of a rejection from the step that failed.
+   * Gives the reason for a rejection from the step that failed.
    *
    * @param step the step
    * @return the reason

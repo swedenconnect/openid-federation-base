@@ -154,7 +154,7 @@ public class TrustChainBuilder {
   }
 
   /**
-   * One build. Holds the state that is collected while building.
+   * One build. It holds the state that is collected while building.
    */
   private final class Build {
 

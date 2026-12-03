@@ -215,11 +215,11 @@ public class FederationPeerSource<D> implements PeerSource<D> {
   }
 
   /**
-   * Gets the record of a peer, resolving it if it is not held and resolve on a miss is on, or if its data has expired
-   * or an invalid peer is due to be checked again. A failed resolution of a held peer gives its old record.
+   * Gets the record of a peer, resolving it if it is not held and resolving on a miss is turned on, or if its data has
+   * expired or an invalid peer is due to be checked again. A failed resolution of a held peer gives its old record.
    *
    * @param entityId the entity identifier
-   * @return the record, or {@code null} if the peer is not held and resolve on a miss is off
+   * @return the record, or {@code null} if the peer is not held and resolving on a miss is turned off
    * @throws PeerRegistryException if a peer that is not held could not be resolved
    */
   @Override

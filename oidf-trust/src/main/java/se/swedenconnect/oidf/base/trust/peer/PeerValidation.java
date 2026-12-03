@@ -29,7 +29,7 @@ import java.util.Objects;
  * @param valid whether the peer is valid
  * @param reason why the peer is invalid, or {@code null} if it is valid
  * @param data the application's data, or {@code null}
- * @param recheckTime when an invalid peer is checked again, or {@code null} for at its next renewal
+ * @param recheckTime when an invalid peer is checked again, or {@code null} for its next renewal
  * @param <D> the type of the application's data
  * @author Martin Lindström
  */
@@ -70,7 +70,7 @@ public record PeerValidation<D>(boolean valid, @Nullable String reason, @Nullabl
    *
    * @param reason why the peer is invalid
    * @param data the application's data, or {@code null}
-   * @param recheckTime when the peer is checked again, or {@code null} for at its next renewal
+   * @param recheckTime when the peer is checked again, or {@code null} for its next renewal
    * @param <D> the type of the application's data
    * @return the result
    */

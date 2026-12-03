@@ -89,8 +89,8 @@ public class EntityResolver {
    *     {@link TrustMarkStatusPolicy#defaultPolicy()}
    * @param fetchPolicy decides which trust marks are fetched from their issuers, or {@code null} for
    *     {@link TrustMarkFetchPolicy#none()}. This feature should be used when the resolution phase needs to fetch
-   *     additional trust marks, or when the trust marks presented in the subject Entity Configuration should be
-   *     renewed
+   *     additional trust marks, or when the trust marks presented in the subject's Entity Configuration should be
+   *     renewed.
    * @param clockSettings the clock settings for the time checks, or {@code null} for
    *     {@link ClockSettings#defaults()}
    */
@@ -230,7 +230,7 @@ public class EntityResolver {
     }
 
     /**
-     * Sets the clock settings for the time checks. Default is {@link ClockSettings#defaults()}.
+     * Sets the clock settings for the time checks. The default is {@link ClockSettings#defaults()}.
      *
      * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
      * @return this builder
@@ -241,8 +241,8 @@ public class EntityResolver {
     }
 
     /**
-     * Sets the validator for the trust chains. Default is a validator with the default steps and the clock settings of
-     * the resolver.
+     * Sets the validator for the trust chains. The default is a validator with the default steps and the clock settings
+     * of the resolver.
      *
      * @param validator the validator, or {@code null} for the default
      * @return this builder
@@ -253,7 +253,7 @@ public class EntityResolver {
     }
 
     /**
-     * Sets the policy that decides which trust mark issuers are accepted. Default is a
+     * Sets the policy that decides which trust mark issuers are accepted. The default is a
      * {@link FederationTrustMarkIssuerPolicy} without additional issuers.
      *
      * @param issuerPolicy the policy, or {@code null} for the default
@@ -265,7 +265,7 @@ public class EntityResolver {
     }
 
     /**
-     * Sets the policy that decides when the status of a trust mark is checked. Default is
+     * Sets the policy that decides when the status of a trust mark is checked. The default is
      * {@link TrustMarkStatusPolicy#defaultPolicy()}.
      *
      * @param statusPolicy the policy, or {@code null} for the default
@@ -278,7 +278,7 @@ public class EntityResolver {
 
     /**
      * Sets the policy that decides which trust marks are fetched from their issuers, in addition to those the subject
-     * presents. Default is {@link TrustMarkFetchPolicy#none()}.
+     * presents. The default is {@link TrustMarkFetchPolicy#none()}.
      *
      * @param fetchPolicy the policy, or {@code null} for the default
      * @return this builder
@@ -289,7 +289,7 @@ public class EntityResolver {
     }
 
     /**
-     * Sets the listeners, of which the resolver calls the trust chain and trust mark listeners. Default is none.
+     * Sets the listeners, of which the resolver calls the trust chain and trust mark listeners. The default is none.
      *
      * @param listeners the listeners, or {@code null} for none
      * @return this builder
