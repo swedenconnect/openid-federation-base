@@ -194,6 +194,9 @@ public class TrustChainBuilder {
      * @throws TrustChainException if no chain is found
      */
     @NonNull TrustChainBuildResult run() throws TrustChainException {
+      log.debug("Building trust chains for '{}' to {} ({}, maximum path length {}, request limit {})", this.subject,
+          this.options.getTrustAnchors(), this.options.getDirection(), this.options.getMaxPathLength(),
+          this.options.getMaxRequests());
       boolean fromHints = false;
       boolean limitReached = false;
       try {
@@ -204,6 +207,10 @@ public class TrustChainBuilder {
           this.followHints();
           fromHints = !this.chains.isEmpty();
           if (!fromHints) {
+            if (!this.options.getKnownPaths().isEmpty() || !this.options.getHostingEntities().isEmpty()) {
+              log.debug("No trust chain for '{}' from the known paths and hosting entities, building {}",
+                  this.subject, this.options.getDirection());
+            }
             if (this.options.getDirection() == TrustChainBuildOptions.Direction.TOP_DOWN) {
               this.topDown();
             }
@@ -224,6 +231,9 @@ public class TrustChainBuilder {
       }
       if (this.chains.isEmpty()) {
         final boolean limit = limitReached;
+        log.info("No trust chain found for '{}' to any of {}{}, {} path(s) failed", this.subject,
+            this.options.getTrustAnchors(), limitReached ? " before the request limit was reached" : "",
+            this.failures.size());
         TrustChainBuilder.this.listeners.publish(TrustChainListener.class,
             () -> new NoTrustChainEvent(TrustChainBuilder.this.clockSettings.now(), this.subject,
                 this.options.getTrustAnchors(), this.failures, limit),
@@ -256,6 +266,7 @@ public class TrustChainBuilder {
      * @param knownPath the entities of the path, the Trust Anchor first
      */
     private void followKnownPath(final @NonNull List<EntityID> knownPath) {
+      log.debug("Following the known path {} to build a trust chain for '{}'", knownPath, this.subject);
       for (final EntityID entity : knownPath) {
         if (this.options.getExcludedEntities().contains(entity)) {
           this.fail(knownPath, entity, PathFailure.Reason.EXCLUDED, "The known path holds an excluded entity");
@@ -292,6 +303,7 @@ public class TrustChainBuilder {
      * @param hostingEntity the hosting entity
      */
     private void followHostingEntity(final @NonNull EntityID hostingEntity) {
+      log.debug("Following the hosting entity {} to build a trust chain for '{}'", hostingEntity, this.subject);
       final List<EntityID> path = List.of(this.subject, hostingEntity);
       if (this.options.getExcludedEntities().contains(hostingEntity)) {
         this.fail(path, hostingEntity, PathFailure.Reason.EXCLUDED, "The hosting entity is excluded");
@@ -359,6 +371,8 @@ public class TrustChainBuilder {
         final @NonNull EntityConfigurationJwt currentConfiguration) {
       final EntityID current = path.getLast();
       final List<EntityID> authorityHints = currentConfiguration.getClaimsSet().getAuthorityHints();
+      log.trace("Building trust chains for '{}': {} has the authority_hints {}", this.subject, current,
+          authorityHints);
       if (authorityHints == null || authorityHints.isEmpty()) {
         this.fail(path, current, PathFailure.Reason.NO_TRUST_ANCHOR,
             "%s has no authority_hints and is not one of the Trust Anchors".formatted(current));
@@ -405,6 +419,7 @@ public class TrustChainBuilder {
      */
     private void topDown() {
       for (final EntityID trustAnchor : this.options.getTrustAnchors()) {
+        log.trace("Building trust chains for '{}': searching below the Trust Anchor {}", this.subject, trustAnchor);
         final List<EntityID> path = List.of(trustAnchor);
         if (this.options.getExcludedEntities().contains(trustAnchor)) {
           this.fail(path, trustAnchor, PathFailure.Reason.EXCLUDED, "The Trust Anchor is excluded");
@@ -455,11 +470,14 @@ public class TrustChainBuilder {
         this.fail(path, current, PathBroken.fetch(e));
         return;
       }
+      log.trace("Building trust chains for '{}': {} lists {} subordinate(s){}", this.subject, current,
+          subordinates.size(), subordinates.contains(this.subject) ? ", among them the subject" : "");
       if (subordinates.contains(this.subject)) {
         this.subjectBelow(path, statements, currentConfiguration, trustAnchorConfiguration);
       }
       if (path.size() > this.options.getMaxPathLength()) {
-        log.trace("Not descending below {}, the maximum path length is reached", current);
+        log.trace("Building trust chains for '{}': not descending below {}, the maximum path length is reached",
+            this.subject, current);
         return;
       }
       for (final EntityID intermediate : this.intermediates(path, currentConfiguration, subordinates)) {
@@ -481,7 +499,7 @@ public class TrustChainBuilder {
           leafFirstStatements.addAll(intermediateStatements.reversed());
           final String broken = ConstraintsCheck.check(leafFirst, leafFirstStatements, null);
           if (broken != null) {
-            log.trace("Not descending into {}: {}", intermediate, broken);
+            log.trace("Building trust chains for '{}': not descending into {}: {}", this.subject, intermediate, broken);
             continue;
           }
           this.downward(intermediatePath, intermediateStatements, this.entityConfiguration(intermediate),
@@ -596,7 +614,7 @@ public class TrustChainBuilder {
           return;
         }
       }
-      log.debug("Found {}", chain);
+      log.debug("Found the trust chain {} for '{}'", chain, this.subject);
       this.chains.add(chain);
     }
 
@@ -612,6 +630,8 @@ public class TrustChainBuilder {
         throws PathBroken {
       final EntityConfigurationJwt given = this.options.getSubjectConfiguration();
       if (given != null) {
+        log.trace("Building trust chains for '{}': using the subject's Entity Configuration given in the options",
+            this.subject);
         return given;
       }
       final Object ecLocation = statement != null
@@ -621,6 +641,8 @@ public class TrustChainBuilder {
         throw new PathBroken(PathFailure.Reason.INVALID_STATEMENT, "The ec_location of the Subordinate Statement "
             + "from %s is not a string".formatted(Objects.requireNonNull(statement).getIssuer()), null);
       }
+      log.trace("Building trust chains for '{}': getting the subject's Entity Configuration{}", this.subject,
+          ecLocation != null ? " from the ec_location of the Subordinate Statement" : "");
       try {
         return this.call(() -> TrustChainBuilder.this.client.entityConfiguration(this.subject, (String) ecLocation));
       }
@@ -637,6 +659,7 @@ public class TrustChainBuilder {
      * @throws PathBroken if it cannot be fetched
      */
     private @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId) throws PathBroken {
+      log.trace("Building trust chains for '{}': getting the Entity Configuration of {}", this.subject, entityId);
       try {
         return this.call(() -> TrustChainBuilder.this.client.entityConfiguration(entityId));
       }
@@ -658,6 +681,8 @@ public class TrustChainBuilder {
         final @NonNull EntityConfigurationJwt superiorConfiguration, final @NonNull EntityID entityId)
         throws PathBroken {
       final SubordinateStatementJwt statement;
+      log.trace("Building trust chains for '{}': getting the Subordinate Statement from {} about {}", this.subject,
+          superiorConfiguration.getSubject(), entityId);
       try {
         statement = this.call(() -> TrustChainBuilder.this.client.fetch(superiorConfiguration, entityId));
       }
@@ -739,7 +764,7 @@ public class TrustChainBuilder {
      * @param failure the path failure
      */
     private void fail(final @NonNull PathFailure failure) {
-      log.debug("Building trust chains for '{}': {}", this.subject, failure);
+      log.debug("A path failed while building trust chains for '{}': {}", this.subject, failure);
       this.failures.add(failure);
     }
   }

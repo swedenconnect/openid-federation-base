@@ -107,6 +107,7 @@ public class RedisFederationServiceStateStore implements FederationServiceStateS
       final Boolean done = this.template.execute(
           connection -> this.record(new DefaultStringRedisConnection(connection), key, event), true);
       if (Boolean.TRUE.equals(done)) {
+        log.trace("Recorded the {} call to {} in {}", event.getOutcome(), event.getUri(), key);
         return;
       }
       pause(attempt);

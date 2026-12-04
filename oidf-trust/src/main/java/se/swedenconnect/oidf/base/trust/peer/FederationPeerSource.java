@@ -479,6 +479,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
         || current.getTrustMarks().stream().anyMatch(t -> serialized.equals(t.getTrustMark().serialize()))) {
       return;
     }
+    log.info("The trust mark of type {} from {} held by the peer {} ({}) is removed, its status is {}",
+        trustMark.getTrustMarkType(), trustMark.getIssuer(), current.getEntityId(), this.entityType.getValue(), status);
     this.listeners.publish(PeerRegistryListener.class,
         () -> new PeerTrustMarkInactiveEvent(this.clockSettings.now(), this.entityType, current, trustMark, status),
         PeerRegistryListener::onPeerTrustMarkInactive);
@@ -510,10 +512,14 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       return;
     }
     if (current.getState() == PeerState.VALID && !isHeld(previous)) {
+      log.info("Added the peer {} ({}) from the source {}", current.getEntityId(), this.entityType.getValue(),
+          current.getSource());
       this.listeners.publish(PeerRegistryListener.class,
           () -> new PeerAddedEvent(now, this.entityType, current), PeerRegistryListener::onPeerAdded);
     }
     if (current.getState() == PeerState.INVALID && (previous == null || previous.getState() != PeerState.INVALID)) {
+      log.info("The peer {} ({}) is invalid: {}", current.getEntityId(), this.entityType.getValue(),
+          current.getReason());
       this.listeners.publish(PeerRegistryListener.class,
           () -> new PeerInvalidEvent(now, this.entityType, current, Objects.requireNonNull(current.getReason())),
           PeerRegistryListener::onPeerInvalid);
@@ -522,16 +528,20 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       return;
     }
     if (previous.getState() == PeerState.INVALID && current.getState() == PeerState.VALID) {
+      log.info("The peer {} ({}) is valid again", current.getEntityId(), this.entityType.getValue());
       this.listeners.publish(PeerRegistryListener.class,
           () -> new PeerValidAgainEvent(now, this.entityType, current), PeerRegistryListener::onPeerValidAgain);
     }
     if (current.isRetained() && !previous.isRetained()) {
+      log.info("The peer {} ({}) is no longer known by the federation, and is kept until it expires at {}",
+          current.getEntityId(), this.entityType.getValue(), current.getExpirationTime());
       this.listeners.publish(PeerRegistryListener.class,
           () -> new PeerRetainedEvent(now, this.entityType, current), PeerRegistryListener::onPeerRetained);
     }
     if (previous.getState() == current.getState()) {
       final Set<PeerUpdatedEvent.Change> changes = changes(previous, current, now);
       if (!changes.isEmpty()) {
+        log.debug("The peer {} ({}) is updated: {}", current.getEntityId(), this.entityType.getValue(), changes);
         this.listeners.publish(PeerRegistryListener.class,
             () -> new PeerUpdatedEvent(now, this.entityType, current, changes), PeerRegistryListener::onPeerUpdated);
       }
@@ -545,6 +555,7 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    * @param reason why it was removed
    */
   private void publishRemoved(final @NonNull PeerRecord<D> removed, final @NonNull String reason) {
+    log.info("Removed the peer {} ({}): {}", removed.getEntityId(), this.entityType.getValue(), reason);
     this.listeners.publish(PeerRegistryListener.class,
         () -> new PeerRemovedEvent(this.clockSettings.now(), this.entityType, removed, reason),
         PeerRegistryListener::onPeerRemoved);
@@ -673,6 +684,8 @@ public class FederationPeerSource<D> implements PeerSource<D> {
    */
   private @NonNull PeerRecord<D> doResolve(final @NonNull EntityID entityId, final @Nullable List<EntityID> knownPath)
       throws PeerRegistryException {
+    log.debug("Resolving the peer {} ({}) under the Trust Anchors {}{}", entityId, this.entityType.getValue(),
+        this.trustAnchors, knownPath != null ? " with the known path " + knownPath : "");
     final PeerRecord<D> previous = this.store.get(entityId);
     ResolvedEntity resolved = null;
     for (final EntityID trustAnchor : this.trustAnchors) {
@@ -917,8 +930,6 @@ public class FederationPeerSource<D> implements PeerSource<D> {
       if (current.isRetained()) {
         return current;
       }
-      log.info("{} is no longer known by the federation, and is kept until it expires at {}", entityId,
-          current.getExpirationTime());
       return current.retained(now);
     }
     return new PeerRecord<>(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,

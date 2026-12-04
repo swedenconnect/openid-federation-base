@@ -177,7 +177,7 @@ public class JwksResolver {
       try {
         final SignedJwksJwt signedJwks = this.fetcher.signedJwks(signedJwksUri, cacheMode);
         this.verifier.verifySignedJwks(signedJwks, entityId, entityKeys);
-        return this.result(signedJwks.getKeys(), JwksRepresentation.SIGNED_JWKS_URI, signedJwksUri);
+        return this.result(entityId, signedJwks.getKeys(), JwksRepresentation.SIGNED_JWKS_URI, signedJwksUri);
       }
       catch (final FederationException e) {
         if (jwks == null) {
@@ -188,11 +188,11 @@ public class JwksResolver {
       }
     }
     if (jwks != null) {
-      return this.result(jwks, JwksRepresentation.JWKS, null);
+      return this.result(entityId, jwks, JwksRepresentation.JWKS, null);
     }
     final URI jwksUri = uri(metadata, JwksRepresentation.JWKS_URI);
     if (jwksUri != null) {
-      return this.result(this.fetcher.jwks(jwksUri, cacheMode), JwksRepresentation.JWKS_URI, jwksUri);
+      return this.result(entityId, this.fetcher.jwks(jwksUri, cacheMode), JwksRepresentation.JWKS_URI, jwksUri);
     }
     throw new FederationValidationException("The metadata of %s publishes no keys".formatted(entityId));
   }
@@ -200,15 +200,20 @@ public class JwksResolver {
   /**
    * Checks the keys and makes the result.
    *
+   * @param entityId the entity
    * @param keys the keys
    * @param representation how they were published
    * @param uri the URL they were fetched from, or {@code null}
    * @return the result
    * @throws FederationValidationException if the keys break the {@code use} rule
    */
-  private @NonNull EntityJwks result(final @NonNull JWKSet keys, final @NonNull JwksRepresentation representation,
-      final @Nullable URI uri) throws FederationValidationException {
+  private @NonNull EntityJwks result(final @NonNull EntityID entityId, final @NonNull JWKSet keys,
+      final @NonNull JwksRepresentation representation, final @Nullable URI uri) throws FederationValidationException {
     FederationJwtVerifier.checkKeyUse(keys);
+    if (log.isDebugEnabled()) {
+      log.debug("Using the keys {} of {} from its {}{}", keys.getKeys().stream().map(JWK::getKeyID).toList(),
+          entityId, representation.getParameterName(), uri != null ? " at " + uri : "");
+    }
     return new EntityJwks(keys, representation, uri, this.clockSettings.now());
   }
 

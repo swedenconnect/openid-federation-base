@@ -118,7 +118,8 @@ public class EntityConfigurationEndpoint {
     }
     for (final EntityID entityId : overrides.keySet()) {
       if (providers.stream().noneMatch(p -> p.getEntityId().equals(entityId))) {
-        throw new IllegalArgumentException("A path override is given for %s, which has no provider".formatted(entityId));
+        throw new IllegalArgumentException(
+            "A path override is given for %s, which has no provider".formatted(entityId));
       }
     }
     this.providers = Collections.unmodifiableMap(byPath);
@@ -170,6 +171,8 @@ public class EntityConfigurationEndpoint {
     }
     final boolean head = "HEAD".equals(method);
     if (!head && !"GET".equals(method)) {
+      log.debug("{} request for the Entity Configuration of {} at {} is not allowed", method,
+          provider.getEntityId(), path);
       return new EntityConfigurationResponse(405, null, Map.of("Allow", "GET, HEAD"), null);
     }
     final EntityConfigurationJwt jwt;
@@ -177,12 +180,15 @@ public class EntityConfigurationEndpoint {
       jwt = provider.get();
     }
     catch (final FederationSigningException e) {
-      log.debug("No Entity Configuration for {} at {}: {}", provider.getEntityId(), path, e.getMessage());
+      log.debug("Answering 500 at {}, there is no valid Entity Configuration for {}: {}", path,
+          provider.getEntityId(), e.getMessage());
       final EntityConfigurationResponse error = serverError();
       return head ? new EntityConfigurationResponse(error.status(), error.contentType(), error.headers(), null) : error;
     }
-    return new EntityConfigurationResponse(200, CONTENT_TYPE,
-        Map.of("Cache-Control", this.cacheControl.headerValue(jwt, this.clockSettings.now())),
+    final String cacheControl = this.cacheControl.headerValue(jwt, this.clockSettings.now());
+    log.debug("Serving the Entity Configuration of {} at {} ({}), issued at {}, Cache-Control {}",
+        provider.getEntityId(), path, method, jwt.getIssueTime(), cacheControl);
+    return new EntityConfigurationResponse(200, CONTENT_TYPE, Map.of("Cache-Control", cacheControl),
         head ? null : jwt.serialize());
   }
 

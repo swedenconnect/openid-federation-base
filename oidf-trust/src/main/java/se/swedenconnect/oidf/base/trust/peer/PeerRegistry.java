@@ -19,6 +19,8 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 
 import java.time.Instant;
@@ -58,6 +60,9 @@ import java.util.function.UnaryOperator;
  * @author Martin Lindström
  */
 public class PeerRegistry<D> {
+
+  /** The logger. */
+  private static final Logger log = LoggerFactory.getLogger(PeerRegistry.class);
 
   /** The sources, in order. */
   private final List<PeerSource<D>> sources;
@@ -113,13 +118,17 @@ public class PeerRegistry<D> {
         continue;
       }
       if (peer.getState() == PeerState.NOT_FOUND) {
+        log.trace("The source {} has a not-found record of {}", source.getName(), entityId);
         if (notFound == null) {
           notFound = peer;
         }
         continue;
       }
-      return this.filtered(peer, this.clockSettings.now());
+      final PeerRecord<D> filtered = this.filtered(peer, this.clockSettings.now());
+      log.debug("Got {} from the source {}: {}", entityId, source.getName(), filtered.getState());
+      return filtered;
     }
+    log.debug("No source knows {}{}", entityId, notFound != null ? ", a not-found record is given" : "");
     return notFound;
   }
 
@@ -318,7 +327,11 @@ public class PeerRegistry<D> {
       return current;
     }
     final String rejection = this.filter.check(current);
-    return rejection != null ? current.rejected(rejection) : current;
+    if (rejection != null) {
+      log.debug("The filter of the registry rejects {}: {}", current.getEntityId(), rejection);
+      return current.rejected(rejection);
+    }
+    return current;
   }
 
   /**

@@ -75,7 +75,7 @@ Only `GET` and `HEAD` are allowed; other methods give 405 with an `Allow` header
 
 An application with other needs implements the interface itself.
 
-If the Entity Configuration cannot be signed, the last signed one is served while it is valid. Otherwise the response is a `server_error` with status 500 (OpenID Federation 1.0, [Section 8.9](https://openid.net/specs/openid-federation-1_0.html#section-8.9)). Both cases are logged at ERROR and published as events.
+If the Entity Configuration cannot be signed, the last signed one is served while it is valid. Otherwise the response is a `server_error` with status 500 (OpenID Federation 1.0, [Section 8.9](https://openid.net/specs/openid-federation-1_0.html#section-8.9)). The first case is logged at WARN and the second at ERROR, and both are published as events.
 
 ## Spring
 

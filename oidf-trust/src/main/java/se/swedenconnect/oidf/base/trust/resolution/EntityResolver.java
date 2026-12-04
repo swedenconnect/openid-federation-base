@@ -166,6 +166,7 @@ public class EntityResolver {
   public @NonNull ResolvedEntity resolve(final @NonNull EntityID subject, final @NonNull EntityTrust entityTrust,
       final @NonNull TrustChainBuildOptions buildOptions) throws EntityResolutionException {
     Objects.requireNonNull(entityTrust, "entityTrust must not be null");
+    log.debug("Resolving {} in '{}'", subject, entityTrust.getName());
     final TrustChainBuildResult result;
     try {
       result = this.builder.build(subject, Objects.requireNonNull(buildOptions, "buildOptions must not be null")
@@ -176,6 +177,8 @@ public class EntityResolver {
           .formatted(subject, entityTrust.getName(), e.getMessage()), e.getFailures(), List.of(),
           e.isRequestLimitReached());
     }
+    log.debug("Resolving {} in '{}': {} valid trust chain(s), tried shortest first", subject, entityTrust.getName(),
+        result.getChains().size());
     final List<MetadataResolutionException> metadataFailures = new ArrayList<>();
     for (final TrustChain chain : result.getChains()) {
       try {
@@ -186,7 +189,7 @@ public class EntityResolver {
         return entity;
       }
       catch (final MetadataResolutionException e) {
-        log.debug("The metadata of {} cannot be resolved: {}", chain, e.getMessage());
+        log.info("The metadata of {} cannot be resolved in '{}': {}", chain, entityTrust.getName(), e.getMessage());
         metadataFailures.add(e);
       }
     }

@@ -26,12 +26,15 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.security.credential.PkiCredential;
 import se.swedenconnect.security.credential.PkiCredentialCollection;
 import se.swedenconnect.security.credential.nimbus.JwkCredentialCollection;
 import se.swedenconnect.security.credential.nimbus.JwkTransformerFunction;
 
+import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashSet;
@@ -61,6 +64,9 @@ import java.util.stream.Stream;
  * @author Martin Lindström
  */
 public class CredentialFederationEntityKeys implements FederationEntityKeys {
+
+  /** The logger. */
+  private static final Logger log = LoggerFactory.getLogger(CredentialFederationEntityKeys.class);
 
   /** Credentials for signing. */
   private static final Predicate<PkiCredential> FOR_SIGNING =
@@ -231,8 +237,8 @@ public class CredentialFederationEntityKeys implements FederationEntityKeys {
   public @NonNull SignedJWT sign(final @NonNull JWTClaimsSet claims, final @NonNull JOSEObjectType type)
       throws FederationSigningException {
     try {
-      return this.jwkCredentials.sign(claims, Objects.requireNonNull(type, "type must not be null"),
-          this.allowedAlgorithms, null);
+      return signed(this.jwkCredentials.sign(claims, Objects.requireNonNull(type, "type must not be null"),
+          this.allowedAlgorithms, null));
     }
     catch (final JOSEException e) {
       throw new FederationSigningException("Failed to sign %s: %s".formatted(type, e.getMessage()), e);
@@ -256,10 +262,41 @@ public class CredentialFederationEntityKeys implements FederationEntityKeys {
       return this.sign(claims, type);
     }
     try {
-      return this.jwkCredentials.sign(claims, Objects.requireNonNull(type, "type must not be null"), candidates);
+      return signed(this.jwkCredentials.sign(claims, Objects.requireNonNull(type, "type must not be null"),
+          candidates));
     }
     catch (final JOSEException e) {
       throw new FederationSigningException("Failed to sign %s: %s".formatted(type, e.getMessage()), e);
+    }
+  }
+
+  /**
+   * Logs a signature at TRACE.
+   *
+   * @param jwt the signed JWT
+   * @return the signed JWT
+   */
+  private static @NonNull SignedJWT signed(final @NonNull SignedJWT jwt) {
+    if (log.isTraceEnabled()) {
+      log.trace("Signed a {} with the key {} ({}) for iss {} and sub {}", jwt.getHeader().getType(),
+          jwt.getHeader().getKeyID(), jwt.getHeader().getAlgorithm(), claim(jwt, "iss"), claim(jwt, "sub"));
+    }
+    return jwt;
+  }
+
+  /**
+   * Gets a claim of a signed JWT for the log.
+   *
+   * @param jwt the signed JWT
+   * @param name the claim name
+   * @return the value, or {@code null}
+   */
+  private static @Nullable Object claim(final @NonNull SignedJWT jwt, final @NonNull String name) {
+    try {
+      return jwt.getJWTClaimsSet().getClaim(name);
+    }
+    catch (final ParseException e) {
+      return null;
     }
   }
 
