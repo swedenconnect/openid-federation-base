@@ -153,6 +153,8 @@ public class TrustChainValidator {
     for (final TrustChainValidationStep step : this.steps) {
       try {
         step.validate(chain, context);
+        log.trace("{} passed the validation step {} in '{}'", chain, step.getClass().getSimpleName(),
+            entityTrust.getName());
       }
       catch (final TrustChainValidationException e) {
         throw this.rejected(chain, entityTrust, e instanceof SignatureValidationStep.StatementTimeException
@@ -176,7 +178,7 @@ public class TrustChainValidator {
       final @NonNull EntityTrust entityTrust, final TrustChainRejectedEvent.@NonNull Reason reason,
       final @NonNull TrustChainValidationException cause) {
     final String message = "%s is not valid in '%s': %s".formatted(chain, entityTrust.getName(), cause.getMessage());
-    log.debug(message);
+    log.info("{} (reason {})", message, reason);
     this.listeners.publish(TrustChainListener.class,
         () -> new TrustChainRejectedEvent(this.clockSettings.now(), chain.getSubject(), chain.getTrustAnchor(),
             entityTrust.getName(), reason, Objects.requireNonNull(cause.getMessage())),

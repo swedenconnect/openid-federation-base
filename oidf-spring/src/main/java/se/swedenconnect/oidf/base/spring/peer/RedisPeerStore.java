@@ -135,7 +135,9 @@ public class RedisPeerStore<D> implements PeerStore<D> {
     if (peer == null && value != null) {
       this.template.delete(key);
     }
-    return peer == null || peer.isRemovable(this.clockSettings.now()) ? null : peer;
+    final boolean usable = peer != null && !peer.isRemovable(this.clockSettings.now());
+    log.trace("Read the peer record {}: {}", key, peer == null ? "none" : usable ? peer.getState() : "removable");
+    return usable ? peer : null;
   }
 
   /**
@@ -152,6 +154,8 @@ public class RedisPeerStore<D> implements PeerStore<D> {
       final Outcome<D> outcome = this.template.execute(
           connection -> this.update(new DefaultStringRedisConnection(connection), key, entityId, change), true);
       if (outcome.done()) {
+        final PeerRecord<D> updated = outcome.peer();
+        log.trace("Updated the peer record {}: {}", key, updated != null ? updated.getState() : "removed");
         return new PeerUpdate<>(outcome.previous(), outcome.peer());
       }
       pause(attempt);
@@ -164,6 +168,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
   @Override
   public void remove(final @NonNull EntityID entityId) {
     this.template.delete(this.key(entityId));
+    log.trace("Deleted the peer record {}", this.key(entityId));
   }
 
   /**

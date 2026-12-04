@@ -148,7 +148,10 @@ public class FederationPeerJobs<D> {
           continue;
         }
         final int changedBefore = run.changed;
-        if (this.isDue(peer, now)) {
+        final boolean due = this.isDue(peer, now);
+        log.trace("The {} job of the peer registry ({}): {} is {}", RENEWAL, this.source.getEntityType().getValue(),
+            entityId, due ? "due and resolved again" : "not due");
+        if (due) {
           this.resolve(run, entityId, knownPath(peer));
         }
         try {
@@ -181,12 +184,16 @@ public class FederationPeerJobs<D> {
         found.addAll(result.getEntityIds());
         complete &= result.isComplete();
       }
+      log.debug("The {} job of the peer registry ({}): the discoveries found {} entities{}", DISCOVERY,
+          this.source.getEntityType().getValue(), found.size(), complete ? "" : ", but not all");
       for (final EntityID entityId : found) {
         if (run.stopped()) {
           return false;
         }
         run.processed++;
         if (this.source.getStore().get(entityId) == null) {
+          log.trace("The {} job of the peer registry ({}): {} is new and is resolved", DISCOVERY,
+              this.source.getEntityType().getValue(), entityId);
           this.resolve(run, entityId, null);
         }
       }
@@ -233,6 +240,8 @@ public class FederationPeerJobs<D> {
         final PeerRecord<D> peer = this.source.getStore().get(entityId);
         if (peer != null && isHeldFederationPeer(peer) && !peer.getTrustMarks().isEmpty()) {
           run.processed++;
+          log.trace("The {} job of the peer registry ({}): checking the trust marks of {}", TRUST_MARK_STATUS,
+              this.source.getEntityType().getValue(), entityId);
           this.checkStatus(run, collector, peer);
         }
       }
@@ -253,6 +262,8 @@ public class FederationPeerJobs<D> {
           return false;
         }
         run.processed++;
+        log.trace("The {} job of the peer registry ({}): applying the plugins to {}", PLUGINS,
+            this.source.getEntityType().getValue(), entityId);
         if (this.source.reevaluate(entityId)) {
           run.changed++;
         }
@@ -296,9 +307,6 @@ public class FederationPeerJobs<D> {
           statusTimes.put(serialized, response.getIssueTime());
         }
         else {
-          log.info("The trust mark of type {} from {} held by {} is removed, its status is {}",
-              held.getTrustMarkType(), held.getTrustMark().getIssuer(), peer.getEntityId(),
-              response.getStatus().value());
           dropped.add(serialized);
           inactive.put(held, response.getStatus().value());
         }
@@ -349,7 +357,8 @@ public class FederationPeerJobs<D> {
       run.changed++;
     }
     catch (final PeerRegistryException e) {
-      log.debug("{} could not be resolved: {}", entityId, e.getMessage());
+      log.debug("A job of the peer registry ({}) could not resolve {}: {}", this.source.getEntityType().getValue(),
+          entityId, e.getMessage());
       run.failed++;
     }
   }
@@ -377,16 +386,19 @@ public class FederationPeerJobs<D> {
   private @NonNull PeerJobResult run(final @NonNull String job, final @NonNull Predicate<Run> work) {
     final PeerJobLock.Lease lease = this.source.getStore().getJobLock().tryAcquire(job, this.leaseTime);
     if (lease == null) {
-      log.debug("The job {} is not run, another node holds its lock", job);
+      log.debug("The {} job of the peer registry ({}) is not run, another node holds its lock", job,
+          this.source.getEntityType().getValue());
       return new PeerJobResult(job, false, false, 0, 0, 0, 0);
     }
     try (lease) {
+      log.debug("Running the {} job of the peer registry ({})", job, this.source.getEntityType().getValue());
       final Run run = new Run(lease);
       final boolean complete = work.test(run);
       this.source.getStore().flush();
       final PeerJobResult result = new PeerJobResult(job, true, complete && !run.lost, run.processed, run.changed,
           run.removed, run.failed);
-      log.debug("{}", result);
+      log.debug("The {} job of the peer registry ({}) is done: {}", job, this.source.getEntityType().getValue(),
+          result);
       return result;
     }
   }

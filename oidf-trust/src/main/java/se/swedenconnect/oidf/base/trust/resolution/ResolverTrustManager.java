@@ -176,7 +176,11 @@ public class ResolverTrustManager {
     Objects.requireNonNull(resolver, "resolver must not be null");
     Objects.requireNonNull(entityTrust, "entityTrust must not be null");
     if (this.anchorKeys(resolver, entityTrust) == null && this.validChainKeys(resolver) == null) {
+      log.debug("Loading the keys of the resolver {} with a trust chain built for it", resolver);
       this.store(resolver, this.buildChain(resolver, entityTrust), ResolverKeysChangedEvent.Source.TRUST_CHAIN);
+    }
+    else {
+      log.debug("The keys of the resolver {} are already known", resolver);
     }
   }
 
@@ -200,12 +204,14 @@ public class ResolverTrustManager {
     final String kid = response.getKeyId();
     final JWKSet known = this.knownKeys(resolver, entityTrust);
     if (known != null && known.getKeyByKeyId(kid) != null) {
+      log.trace("Verifying the resolve response from {} with the known key {}", resolver, kid);
       this.verifier.verify(response, known);
       return;
     }
+    log.debug("The resolve response from {} is signed with kid {}, which is not among the known keys; renewing the "
+        + "keys of the resolver", resolver, kid);
     final JWKSet renewed = this.renew(resolver, trustAnchor, entityTrust, response);
     if (renewed.getKeyByKeyId(kid) == null) {
-      log.warn("The resolve response from {} is signed with kid {}, which is not a key of the resolver", resolver, kid);
       throw new UnknownKeyException(
           "The resolve response from %s is signed with an unknown key (kid %s)".formatted(resolver, kid));
     }
@@ -226,7 +232,7 @@ public class ResolverTrustManager {
     final Set<String> previousKeyIds = previous != null ? keyIds(previous.keys()) : Set.of();
     final Set<String> keyIds = keyIds(keys.keys());
     if (!previousKeyIds.equals(keyIds)) {
-      log.info("The keys of the resolver {} are now {}, before {}", resolver, keyIds, previousKeyIds);
+      log.info("The keys of the resolver {} are now {}, before {} (from {})", resolver, keyIds, previousKeyIds, source);
       this.listeners.publish(FederationResolverListener.class,
           () -> new ResolverKeysChangedEvent(this.clockSettings.now(), resolver, source, previousKeyIds, keyIds),
           FederationResolverListener::onResolverKeysChanged);
@@ -300,6 +306,8 @@ public class ResolverTrustManager {
       throws FederationValidationException {
     final JWKSet anchor = this.anchorKeys(resolver, entityTrust);
     if (anchor != null) {
+      log.debug("Renewing the keys of the resolver {} from its Entity Configuration, verified with its configured "
+          + "keys", resolver);
       final FoundKeys keys = this.fromEntityConfiguration(resolver, anchor);
       this.store(resolver, keys, ResolverKeysChangedEvent.Source.ENTITY_CONFIGURATION);
       return merge(anchor, keys.keys());
@@ -307,8 +315,12 @@ public class ResolverTrustManager {
     FoundKeys keys = this.fromHeaderChain(resolver, trustAnchor, entityTrust, response);
     ResolverKeysChangedEvent.Source source = ResolverKeysChangedEvent.Source.HEADER_CHAIN;
     if (keys == null) {
+      log.debug("Renewing the keys of the resolver {} with a trust chain built for it", resolver);
       keys = this.buildChain(resolver, entityTrust);
       source = ResolverKeysChangedEvent.Source.TRUST_CHAIN;
+    }
+    else {
+      log.debug("Renewing the keys of the resolver {} from the trust_chain header of its response", resolver);
     }
     this.store(resolver, keys, source);
     return keys.keys();

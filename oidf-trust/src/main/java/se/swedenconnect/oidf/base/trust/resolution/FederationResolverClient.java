@@ -99,12 +99,17 @@ public class FederationResolverClient {
     Objects.requireNonNull(entityTypes, "entityTypes must not be null");
     Objects.requireNonNull(entityTrust, "entityTrust must not be null");
 
+    log.debug("Resolving {} through the resolver {} for the Trust Anchor {}", subject, resolver, trustAnchor);
     final ResolveResponseJwt response;
     try {
       response = this.client.resolve(resolver, subject, List.of(trustAnchor), entityTypes);
     }
     catch (final FederationFetchException e) {
-      if (!isNotFound(e.getError())) {
+      if (isNotFound(e.getError())) {
+        log.debug("The resolver {} does not know {} under the Trust Anchor {}", resolver, subject, trustAnchor);
+      }
+      else {
+        log.warn("The call to the resolver {} for {} failed: {}", resolver, subject, e.getError());
         this.trustManager.getListeners().publish(FederationResolverListener.class,
             () -> new ResolverCallFailedEvent(this.trustManager.getClockSettings().now(), resolver, subject,
                 trustAnchor, e.getError()),
@@ -113,13 +118,11 @@ public class FederationResolverClient {
       throw e;
     }
     if (!resolver.equals(response.getIssuer())) {
-      log.warn("The resolve response for {} from {} has iss {}", subject, resolver, response.getIssuer());
       throw this.rejected(resolver, subject, trustAnchor, ResolveResponseRejectedEvent.Reason.ISSUER,
           new FederationValidationException("The resolve response from %s has iss %s"
               .formatted(resolver, response.getIssuer())));
     }
     if (!subject.equals(response.getSubject())) {
-      log.warn("The resolve response for {} from {} has sub {}", subject, resolver, response.getSubject());
       throw this.rejected(resolver, subject, trustAnchor, ResolveResponseRejectedEvent.Reason.SUBJECT,
           new FederationValidationException("The resolve response for %s from %s has sub %s"
               .formatted(subject, resolver, response.getSubject())));
@@ -150,6 +153,8 @@ public class FederationResolverClient {
   private @NonNull FederationValidationException rejected(final @NonNull EntityID resolver,
       final @NonNull EntityID subject, final @NonNull EntityID trustAnchor,
       final ResolveResponseRejectedEvent.@NonNull Reason reason, final @NonNull FederationValidationException failure) {
+    log.warn("Rejected the resolve response for {} from the resolver {} ({}): {}", subject, resolver, reason,
+        failure.getMessage());
     this.trustManager.getListeners().publish(FederationResolverListener.class,
         () -> new ResolveResponseRejectedEvent(this.trustManager.getClockSettings().now(), resolver, subject,
             trustAnchor, reason, Objects.requireNonNull(failure.getMessage())),

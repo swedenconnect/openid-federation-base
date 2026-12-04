@@ -146,6 +146,8 @@ public class ListingPeerDiscovery implements PeerDiscovery {
         }
         continue;
       }
+      log.trace("The listing under {}: {} lists {} subordinate(s)", this.entityId, level.entityId(),
+          subordinates.size());
       for (final EntityID subordinate : subordinates) {
         if (run.found.size() >= this.maxEntities && !run.found.contains(subordinate)) {
           log.debug("The listing under {} stops at the limit of {} entities", this.entityId, this.maxEntities);
@@ -171,6 +173,8 @@ public class ListingPeerDiscovery implements PeerDiscovery {
         }
       }
     }
+    log.debug("The listing under {} found {} entities{}", this.entityId, run.found.size(),
+        run.complete ? "" : ", but not all calls succeeded");
     return new PeerDiscoveryResult(run.found, run.complete);
   }
 
@@ -232,7 +236,8 @@ public class ListingPeerDiscovery implements PeerDiscovery {
             endpoint.uri());
         return this.list(run, endpoint, SubordinateListingFilter.NONE);
       }
-      log.warn("The subordinates could not be listed at {}: {}", endpoint.uri(), e.getMessage());
+      log.warn("The listing under {}: the subordinates could not be listed at {}: {}", this.entityId, endpoint.uri(),
+          e.getMessage());
       run.complete = false;
       return null;
     }

@@ -86,6 +86,7 @@ public class TrustMarkedPeerDiscovery implements PeerDiscovery {
       return new PeerDiscoveryResult(Set.of(), false);
     }
     if (this.entityType == null) {
+      log.debug("{} lists {} entities with a trust mark of type {}", this.issuer, listed.size(), this.trustMarkType);
       return new PeerDiscoveryResult(Set.copyOf(listed), true);
     }
     final Set<EntityID> found = new LinkedHashSet<>();
@@ -102,6 +103,9 @@ public class TrustMarkedPeerDiscovery implements PeerDiscovery {
         complete = false;
       }
     }
+    log.debug("{} lists {} entities with a trust mark of type {}, {} of them of the Entity Type {}{}", this.issuer,
+        listed.size(), this.trustMarkType, found.size(), this.entityType,
+        complete ? "" : ", some could not be checked");
     return new PeerDiscoveryResult(found, complete);
   }
 

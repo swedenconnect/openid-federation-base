@@ -330,8 +330,10 @@ public class EntityConfigurationProvider {
         ? this.signingReasons(now, signed, template, keys, trustMarks)
         : EnumSet.of(Reason.FIRST_SIGNING);
     if (reasons.isEmpty()) {
+      log.trace("Nothing to sign again for the Entity Configuration of {}", this.entityId);
       return;
     }
+    log.debug("Signing the Entity Configuration of {} ({})", this.entityId, reasons);
 
     final EntityConfigurationJwt jwt;
     final JWKSet jwks;
@@ -347,7 +349,7 @@ public class EntityConfigurationProvider {
     catch (final FederationSigningException | RuntimeException e) {
       final boolean lastServed = signed != null && signed.isValid(now);
       if (lastServed) {
-        log.error("Failed to sign the Entity Configuration of {}, the last one is served until {}: {}",
+        log.warn("Failed to sign the Entity Configuration of {}, the last one is served until {}: {}",
             this.entityId, signed.jwt().getExpirationTime(), e.getMessage(), e);
       }
       else {
@@ -469,6 +471,7 @@ public class EntityConfigurationProvider {
    */
   private void fetch(final @NonNull TrustMarkState state, final @NonNull Instant now) {
     final EntityConfigurationTrustMark entry = state.entry;
+    log.debug("Fetching the trust mark {} from {} for {}", entry.trustMarkType(), entry.issuer(), this.entityId);
     final FetchError error;
     try {
       final TrustMarkJwt trustMark = Objects.requireNonNull(this.trustMarkFetcher)

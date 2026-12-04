@@ -174,7 +174,7 @@ The trust marks of a resolved entity are those in its Entity Configuration that 
 3. The trust mark is checked as in Section 7.3: its subject, type, time claims and signature with the issuer's keys. If the Trust Anchor of the issuer's chain lists an owner for the type in `trust_mark_owners`, the trust mark must have a valid delegation.
 4. A `TrustMarkStatusPolicy` decides whether the status is checked at the issuer's status endpoint (Section 8.4), which must answer `active`.
 
-A trust mark that fails a check is left out, and the reason is logged at DEBUG. Trust marks can also be fetched from their issuers instead, see [Trust marks from their issuers](#trust-marks-from-their-issuers).
+A trust mark that fails a check is left out, and the reason is logged at INFO. Trust marks can also be fetched from their issuers instead, see [Trust marks from their issuers](#trust-marks-from-their-issuers).
 
 ### Which issuers are accepted
 

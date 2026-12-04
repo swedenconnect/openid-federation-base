@@ -311,19 +311,6 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   protected abstract @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
       final @NonNull Map<String, String> headers) throws IOException;
 
-  /**
-   * Encodes form parameters and sends them with {@link #postForm(URI, String, Map)}, without extra headers.
-   *
-   * @param uri the URL
-   * @param parameters the form parameters
-   * @return the response
-   * @throws IOException if the request fails
-   */
-  private @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull RequestParameters parameters)
-      throws IOException {
-    return this.postForm(uri, parameters.encode(), Map.of());
-  }
-
   /** {@inheritDoc} */
   @Override
   public @NonNull EntityConfigurationJwt entityConfiguration(final @NonNull EntityID entityId,
@@ -958,13 +945,16 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     }
     final ClientAuthentication authentication = this.authenticate(service);
     if (authentication != null) {
-      final RequestParameters form = parameters.copy().addAll(authentication.getParameters());
-      return this.call(service.uri(), () -> this.postForm(target, form.encode(), authentication.getHeaders()),
+      final String form = parameters.copy().addAll(authentication.getParameters()).encode();
+      return this.call(service.uri(), "POST", form, authentication.getHeaders(),
+          () -> this.postForm(target, form, authentication.getHeaders()), contentTypes);
+    }
+    if (service.post()) {
+      final String form = parameters.encode();
+      return this.call(service.uri(), "POST", form, Map.of(), () -> this.postForm(target, form, Map.of()),
           contentTypes);
     }
-    return service.post()
-        ? this.call(service.uri(), () -> this.postForm(target, parameters), contentTypes)
-        : this.call(service.uri(), () -> this.get(service.uri()), contentTypes);
+    return this.call(service.uri(), () -> this.get(service.uri()), contentTypes);
   }
 
   /**
@@ -1067,14 +1057,17 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     final Fetch<T> observed = () -> this.observe(service, fetch);
     final CacheMode mode = cacheMode != null ? cacheMode : this.cacheSettings.mode(service.endpoint());
     if (mode == CacheMode.NO_CACHE || this.caches == null) {
+      log.debug("Fetching {} ({}) without the cache", key, service.endpoint());
       return observed.fetch();
     }
     final FederationFetchCache<T> fetchCache = cache.apply(this.caches);
     switch (mode) {
       case REFRESH -> {
+        log.debug("Fetching {} ({}), replacing any cached value", key, service.endpoint());
         return this.fetchAndStore(key, fetchCache, observed, expirationTime, replaced);
       }
       case REFRESH_WITH_FALLBACK -> {
+        log.debug("Fetching {} ({}), with the cached value as fallback", key, service.endpoint());
         try {
           return this.fetchAndStore(key, fetchCache, observed, expirationTime, replaced);
         }
@@ -1095,11 +1088,11 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         final T value = usableValue(cached, usable);
         if (cached != null && value != null) {
           if (!this.isRefreshDue(value, cached.metadata(), now) || cached.metadata().isWaitingToRetry(now)) {
-            log.trace("Using the cached value of {}", key);
+            log.debug("Using the cached value of {} ({})", key, service.endpoint());
             return value;
           }
           try {
-            log.debug("Refreshing the cached value of {}", key);
+            log.debug("Refreshing the cached value of {} ({})", key, service.endpoint());
             return this.fetchAndStore(key, fetchCache, observed, expirationTime, replaced);
           }
           catch (final FederationFetchException e) {
@@ -1114,6 +1107,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
               lastError.error());
           throw new FederationFetchException(lastError.error());
         }
+        log.debug("No usable cached value of {} ({}), fetching it", key, service.endpoint());
         return this.fetchAndStore(key, fetchCache, observed, expirationTime, replaced);
       }
     }
@@ -1147,7 +1141,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
           ? cache.get(key)
           : null;
       final T value = fetch.fetch();
-      cache.put(key, value, expirationTime.apply(value));
+      final Instant expiration = expirationTime.apply(value);
+      cache.put(key, value, expiration);
+      log.debug("Stored {} in the cache, expires {}", key, expiration != null ? expiration : "never");
       future.complete(value);
       if (replaced != null && previous != null && previous.value() != null) {
         replaced.replaced(previous.value(), value);
@@ -1156,6 +1152,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     }
     catch (final FederationFetchException e) {
       cache.recordError(key, e.getError(), this.cacheSettings.retryDelay());
+      log.debug("Recorded the failed fetch of {} in the cache, not fetched again for {}: {}", key,
+          this.cacheSettings.retryDelay(), e.getError());
       future.completeExceptionally(e);
       throw e;
     }
@@ -1498,9 +1496,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   }
 
   /**
-   * Makes an HTTP call and gives the body of a successful response.
+   * Makes a GET call and gives the body of a successful response.
    *
-   * @param uri the URL, for messages
+   * @param uri the URL
    * @param call the call
    * @param contentTypes the content types that the specifications give for the response
    * @return the body
@@ -1508,21 +1506,52 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    */
   private @NonNull String call(final @NonNull URI uri, final @NonNull HttpCall call,
       final @NonNull String... contentTypes) throws FederationFetchException {
-    log.debug("Calling {}", uri);
+    return this.call(uri, "GET", null, Map.of(), call, contentTypes);
+  }
+
+  /**
+   * Makes an HTTP call and gives the body of a successful response. The request and the response are logged at
+   * DEBUG, and in full at TRACE.
+   *
+   * @param uri the URL, for messages
+   * @param method the HTTP method, for the log
+   * @param form the encoded form of a POST, or {@code null}, for the log
+   * @param headers the extra headers of the request, for the log
+   * @param call the call
+   * @param contentTypes the content types that the specifications give for the response
+   * @return the body
+   * @throws FederationFetchException if the call fails, the status is not 200 or the body is empty
+   */
+  private @NonNull String call(final @NonNull URI uri, final @NonNull String method, final @Nullable String form,
+      final @NonNull Map<String, String> headers, final @NonNull HttpCall call, final @NonNull String... contentTypes)
+      throws FederationFetchException {
+    log.debug("Sending {} request to {}", method, uri);
+    if (log.isTraceEnabled()) {
+      log.trace("{} request to {}{}{}", method, uri,
+          headers.isEmpty() ? "" : "\nHeaders: " + headers,
+          form != null ? "\nForm parameters:\n" + HttpTraceFormatter.formatForm(form) : "");
+    }
+    final long start = System.nanoTime();
     final HttpResult result;
     try {
       result = call.call();
     }
     catch (final IOException e) {
       final String message = "Request to %s failed: %s".formatted(uri, e.getMessage());
+      log.debug("{} request to {} failed after {} ms: {}", method, uri, elapsedMillis(start), e.getMessage());
       throw new FederationFetchException(
           isTimeout(e) ? FetchError.timeout(message) : FetchError.connectionError(message), e);
+    }
+    log.debug("Response from {} with status {} after {} ms", uri, result.status(), elapsedMillis(start));
+    if (log.isTraceEnabled()) {
+      log.trace("Response from {} with status {} and Content-Type {}:\n{}", uri, result.status(),
+          result.contentType(), HttpTraceFormatter.formatBody(result.body()));
     }
     if (result.status() != 200) {
       throw new FederationFetchException(httpStatusError(uri, result));
     }
     if (Arrays.stream(contentTypes).noneMatch(contentType -> isMediaType(result.contentType(), contentType))) {
-      log.warn("Response from {} has Content-Type {}, expected {}", uri, result.contentType(),
+      log.info("Response from {} has Content-Type {}, expected {}; it is accepted", uri, result.contentType(),
           String.join(" or ", contentTypes));
     }
     if (result.body() == null || result.body().isBlank()) {
@@ -1550,6 +1579,16 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       throw new FederationFetchException(
           FetchError.invalidResponse("Invalid response from %s: %s".formatted(source, e.getMessage())), e);
     }
+  }
+
+  /**
+   * Gives the milliseconds since a start time.
+   *
+   * @param start the start, from {@link System#nanoTime()}
+   * @return the milliseconds
+   */
+  private static long elapsedMillis(final long start) {
+    return Duration.ofNanos(System.nanoTime() - start).toMillis();
   }
 
   /**

@@ -133,9 +133,13 @@ A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 - `AUTHENTICATION_REQUIRED` – the endpoint requires client authentication, and the callback could not give it. No request was sent.
 - `INVALID_RESPONSE` – the response could not be parsed, had the wrong type, was an Entity Configuration of another entity, or the `ec_location` was not an `https` URL or a data URL.
 
-A response with another `Content-Type` than the one given by the specification is used anyway, and a warning is logged.
+A response with another `Content-Type` than the one given by the specification is used anyway, and this is logged at INFO.
 
 Each call, with its outcome and duration, is also published as an event to the listeners given to the client builder with `listeners(...)`, see [Events](events.html).
+
+## Logging the Requests and Responses
+
+At DEBUG, the client logs each request with its URL, and the status and duration of each response, together with its use of the cache. At TRACE, it also logs what is sent and received: the form parameters of a POST, including a `client_assertion`, and the body of each response. A JWT is shown with its header and payload decoded, and JSON is pretty-printed. Turn on TRACE for `se.swedenconnect.oidf.base.client.AbstractFederationClient` while investigating a problem with a federation service.
 
 ## The java.net.http Implementation
 

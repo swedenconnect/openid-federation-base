@@ -204,6 +204,8 @@ public class TrustMarkCollector {
     final List<TrustMarkJwt> valid = new ArrayList<>();
     final List<TrustMarkJwt> toRenew = new ArrayList<>();
     final List<TrustMarkEntry> entries = chain.getSubjectConfiguration().getClaimsSet().getTrustMarkEntries();
+    log.debug("Collecting the trust marks of '{}': {} presented, fetch policy for {}", chain.getSubject(),
+        entries != null ? entries.size() : 0, this.fetchPolicy.getTypes());
     for (final TrustMarkEntry entry : entries != null ? entries : List.<TrustMarkEntry>of()) {
       TrustMarkJwt trustMark = null;
       try {
@@ -221,11 +223,11 @@ public class TrustMarkCollector {
         else {
           this.checkStatus(trustMark, issuer);
           valid.add(trustMark);
+          log.debug("Accepted the trust mark of type {} from {} presented by '{}'", trustMark.getTrustMarkType(),
+              trustMark.getIssuer(), chain.getSubject());
         }
       }
       catch (final FederationException e) {
-        log.debug("Trust mark of type {} for '{}' is not valid: {}", entry.trustMarkType(), chain.getSubject(),
-            e.getMessage());
         this.rejected(chain.getSubject(), entry.trustMarkType(), trustMark != null ? trustMark.getIssuer() : null,
             false, e);
       }
@@ -255,11 +257,13 @@ public class TrustMarkCollector {
           valid.add(presented);
         }
         catch (final FederationException e) {
-          log.debug("The trust mark of type {} for '{}' could not be renewed, and the presented one is not valid: {}",
-              type, chain.getSubject(), e.getMessage());
           this.rejected(chain.getSubject(), type, presented.getIssuer(), false, e);
         }
       }
+    }
+    if (log.isDebugEnabled()) {
+      log.debug("Collected {} valid trust mark(s) for '{}': {}", valid.size(), chain.getSubject(),
+          valid.stream().map(t -> t.getTrustMarkType() + " from " + t.getIssuer()).toList());
     }
     return Collections.unmodifiableList(valid);
   }
@@ -325,13 +329,8 @@ public class TrustMarkCollector {
     try {
       return this.fetchChecked(type, issuer, named, chain, entityTrust, issuers);
     }
-    catch (final FederationFetchException e) {
-      log.warn("The trust mark of type {} for '{}' could not be fetched from {}: {}", type, chain.getSubject(),
-          issuer, e.getMessage());
-    }
     catch (final FederationException e) {
-      log.debug("Trust mark of type {} for '{}' from {} cannot be fetched: {}", type, chain.getSubject(), issuer,
-          e.getMessage());
+      log.debug("No trust mark of type {} for '{}' from {}: {}", type, chain.getSubject(), issuer, e.getMessage());
     }
     return Optional.empty();
   }
@@ -368,6 +367,7 @@ public class TrustMarkCollector {
       return Optional.empty();
     }
     final TrustMarkJwt trustMark;
+    log.debug("Fetching the trust mark of type {} for '{}' from {}", type, chain.getSubject(), issuer);
     try {
       trustMark = this.client.trustMark(issuerConfiguration, type, chain.getSubject());
     }
@@ -377,6 +377,8 @@ public class TrustMarkCollector {
         log.debug("The trust mark issuer {} has no trust mark of type {} for '{}'", issuer, type, chain.getSubject());
         return Optional.empty();
       }
+      log.warn("The trust mark of type {} for '{}' could not be fetched from {}: {}", type, chain.getSubject(),
+          issuer, e.getError());
       this.listeners.publish(TrustMarkListener.class,
           () -> new TrustMarkCallFailedEvent(this.clockSettings.now(), chain.getSubject(), type, issuer, e.getError()),
           TrustMarkListener::onTrustMarkCallFailed);
@@ -388,11 +390,10 @@ public class TrustMarkCollector {
             .formatted(issuer, trustMark.getTrustMarkType(), trustMark.getIssuer()));
       }
       this.verify(trustMark, chain, trust, !named);
+      log.debug("Accepted the trust mark of type {} from {} fetched for '{}'", type, issuer, chain.getSubject());
       return Optional.of(trustMark);
     }
     catch (final FederationException e) {
-      log.debug("Trust mark of type {} for '{}' from {} is not valid: {}", type, chain.getSubject(), issuer,
-          e.getMessage());
       this.rejected(chain.getSubject(), type, issuer, true, e);
       return Optional.empty();
     }
@@ -482,7 +483,9 @@ public class TrustMarkCollector {
     FederationValidationException failure = null;
     for (final TrustChain issuerChain : chains) {
       try {
-        return new IssuerTrust(issuerChain, this.metadataResolver.resolve(issuerChain));
+        final IssuerTrust trust = new IssuerTrust(issuerChain, this.metadataResolver.resolve(issuerChain));
+        log.debug("Trust in the trust mark issuer {} is established through {}", issuer, issuerChain);
+        return trust;
       }
       catch (final FederationValidationException e) {
         failure = e;
@@ -538,6 +541,10 @@ public class TrustMarkCollector {
       throw new Rejection(TrustMarkRejectedEvent.Reason.STATUS_UNAVAILABLE,
           "The status of the trust mark of type %s from %s could not be obtained: %s"
               .formatted(trustMark.getTrustMarkType(), trustMark.getIssuer(), e.getMessage()), e);
+    }
+    if (response != null) {
+      log.debug("The status of the trust mark of type {} from {} for '{}' is {}", trustMark.getTrustMarkType(),
+          trustMark.getIssuer(), trustMark.getSubject(), response.getStatus().value());
     }
     if (response != null && !TrustMarkStatus.ACTIVE.equals(response.getStatus())) {
       throw new Rejection(TrustMarkRejectedEvent.Reason.NOT_ACTIVE,
@@ -610,6 +617,8 @@ public class TrustMarkCollector {
       response = this.client.withCacheMode(cacheMode).trustMarkStatus(issuerConfiguration, trustMark);
     }
     catch (final FederationFetchException e) {
+      log.warn("The status of the trust mark of type {} from {} for '{}' could not be obtained: {}",
+          trustMark.getTrustMarkType(), trustMark.getIssuer(), trustMark.getSubject(), e.getError());
       this.listeners.publish(TrustMarkListener.class,
           () -> new TrustMarkStatusCallFailedEvent(this.clockSettings.now(), trustMark.getSubject(),
               trustMark.getTrustMarkType(), trustMark.getIssuer(), e.getError()),
@@ -641,6 +650,9 @@ public class TrustMarkCollector {
     final TrustMarkRejectedEvent.Reason reason = failure instanceof final Rejection rejection
         ? rejection.reason
         : TrustMarkRejectedEvent.Reason.INVALID;
+    log.info("Rejected the trust mark of type {} for '{}' from {}, {} ({}): {}", type, subject,
+        issuer != null ? issuer : "an unknown issuer", fetched ? "fetched" : "presented", reason,
+        failure.getMessage());
     this.listeners.publish(TrustMarkListener.class,
         () -> new TrustMarkRejectedEvent(this.clockSettings.now(), subject, type, issuer, fetched, reason,
             failure.getMessage()),

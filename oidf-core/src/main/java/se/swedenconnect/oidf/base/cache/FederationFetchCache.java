@@ -329,7 +329,7 @@ public class FederationFetchCache<T> {
       return value;
     }
     catch (final FederationValidationException e) {
-      log.debug("Cache entry '{}' cannot be parsed: {}", key, e.getMessage());
+      log.warn("Cache entry '{}' cannot be parsed and is not used: {}", key, e.getMessage());
       return null;
     }
   }

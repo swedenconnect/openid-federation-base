@@ -121,7 +121,9 @@ public class RedisCacheStore implements CacheStore {
   public @Nullable CacheEntry get(final @NonNull String key) {
     final String redisKey = this.redisKey(key);
     final CacheEntry entry = this.parse(redisKey, this.template.opsForValue().get(redisKey));
-    return entry == null || entry.metadata().isExpired(this.clockSettings.now()) ? null : entry;
+    final boolean usable = entry != null && !entry.metadata().isExpired(this.clockSettings.now());
+    log.trace("Read the cache entry {}: {}", redisKey, entry == null ? "none" : usable ? "found" : "expired");
+    return usable ? entry : null;
   }
 
   /** {@inheritDoc} */
@@ -132,12 +134,15 @@ public class RedisCacheStore implements CacheStore {
     final Duration timeToLive = this.timeToLive(entry);
     if (timeToLive == null) {
       this.template.opsForValue().set(redisKey, entry.serialize());
+      log.trace("Wrote the cache entry {} without time to live", redisKey);
     }
     else if (timeToLive.isPositive()) {
       this.template.opsForValue().set(redisKey, entry.serialize(), timeToLive);
+      log.trace("Wrote the cache entry {} with the time to live {}", redisKey, timeToLive);
     }
     else {
       this.template.delete(redisKey);
+      log.trace("Deleted the cache entry {}, which has expired", redisKey);
     }
   }
 
@@ -152,6 +157,7 @@ public class RedisCacheStore implements CacheStore {
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       if (Boolean.TRUE.equals(this.template.execute(
           connection -> this.putLastError(new DefaultStringRedisConnection(connection), redisKey, lastError), true))) {
+        log.trace("Recorded a failed fetch in the cache entry {}", redisKey);
         return;
       }
     }
@@ -163,6 +169,7 @@ public class RedisCacheStore implements CacheStore {
   @Override
   public void remove(final @NonNull String key) {
     this.template.delete(this.redisKey(key));
+    log.trace("Deleted the cache entry {}", this.redisKey(key));
   }
 
   /**

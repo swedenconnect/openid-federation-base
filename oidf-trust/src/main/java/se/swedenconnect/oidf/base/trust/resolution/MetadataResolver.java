@@ -97,6 +97,9 @@ public class MetadataResolver {
         }
       }
     }
+    log.debug("Resolved the metadata of '{}' for the Entity Types {} through {}", chain.getSubject(),
+        metadata.keySet(), chain);
+    log.trace("The resolved metadata of '{}': {}", chain.getSubject(), metadata);
     return new ResolvedMetadata(metadata);
   }
 
@@ -120,6 +123,8 @@ public class MetadataResolver {
         fromSuperior.forEach((type, parameters) -> {
           final Map<String, Object> target = metadata.get(type);
           if (target != null) {
+            log.debug("The {} metadata of '{}' gets the parameters {} from the Subordinate Statement of {}", type,
+                chain.getSubject(), parameters.keySet(), chain.getSubordinateStatements().getFirst().getIssuer());
             target.putAll(parameters);
           }
         });
@@ -189,6 +194,8 @@ public class MetadataResolver {
         try {
           policies.computeIfAbsent(entry.getKey(), k -> new ArrayList<>())
               .add(MetadataPolicy.parse(entry.getValue(), crit));
+          log.debug("Using the {} metadata policy of {} for '{}'", entry.getKey(), statement.getIssuer(),
+              chain.getSubject());
         }
         catch (final ParseException | PolicyViolationException e) {
           throw new MetadataResolutionException("The %s metadata policy of %s is not valid: %s"
