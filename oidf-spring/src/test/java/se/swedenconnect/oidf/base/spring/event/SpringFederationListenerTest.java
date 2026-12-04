@@ -23,6 +23,8 @@ import org.springframework.context.event.EventListener;
 import se.swedenconnect.oidf.base.client.FederationEndpoint;
 import se.swedenconnect.oidf.base.event.CacheStoreFullEvent;
 import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.EntityConfigurationListener;
+import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent;
 import se.swedenconnect.oidf.base.event.FederationClientListener;
 import se.swedenconnect.oidf.base.event.FederationEvent;
 import se.swedenconnect.oidf.base.event.FederationListeners;
@@ -69,11 +71,15 @@ class SpringFederationListenerTest {
       final PeerAddedEvent added = new PeerAddedEvent(NOW, EntityType.OPENID_RELYING_PARTY,
           PeerRecord.valid(RP, "static", ResolvedMetadata.of(Map.of()), Set.of(), null));
       listeners.publish(PeerRegistryListener.class, () -> added, PeerRegistryListener::onPeerAdded);
+      listeners.publish(EntityConfigurationListener.class,
+          () -> new EntityConfigurationSignedEvent(NOW, RP, NOW, NOW.plus(Duration.ofDays(1)),
+              Set.of(EntityConfigurationSignedEvent.Reason.FIRST_SIGNING)),
+          EntityConfigurationListener::onEntityConfigurationSigned);
 
       assertThat(receiver.calls).containsExactly(call);
       assertThat(receiver.peerEvents).containsExactly(added);
       assertThat(receiver.all).extracting(FederationEvent::getName).containsExactly(FederationServiceCallEvent.NAME,
-          CacheStoreFullEvent.NAME, PeerAddedEvent.NAME);
+          CacheStoreFullEvent.NAME, PeerAddedEvent.NAME, EntityConfigurationSignedEvent.NAME);
     }
   }
 

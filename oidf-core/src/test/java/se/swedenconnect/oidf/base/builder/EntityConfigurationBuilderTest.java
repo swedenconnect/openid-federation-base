@@ -15,17 +15,22 @@
  */
 package se.swedenconnect.oidf.base.builder;
 
+import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
+import se.swedenconnect.oidf.base.nimbus.federation.EntityConfigurationClaimsSet;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkOwner;
+import se.swedenconnect.oidf.base.publish.EntityConfigurationTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +39,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +47,7 @@ import static se.swedenconnect.oidf.base.keys.TestCredentials.ec;
 import static se.swedenconnect.oidf.base.keys.TestCredentials.keys;
 
 /**
- * Test cases for the Entity Configuration builders.
+ * Test cases for {@link EntityConfigurationBuilder} and {@link EntityConfigurationTemplate}.
  *
  * @author Martin Lindström
  */
@@ -59,23 +65,27 @@ class EntityConfigurationBuilderTest {
 
   private final CredentialFederationEntityKeys keys = keys(NOW, ec("key-1"));
 
+  private final FederationStatementSigner signer = new FederationStatementSigner(this.keys);
+
   @Test
   void leaf() throws Exception {
     final Map<String, Object> rp = Map.of("client_registration_types", List.of("automatic"), "require_auth_time",
         false);
     final Map<String, Object> federationEntity = Map.of("organization_name", "Example");
 
-    final EntityConfigurationJwt ec = new LeafEntityConfigurationBuilder(LEAF, this.keys)
+    final EntityConfigurationJwt ec = this.signer.sign(new EntityConfigurationBuilder(LEAF)
         .clockSettings(CLOCK)
+        .jwks(this.keys.getJwkSet())
         .authorityHints(List.of(IM))
         .metadata(EntityType.OPENID_RELYING_PARTY, rp)
         .metadata(EntityType.FEDERATION_ENTITY, federationEntity)
-        .build();
+        .build());
 
     new FederationJwtVerifier(CLOCK).verifyEntityConfiguration(ec);
     assertThat(ec.getIssuer()).isEqualTo(LEAF);
     assertThat(ec.getSubject()).isEqualTo(LEAF);
     assertThat(ec.getKeyId()).isEqualTo("key-1");
+    assertThat(ec.getSignedJWT().getHeader().getType()).isEqualTo(EntityConfigurationJwt.TYPE);
     assertThat(ec.getIssueTime()).isEqualTo(NOW);
     assertThat(ec.getExpirationTime()).isEqualTo(NOW.plus(Duration.ofDays(7)));
     assertThat(ec.getJwks().toJSONObject()).isEqualTo(this.keys.getJwkSet().toJSONObject());
@@ -85,32 +95,50 @@ class EntityConfigurationBuilderTest {
     assertThat(ec.getClaimsSet().getAuthorityHints()).containsExactly(IM);
 
     final JWTClaimsSet claims = ec.getSignedJWT().getJWTClaimsSet();
-    assertThat(claims.getClaims()).doesNotContainKeys("crit", "trust_anchor_hints", "trust_marks");
+    assertThat(claims.getClaims()).doesNotContainKeys("crit", "trust_anchor_hints", "trust_marks",
+        "trust_mark_issuers", "trust_mark_owners");
   }
 
   @Test
-  void authorityHintsRequiredAndNotEmpty() {
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys).build())
-        .isInstanceOf(IllegalStateException.class).hasMessageContaining("authority_hints");
-    assertThatThrownBy(() -> new IntermediateEntityConfigurationBuilder(IM, this.keys).build())
-        .isInstanceOf(IllegalStateException.class).hasMessageContaining("authority_hints");
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys).authorityHints(List.of()))
+  void jwksRequired() {
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(LEAF).build())
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining("jwks");
+  }
+
+  @Test
+  void onlyPublicKeysAreIncluded() throws Exception {
+    final JWKSet privateKeys = new JWKSet(new ECKeyGenerator(Curve.P_256).keyID("private").generate());
+    final EntityConfigurationClaimsSet claimsSet = new EntityConfigurationBuilder(LEAF).jwks(privateKeys).build();
+    assertThat(claimsSet.getJWKSet().getKeys()).singleElement().matches(k -> !k.isPrivate());
+  }
+
+  @Test
+  void noRoleIsRequired() {
+    final EntityConfigurationClaimsSet claimsSet =
+        new EntityConfigurationBuilder(LEAF).clockSettings(CLOCK).jwks(this.keys.getJwkSet()).build();
+    assertThat(claimsSet.getAuthorityHints()).isNull();
+  }
+
+  @Test
+  void authorityHintsNotEmpty() {
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(LEAF).authorityHints(List.of()))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys).trustAnchorHints(List.of()))
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(LEAF).trustAnchorHints(List.of()))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys)
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(LEAF)
         .authorityHints(List.of(new EntityID("http://im.example.com"))))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void intermediate() throws Exception {
-    final EntityConfigurationJwt ec = new IntermediateEntityConfigurationBuilder(IM, this.keys)
+    final EntityConfigurationJwt ec = this.signer.sign(new EntityConfigurationBuilder(IM)
         .clockSettings(CLOCK)
+        .jwks(this.keys.getJwkSet())
         .authorityHints(List.of(TA))
         .trustAnchorHints(List.of(TA))
         .lifetime(Duration.ofHours(1))
-        .build();
+        .build());
     assertThat(ec.getExpirationTime()).isEqualTo(NOW.plus(Duration.ofHours(1)));
     assertThat(ec.getClaimsSet().getTrustAnchorHints()).containsExactly(TA);
     assertThat(ec.getClaimsSet().getMetadata()).isNull();
@@ -119,15 +147,19 @@ class EntityConfigurationBuilderTest {
   @Test
   void trustAnchor() throws Exception {
     final JWKSet ownerKeys = keys(NOW, ec("owner-1")).getJwkSet();
-    final EntityConfigurationJwt ec = new TrustAnchorEntityConfigurationBuilder(TA, this.keys)
+    final EntityConfigurationJwt ec = this.signer.sign(new EntityConfigurationBuilder(TA)
         .clockSettings(CLOCK)
+        .jwks(this.keys.getJwkSet())
         .trustMarkIssuers("https://ta.example.com/tm/a", List.of(IM))
         .trustMarkIssuers("https://ta.example.com/tm/open", List.of())
+        .trustMarkIssuers("https://ta.example.com/tm/removed", List.of())
+        .trustMarkIssuers("https://ta.example.com/tm/removed", null)
         .trustMarkOwner("https://ta.example.com/tm/a", new TrustMarkOwner(IM, ownerKeys))
-        .build();
+        .build());
 
     new FederationJwtVerifier(CLOCK).verifyEntityConfiguration(ec);
     assertThat(ec.getClaimsSet().getTrustMarkIssuers())
+        .containsOnlyKeys("https://ta.example.com/tm/a", "https://ta.example.com/tm/open")
         .containsEntry("https://ta.example.com/tm/a", List.of(IM))
         .containsEntry("https://ta.example.com/tm/open", List.of());
     assertThat(ec.getClaimsSet().getTrustMarkOwners()).containsOnlyKeys("https://ta.example.com/tm/a");
@@ -136,24 +168,25 @@ class EntityConfigurationBuilderTest {
   }
 
   @Test
-  void trustAnchorWithSuperiors() throws Exception {
-    assertThatThrownBy(() -> new TrustAnchorEntityConfigurationBuilder(TA, this.keys)
+  void trustAnchorHintsRequireAuthorityHints() {
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(TA).jwks(this.keys.getJwkSet())
         .trustAnchorHints(List.of(IM)).build())
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("trust_anchor_hints");
 
-    final EntityConfigurationJwt ec = new TrustAnchorEntityConfigurationBuilder(TA, this.keys)
-        .clockSettings(CLOCK)
+    final EntityConfigurationClaimsSet claimsSet = new EntityConfigurationBuilder(TA)
+        .jwks(this.keys.getJwkSet())
         .authorityHints(List.of(IM))
         .trustAnchorHints(List.of(IM))
         .build();
-    assertThat(ec.getClaimsSet().getAuthorityHints()).containsExactly(IM);
-    assertThat(ec.getClaimsSet().getTrustMarkIssuers()).isNull();
+    assertThat(claimsSet.getAuthorityHints()).containsExactly(IM);
+    assertThat(claimsSet.getTrustMarkIssuers()).isNull();
   }
 
   @Test
   void criticalClaims() throws Exception {
-    final EntityConfigurationJwt ec = new LeafEntityConfigurationBuilder(LEAF, this.keys)
+    final EntityConfigurationJwt ec = this.signer.sign(new EntityConfigurationBuilder(LEAF)
         .clockSettings(CLOCK)
+        .jwks(this.keys.getJwkSet())
         .authorityHints(List.of(IM))
         .claim("https://example.com/info", "x")
         .criticalClaim("https://example.com/must", Map.of("a", 1))
@@ -162,7 +195,7 @@ class EntityConfigurationBuilderTest {
         .claim("https://example.com/removed", null)
         .criticalClaim("https://example.com/not-critical", true)
         .claim("https://example.com/not-critical", false)
-        .build();
+        .build());
 
     final Map<String, Object> claims = ec.getSignedJWT().getJWTClaimsSet().getClaims();
     assertThat(claims.get("crit")).isEqualTo(List.of("https://example.com/must", "https://example.com/must-too"));
@@ -175,7 +208,7 @@ class EntityConfigurationBuilderTest {
 
   @Test
   void definedClaimsAreRejected() {
-    final LeafEntityConfigurationBuilder builder = new LeafEntityConfigurationBuilder(LEAF, this.keys);
+    final EntityConfigurationBuilder builder = new EntityConfigurationBuilder(LEAF);
     for (final String name : List.of("iss", "metadata", "authority_hints", "trust_marks", "crit", "jwks",
         "metadata_policy")) {
       assertThatThrownBy(() -> builder.claim(name, "x")).isInstanceOf(IllegalArgumentException.class);
@@ -185,7 +218,7 @@ class EntityConfigurationBuilderTest {
 
   @Test
   void registrationPolicyIsRejected() {
-    final LeafEntityConfigurationBuilder builder = new LeafEntityConfigurationBuilder(LEAF, this.keys);
+    final EntityConfigurationBuilder builder = new EntityConfigurationBuilder(LEAF);
     assertThatThrownBy(() -> builder.claim("registration_policy", List.of("https://example.com/policy/1")))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must not be included");
     assertThatThrownBy(() -> builder.criticalClaim("registration_policy", List.of("https://example.com/policy/1")))
@@ -194,42 +227,87 @@ class EntityConfigurationBuilderTest {
 
   @Test
   void trustMarks() throws Exception {
-    final CredentialFederationEntityKeys tmiKeys = keys(NOW, ec("tmi-1"));
-    final TrustMarkJwt trustMark = new TrustMarkBuilder(IM, LEAF, "https://ta.example.com/tm/a", tmiKeys)
-        .clockSettings(CLOCK).lifetime(Duration.ofDays(30)).build();
-    final TrustMarkJwt otherSubject = new TrustMarkBuilder(IM, TA, "https://ta.example.com/tm/a", tmiKeys)
-        .clockSettings(CLOCK).lifetime(Duration.ofDays(30)).build();
+    final FederationStatementSigner tmiSigner = new FederationStatementSigner(keys(NOW, ec("tmi-1")));
+    final TrustMarkJwt trustMark = tmiSigner.sign(new TrustMarkBuilder(IM, LEAF, "https://ta.example.com/tm/a")
+        .clockSettings(CLOCK).lifetime(Duration.ofDays(30)).build());
+    final TrustMarkJwt otherSubject = tmiSigner.sign(new TrustMarkBuilder(IM, TA, "https://ta.example.com/tm/a")
+        .clockSettings(CLOCK).lifetime(Duration.ofDays(30)).build());
 
-    final EntityConfigurationJwt ec = new LeafEntityConfigurationBuilder(LEAF, this.keys)
+    final EntityConfigurationJwt ec = this.signer.sign(new EntityConfigurationBuilder(LEAF)
         .clockSettings(CLOCK)
+        .jwks(this.keys.getJwkSet())
         .authorityHints(List.of(IM))
         .trustMark(trustMark)
-        .build();
+        .build());
     assertThat(ec.getTrustMarks()).extracting(TrustMarkJwt::serialize).containsExactly(trustMark.serialize());
     assertThat(Objects.requireNonNull(ec.getClaimsSet().getTrustMarkEntries()).getFirst().trustMarkType())
         .isEqualTo("https://ta.example.com/tm/a");
 
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys).trustMark(otherSubject))
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(LEAF).trustMark(otherSubject))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void invalidSettings() {
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(new EntityID("http://rp.example.com"), this.keys))
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(new EntityID("http://rp.example.com")))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new LeafEntityConfigurationBuilder(LEAF, this.keys).lifetime(Duration.ZERO))
+    assertThatThrownBy(() -> new EntityConfigurationBuilder(LEAF).lifetime(Duration.ZERO))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
-  void claimsSetIsACopy() throws Exception {
-    final EntityConfigurationJwt ec = new LeafEntityConfigurationBuilder(LEAF, this.keys)
+  void fromTemplate() throws Exception {
+    final JWKSet ownerKeys = keys(NOW, ec("owner-1")).getJwkSet();
+    final EntityConfigurationTemplate template = new EntityConfigurationTemplate(TA, List.of(IM), List.of(IM),
+        Map.of(EntityType.FEDERATION_ENTITY, Map.of("organization_name", "TA"),
+            EntityType.OPENID_PROVIDER, Map.of("issuer", "https://ta.example.com")),
+        Map.of("https://ta.example.com/tm/a", List.of(IM)),
+        Map.of("https://ta.example.com/tm/a", new TrustMarkOwner(IM, ownerKeys)),
+        Map.of("https://example.com/info", "x", "https://example.com/must", true),
+        Set.of("https://example.com/must"));
+
+    final EntityConfigurationJwt ec = this.signer.sign(new EntityConfigurationBuilder(template)
         .clockSettings(CLOCK)
-        .authorityHints(List.of(IM))
-        .build();
-    ec.getClaimsSet().setAuthorityHints(List.of(TA));
-    assertThat(ec.getClaimsSet().getAuthorityHints()).containsExactly(IM);
-    assertThat(ec.getClaimsSet()).isNotSameAs(ec.getClaimsSet());
+        .jwks(this.keys.getJwkSet())
+        .build());
+    final EntityConfigurationClaimsSet claimsSet = ec.getClaimsSet();
+    assertThat(claimsSet.getAuthorityHints()).containsExactly(IM);
+    assertThat(claimsSet.getTrustAnchorHints()).containsExactly(IM);
+    assertThat(claimsSet.getMetadata()).containsOnlyKeys("federation_entity", "openid_provider");
+    assertThat(claimsSet.getTrustMarkIssuers()).containsOnlyKeys("https://ta.example.com/tm/a");
+    assertThat(claimsSet.getTrustMarkOwners()).containsOnlyKeys("https://ta.example.com/tm/a");
+    assertThat(claimsSet.getCriticalExtensionClaims()).containsExactly("https://example.com/must");
+    assertThat(claimsSet.getClaim("https://example.com/info")).isEqualTo("x");
+  }
+
+  @Test
+  void templateChecks() {
+    assertThatThrownBy(() -> new EntityConfigurationTemplate(LEAF, null, List.of(TA), null, null, null, null, null))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("trust_anchor_hints");
+    assertThatThrownBy(() -> new EntityConfigurationTemplate(LEAF, List.of(), null, null, null, null, null, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new EntityConfigurationTemplate(new EntityID("http://rp.example.com"), null, null, null,
+        null, null, null, null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new EntityConfigurationTemplate(LEAF, null, null, null, null, null,
+        Map.of("authority_hints", List.of()), null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new EntityConfigurationTemplate(LEAF, null, null, null, null, null,
+        Map.of("registration_policy", List.of()), null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new EntityConfigurationTemplate(LEAF, null, null, null, null, null,
+        Map.of("https://example.com/info", "x"), Set.of("https://example.com/other")))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("https://example.com/other");
+  }
+
+  @Test
+  void templateIsImmutable() {
+    final EntityConfigurationTemplate template = new EntityConfigurationTemplate(LEAF, List.of(IM), null,
+        Map.of(EntityType.FEDERATION_ENTITY, Map.of("organization_name", "RP")), null, null, null, null);
+    assertThat(template.getEntityId()).isEqualTo(LEAF);
+    assertThat(template.getTrustAnchorHints()).isNull();
+    assertThat(template.getTrustMarkIssuers()).isEmpty();
+    assertThat(template.getClaims()).isEmpty();
+    assertThat(template.getCriticalClaims()).isEmpty();
+    assertThat(template.getMetadata()).isUnmodifiable();
+    assertThat(template.getMetadata().get(EntityType.FEDERATION_ENTITY)).isUnmodifiable();
   }
 
 }

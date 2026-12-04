@@ -10,7 +10,7 @@
 
 Every statement an entity issues is signed with its Federation Entity Keys (OpenID Federation 1.0, [Section 3.1.1](https://openid.net/specs/openid-federation-1_0.html#section-3.1.1)). These are the keys in the `jwks` claim of its Entity Configuration. They should not be used in other protocols: the keys an OpenID Provider signs ID tokens with, for example, belong in its `openid_provider` metadata.
 
-The builders take the keys as a [FederationEntityKeys](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/keys/FederationEntityKeys.java), which gives the keys to publish, the historical keys and signing. `CredentialFederationEntityKeys` implements it with a `PkiCredentialCollection` from [credentials-support](https://github.com/swedenconnect/credentials-support):
+The signer takes the keys as a [FederationEntityKeys](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/keys/FederationEntityKeys.java), which gives the keys to publish, the historical keys and signing. `CredentialFederationEntityKeys` implements it with a `PkiCredentialCollection` from [credentials-support](https://github.com/swedenconnect/credentials-support):
 
 ```java
 PkiCredentialCollection credentials = new PkiCredentialCollection(List.of(current, next, previous));
@@ -25,6 +25,8 @@ The lifecycle of each key comes from the credential metadata `active-from`, `act
 
 Only credentials for signing are used, that is, those whose `usage` is `signing` or not set. The collection evaluates the lifecycle with its own clock, which should be the same as the clock given to the builders.
 
+An entity that publishes its Entity Configuration with an `EntityConfigurationProvider` gets the key rollover done for it, see [Publishing the Entity Configuration](publishing-entity-configuration.html).
+
 A retired key does not have to be kept as a credential with its private key. It can be given as a public JWK with a `kid` and an `exp`, and is then included in the historical keys:
 
 ```java
@@ -33,18 +35,26 @@ FederationEntityKeys keys = new CredentialFederationEntityKeys(credentials)
     .withAllowedAlgorithms(List.of(JWSAlgorithm.ES256, JWSAlgorithm.RS256));
 ```
 
-## Entity Configurations
+## Builders and the Signer
 
-There is one builder for each role of an entity, in the package [se.swedenconnect.oidf.base.builder](https://github.com/swedenconnect/openid-federation-base/tree/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/builder):
+The builders in the package [se.swedenconnect.oidf.base.builder](https://github.com/swedenconnect/openid-federation-base/tree/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/builder) build the claims set of a statement, and never sign. `build()` gives the claims set, and fails with an `IllegalStateException` if a required claim is missing or the settings do not fit together.
 
-| Builder | Role | Rules |
-|---|---|---|
-| `LeafEntityConfigurationBuilder` | Leaf entity, for example an RP or OP | `authority_hints` is required |
-| `IntermediateEntityConfigurationBuilder` | Intermediate Entity | `authority_hints` is required |
-| `TrustAnchorEntityConfigurationBuilder` | Trust Anchor | Adds `trust_mark_issuers` and `trust_mark_owners`. `trust_anchor_hints` only together with `authority_hints` |
+[FederationStatementSigner](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/FederationStatementSigner.java) signs the claims sets of all statement types with an entity's Federation Entity Keys. It sets the `typ` header of each type, and gives the statement as the same type that parsing gives, for example `EntityConfigurationJwt`.
 
 ```java
-EntityConfigurationJwt configuration = new LeafEntityConfigurationBuilder(entityId, keys)
+FederationStatementSigner signer = new FederationStatementSigner(keys);
+EntityConfigurationJwt configuration = signer.sign(builder.build());
+```
+
+A statement is valid for 7 days unless another lifetime is set with `lifetime`, and the issue time comes from the clock of the `ClockSettings` given with `clockSettings`.
+
+## Entity Configurations
+
+One builder, `EntityConfigurationBuilder`, builds the Entity Configuration of an entity in any role. The Javadoc of each method tells which roles the claim is for, for example "Trust Anchor only" for `trustMarkIssuers` and `trustMarkOwner`.
+
+```java
+EntityConfigurationClaimsSet claimsSet = new EntityConfigurationBuilder(entityId)
+    .jwks(keys.getJwkSet())
     .authorityHints(List.of(intermediate))
     .metadata(EntityType.OPENID_RELYING_PARTY, rpMetadata.buildMap())
     .metadata(EntityType.FEDERATION_ENTITY, federationEntityMetadata.buildMap())
@@ -52,7 +62,22 @@ EntityConfigurationJwt configuration = new LeafEntityConfigurationBuilder(entity
     .build();
 ```
 
-The `jwks` claim is the published keys of the `FederationEntityKeys`. A statement is valid for 7 days unless another lifetime is set with `lifetime`, and the issue time comes from the clock of the `ClockSettings` given with `clockSettings`. `build()` gives the statement as the same type that parsing gives, and fails with an `IllegalStateException` if a required claim is missing.
+The `jwks` claim is required, and is normally the published keys of the `FederationEntityKeys` that sign. The builder checks only what holds for every Entity Configuration: `trust_anchor_hints` only together with `authority_hints`, no claim of your own with the name of a defined claim, and no `registration_policy`. That a leaf entity or an Intermediate Entity has `authority_hints` is up to the application. One Entity Configuration can hold metadata for several Entity Types, for example an OpenID Provider and an OAuth Authorization Server under one entity identifier.
+
+### Templates
+
+An [EntityConfigurationTemplate](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationTemplate.java) holds everything in an Entity Configuration that the application decides: the entity identifier, `authority_hints`, `trust_anchor_hints`, the metadata, `trust_mark_issuers`, `trust_mark_owners` and claims of your own. It does not hold `iat`, `exp`, `jwks` and `trust_marks`, which change each time the Entity Configuration is signed. A template is immutable, and makes the same checks as the builder when it is created.
+
+```java
+EntityConfigurationTemplate template = new EntityConfigurationTemplate(entityId, List.of(intermediate), null,
+    Map.of(EntityType.OPENID_RELYING_PARTY, rpMetadata.buildMap()), null, null, null, null);
+
+EntityConfigurationClaimsSet claimsSet = new EntityConfigurationBuilder(template)
+    .jwks(keys.getJwkSet())
+    .build();
+```
+
+A template is what an `EntityConfigurationProvider` signs from, see [Publishing the Entity Configuration](publishing-entity-configuration.html).
 
 ### Trust Marks from Their Issuers
 
@@ -66,7 +91,7 @@ builder.trustMark(fetcher.fetch(issuer, trustMarkType, entityId));
 
 The trust mark must have the requested issuer, subject and trust mark type, a valid signature with the keys in the issuer's Entity Configuration, and valid time claims. The issuer is not validated through a trust chain, and a delegation in the trust mark is not checked, since that needs the Trust Anchor. The entities that read the trust mark make those checks. The issuer must always be given.
 
-Each fetch fails on its own with a `FederationFetchException` or a `FederationValidationException`, so the application decides whether an Entity Configuration is built without a trust mark that could not be obtained, or not at all.
+Each fetch fails on its own with a `FederationFetchException` or a `FederationValidationException`, so the application decides whether an Entity Configuration is built without a trust mark that could not be obtained, or not at all. An `EntityConfigurationProvider` fetches and renews the trust marks itself.
 
 ### Claims of Your Own
 
@@ -79,40 +104,43 @@ A claim that the specification does not define for the statement is added with `
 `SubordinateStatementBuilder` is used by a Trust Anchor or Intermediate Entity for a statement about an Immediate Subordinate. It is signed with the issuer's keys, and its `jwks` claim is the subordinate's keys:
 
 ```java
-SubordinateStatementJwt statement = new SubordinateStatementBuilder(issuer, subordinate, subordinateJwks, keys)
-    .metadataPolicy(EntityType.OPENID_RELYING_PARTY, policy)
-    .constraints(new TrustChainConstraints(1, null, null, null))
-    .build();
+SubordinateStatementJwt statement = new FederationStatementSigner(issuerKeys).sign(
+    new SubordinateStatementBuilder(issuer, subordinate, subordinateJwks)
+        .metadataPolicy(EntityType.OPENID_RELYING_PARTY, policy)
+        .constraints(new TrustChainConstraints(1, null, null, null))
+        .build());
 ```
 
 `metadata_policy_crit` may only list operators that are not among the standard operators of the specification.
 
 For a subordinate that does not publish its own Entity Configuration, `ecLocation` sets the `ec_location` claim of [OpenID Federation Entity Configuration Hosting 1.0](https://www.oidc.se/specifications/openid-federation-hosting-1_0.html). It takes either an `https` URL where the Entity Configuration is published, or the Entity Configuration itself, which is then written as a data URL. The claim is never listed in `crit`.
 
-`registrationPolicy` sets the `registration_policy` claim of [OpenID Federation Registration Policy 1.0](https://www.oidc.se/specifications/openid-federation-registration-policy-1_0.html): the URIs of the registration policies that the issuer applied when it registered the subordinate. Pass `true` as the second argument to list the claim in `crit`, so that a recipient that does not understand it rejects the statement. The claim must not be included in an Entity Configuration, and the Entity Configuration builders reject it.
+`registrationPolicy` sets the `registration_policy` claim of [OpenID Federation Registration Policy 1.0](https://www.oidc.se/specifications/openid-federation-registration-policy-1_0.html): the URIs of the registration policies that the issuer applied when it registered the subordinate. Pass `true` as the second argument to list the claim in `crit`, so that a recipient that does not understand it rejects the statement. The claim must not be included in an Entity Configuration, and `EntityConfigurationBuilder` rejects it.
 
 ## Trust Marks
 
-`TrustMarkBuilder` builds a trust mark signed with the issuer's keys. A trust mark has no default lifetime: choose `lifetime`, `expirationTime` or `noExpiration`, otherwise `build()` fails. A trust mark without an expiration time is valid until its status says otherwise.
+`TrustMarkBuilder` builds a trust mark, which is signed with the issuer's keys. A trust mark has no default lifetime: choose `lifetime`, `expirationTime` or `noExpiration`, otherwise `build()` fails. A trust mark without an expiration time is valid until its status says otherwise.
 
 ```java
-TrustMarkJwt trustMark = new TrustMarkBuilder(issuer, subject, trustMarkType, keys)
-    .lifetime(Duration.ofDays(365))
-    .ref(URI.create("https://tmi.example.com/about"))
-    .delegation(delegation)
-    .build();
+TrustMarkJwt trustMark = new FederationStatementSigner(issuerKeys).sign(
+    new TrustMarkBuilder(issuer, subject, trustMarkType)
+        .lifetime(Duration.ofDays(365))
+        .ref(URI.create("https://tmi.example.com/about"))
+        .delegation(delegation)
+        .build());
 ```
 
 An issuer that is not the owner of the trust mark type adds the owner's delegation. The builder checks that the delegation is issued to the issuer for the same trust mark type, and that the trust mark is not valid longer than the delegation.
 
 ## Signed JWK Sets
 
-`SignedJwksBuilder` builds the signed JWK Set that an entity publishes at the `signed_jwks_uri` of an Entity Type (OpenID Federation 1.0, Section 5.2.1), signed with the entity's Federation Entity Keys. Both `iss` and `sub` are the entity. The keys of the Entity Type are given as a `JWKSet`, or as credentials that are made public JWKs without the certificate chain. The set has no `exp` unless `lifetime` or `expirationTime` is chosen.
+`SignedJwksBuilder` builds the signed JWK Set that an entity publishes at the `signed_jwks_uri` of an Entity Type (OpenID Federation 1.0, Section 5.2.1), which is signed with the entity's Federation Entity Keys. Both `iss` and `sub` are the entity. The keys of the Entity Type are given as a `JWKSet`, or as credentials that are made public JWKs without the certificate chain. The set has no `exp` unless `lifetime` or `expirationTime` is chosen.
 
 ```java
-SignedJwksJwt signedJwks = new SignedJwksBuilder(entityId, List.of(signingCredential), null, keys)
-    .lifetime(Duration.ofDays(1))
-    .build();
+SignedJwksJwt signedJwks = new FederationStatementSigner(keys).sign(
+    new SignedJwksBuilder(entityId, List.of(signingCredential), null)
+        .lifetime(Duration.ofDays(1))
+        .build());
 ```
 
 Serve `signedJwks.serialize()` with the content type `application/jwk-set+jwt`. When the set has both signing and encryption keys, every key must have `use`; `build()` fails otherwise.

@@ -27,6 +27,7 @@ import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.SignedJwksBuilder;
 import se.swedenconnect.oidf.base.cache.MutableClock;
 import se.swedenconnect.oidf.base.client.CacheMode;
@@ -196,10 +197,11 @@ class JwksResolverTest {
   }
 
   private SignedJwksJwt signedJwks(final EntityID subject) throws FederationException {
-    return new SignedJwksBuilder(subject, new JWKSet(this.signedKey), this.federationKeys)
+    return new FederationStatementSigner(this.federationKeys).sign(new SignedJwksBuilder(subject,
+        new JWKSet(this.signedKey))
         .clockSettings(this.clockSettings)
         .lifetime(Duration.ofDays(1))
-        .build();
+        .build());
   }
 
   private Map<String, Object> metadata(final boolean signed, final boolean inline, final boolean plain) {

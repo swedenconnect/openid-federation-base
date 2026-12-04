@@ -212,6 +212,20 @@ public class CredentialFederationEntityKeys implements FederationEntityKeys {
     return new JWKSet(keys);
   }
 
+  /**
+   * Gets the {@code kid} of the credential that is chosen for signing, among the credentials that support one of the
+   * allowed algorithms, or any signature algorithm if no algorithms are set.
+   */
+  @Override
+  public @Nullable String getSigningKeyId() {
+    final List<JWSAlgorithm> algorithms = this.allowedAlgorithms != null
+        ? this.allowedAlgorithms
+        : List.copyOf(JWSAlgorithm.Family.SIGNATURE);
+    final PkiCredential credential = this.credentials.getCredentialForSigning(
+        c -> algorithms.stream().anyMatch(a -> JwkCredentialCollection.supportsAlgorithm(a).test(c)));
+    return credential != null ? credential.transform(this.jwkFunction).getKeyID() : null;
+  }
+
   /** {@inheritDoc} */
   @Override
   public @NonNull SignedJWT sign(final @NonNull JWTClaimsSet claims, final @NonNull JOSEObjectType type)

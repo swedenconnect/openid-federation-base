@@ -18,8 +18,6 @@ package se.swedenconnect.oidf.base.builder;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import se.swedenconnect.oidf.base.keys.FederationEntityKeys;
-import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.EntityStatementClaimsSet;
 
 import java.time.Duration;
@@ -30,15 +28,15 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Base class for the builders of Entity Statements, Entity Configurations and Subordinate Statements (OpenID
+ * Base class for the builders of the claims sets of Entity Configurations and Subordinate Statements (OpenID
  * Federation 1.0, Section 3.1). It holds the lifetime and the metadata.
  *
  * @param <B> the type of the builder
- * @param <T> the type of the built statement
+ * @param <C> the type of the built claims set
  * @author Martin Lindström
  */
-public abstract class AbstractEntityStatementBuilder<B extends AbstractEntityStatementBuilder<B, T>,
-    T extends EntityStatementJwt> extends AbstractStatementBuilder<B, T> {
+public abstract class AbstractEntityStatementBuilder<B extends AbstractEntityStatementBuilder<B, C>,
+    C extends EntityStatementClaimsSet> extends AbstractStatementBuilder<B, C> {
 
   /** The default lifetime of a statement, 7 days. */
   public static final Duration DEFAULT_LIFETIME = Duration.ofDays(7);
@@ -51,11 +49,8 @@ public abstract class AbstractEntityStatementBuilder<B extends AbstractEntitySta
 
   /**
    * Constructor.
-   *
-   * @param keys the keys that sign the statement
    */
-  protected AbstractEntityStatementBuilder(final @NonNull FederationEntityKeys keys) {
-    super(keys);
+  protected AbstractEntityStatementBuilder() {
   }
 
   /**

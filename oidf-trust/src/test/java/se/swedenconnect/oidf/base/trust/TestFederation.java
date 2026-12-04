@@ -29,11 +29,9 @@ import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
-import se.swedenconnect.oidf.base.builder.AbstractEntityConfigurationBuilder;
-import se.swedenconnect.oidf.base.builder.IntermediateEntityConfigurationBuilder;
-import se.swedenconnect.oidf.base.builder.LeafEntityConfigurationBuilder;
+import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.SubordinateStatementBuilder;
-import se.swedenconnect.oidf.base.builder.TrustAnchorEntityConfigurationBuilder;
 import se.swedenconnect.oidf.base.builder.TrustMarkBuilder;
 import se.swedenconnect.oidf.base.client.CacheMode;
 import se.swedenconnect.oidf.base.client.FederationClient;
@@ -310,10 +308,10 @@ public class TestFederation implements FederationClient {
       final @Nullable Duration lifetime, final @Nullable TrustMarkDelegationJwt delegation,
       final ClockSettings clock) {
     try {
-      final TrustMarkBuilder builder = new TrustMarkBuilder(id(issuer), id(subject), type, this.keys(id(issuer)))
+      final TrustMarkBuilder builder = new TrustMarkBuilder(id(issuer), id(subject), type)
           .clockSettings(clock).delegation(delegation);
-      final TrustMarkJwt trustMark = lifetime != null ? builder.lifetime(lifetime).build()
-          : builder.noExpiration().build();
+      final TrustMarkJwt trustMark = new FederationStatementSigner(this.keys(id(issuer))).sign(
+          lifetime != null ? builder.lifetime(lifetime).build() : builder.noExpiration().build());
       this.trustMarks.computeIfAbsent(id(subject), k -> new ArrayList<>()).add(trustMark);
       return trustMark;
     }
@@ -506,27 +504,23 @@ public class TestFederation implements FederationClient {
   public EntityConfigurationJwt buildEntityConfiguration(final EntityID entityId) {
     final List<EntityID> hints = this.authorityHints.getOrDefault(entityId, List.of());
     try {
+      final EntityConfigurationBuilder builder = new EntityConfigurationBuilder(entityId);
       if (hints.isEmpty()) {
-        final TrustAnchorEntityConfigurationBuilder builder =
-            new TrustAnchorEntityConfigurationBuilder(entityId, this.keys(entityId));
         this.trustMarkIssuers.getOrDefault(entityId, Map.of()).forEach(builder::trustMarkIssuers);
         this.trustMarkOwners.getOrDefault(entityId, Map.of()).forEach(builder::trustMarkOwner);
-        return this.complete(builder, entityId);
       }
-      if (this.subordinates.containsKey(entityId)) {
-        return this.complete(new IntermediateEntityConfigurationBuilder(entityId, this.keys(entityId))
-            .authorityHints(hints), entityId);
+      else {
+        builder.authorityHints(hints);
       }
-      return this.complete(new LeafEntityConfigurationBuilder(entityId, this.keys(entityId))
-          .authorityHints(hints), entityId);
+      return this.complete(builder, entityId);
     }
     catch (final Exception e) {
       throw new IllegalStateException(e);
     }
   }
 
-  private <B extends AbstractEntityConfigurationBuilder<B>> EntityConfigurationJwt complete(final B builder,
-      final EntityID entityId) throws Exception {
+  private EntityConfigurationJwt complete(final EntityConfigurationBuilder builder, final EntityID entityId)
+      throws Exception {
     final String entityType = this.entityTypes.get(entityId);
     builder.clockSettings(this.clock).metadata(
         entityType != null ? new EntityType(entityType) : EntityType.FEDERATION_ENTITY,
@@ -538,7 +532,8 @@ public class TestFederation implements FederationClient {
     for (final TrustMarkJwt trustMark : this.trustMarks.getOrDefault(entityId, List.of())) {
       builder.trustMark(trustMark);
     }
-    return builder.build();
+    final CredentialFederationEntityKeys keys = this.keys(entityId);
+    return new FederationStatementSigner(keys).sign(builder.jwks(keys.getJwkSet()).build());
   }
 
   private Map<String, Object> federationEntityMetadata(final EntityID entityId) {
@@ -589,7 +584,7 @@ public class TestFederation implements FederationClient {
     final EntityID statementSubject = subordinate.statementSubject() != null ? subordinate.statementSubject() : subject;
     try {
       final SubordinateStatementBuilder builder = new SubordinateStatementBuilder(superior, statementSubject,
-          this.keys(statementSubject).getJwkSet(), this.keys(superior))
+          this.keys(statementSubject).getJwkSet())
           .clockSettings(this.expired.contains(List.of(superior, subject))
               ? ClockSettings.defaults().withClock(Clock.fixed(NOW.minus(Duration.ofDays(8)), ZoneOffset.UTC))
               : this.clock)
@@ -600,7 +595,7 @@ public class TestFederation implements FederationClient {
       if (subordinate.ecLocation() != null) {
         builder.ecLocation(URI.create(subordinate.ecLocation()));
       }
-      return builder.build();
+      return new FederationStatementSigner(this.keys(superior)).sign(builder.build());
     }
     catch (final Exception e) {
       throw new IllegalStateException(e);

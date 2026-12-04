@@ -97,6 +97,16 @@ Every peer event holds the peer, the Entity Type of the source, so that an appli
 
 A record whose time has run out is removed by the renewal, which gives the event. With Redis, each key's time to live has a margin beyond the record's own end, so that the renewal normally removes it first; the time to live only cleans up if no renewal runs.
 
+## Entity Configuration Publishing
+
+An [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationProvider.java) calls the [EntityConfigurationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationListener.java)s of the holder given to its builder with `listeners(...)`, or to its constructor.
+
+| Event | Name | When |
+|---|---|---|
+| `EntityConfigurationSignedEvent` | `federation_entity_configuration_signed` | The Entity Configuration has been signed. It holds `iat`, `exp` and the reasons: the first signing, time to sign again, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
+| `EntityConfigurationSigningFailedEvent` | `federation_entity_configuration_signing_failed` | The Entity Configuration could not be signed. It tells whether the last one is still served, or the endpoint answers with status 500. |
+| `EntityConfigurationTrustMarkFailedEvent` | `federation_entity_configuration_trust_mark_failed` | A trust mark could not be fetched from its issuer, or failed the checks. It tells whether the current trust mark is kept or left out. |
+
 ## The Federation Service Monitor
 
 [FederationServiceMonitor](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceMonitor.java) keeps the state of each federation service from the call events, for health reporting. It never calls a service itself. A service is an endpoint of an entity, such as the resolve endpoint of a resolver or the trust mark endpoint of an issuer, identified by the entity identifier, or by the URL without its query when the entity is not known.
