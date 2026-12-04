@@ -20,6 +20,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
 import se.swedenconnect.oidf.base.model.TestJwts;
 import se.swedenconnect.oidf.base.model.TrustMarkDelegationJwt;
@@ -32,6 +33,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,16 +64,17 @@ class TrustMarkBuilderTest {
 
   @Test
   void trustMark() throws Exception {
-    final TrustMarkJwt trustMark = this.builder()
+    final TrustMarkJwt trustMark = this.signed(this.builder()
         .lifetime(Duration.ofDays(30))
         .logoUri(URI.create("https://tmi.example.com/logo.svg"))
         .ref(URI.create("https://tmi.example.com/about"))
         .criticalClaim("https://example.com/level", "high")
-        .build();
+        );
 
     new FederationJwtVerifier(CLOCK).verifyTrustMark(trustMark, LEAF, TMI, this.keys.getJwkSet(), null);
     assertThat(trustMark.getTrustMarkType()).isEqualTo(TYPE);
     assertThat(trustMark.getKeyId()).isEqualTo("tmi-1");
+    assertThat(trustMark.getSignedJWT().getHeader().getType()).isEqualTo(TrustMarkJwt.TYPE);
     assertThat(trustMark.getIssueTime()).isEqualTo(NOW);
     assertThat(trustMark.getExpirationTime()).isEqualTo(NOW.plus(Duration.ofDays(30)));
     assertThat(trustMark.getClaimsSet().getLogoURI()).isEqualTo(URI.create("https://tmi.example.com/logo.svg"));
@@ -83,33 +86,33 @@ class TrustMarkBuilderTest {
 
   @Test
   void expiration() throws Exception {
-    assertThatThrownBy(() -> this.builder().build())
+    assertThatThrownBy(() -> this.signed(this.builder()))
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("noExpiration");
 
-    assertThat(this.builder().noExpiration().build().getExpirationTime()).isNull();
-    assertThat(this.builder().expirationTime(NOW.plus(DAY)).build().getExpirationTime()).isEqualTo(NOW.plus(DAY));
-    assertThat(this.builder().noExpiration().lifetime(DAY).build().getExpirationTime()).isEqualTo(NOW.plus(DAY));
-    assertThat(this.builder().lifetime(DAY).noExpiration().build().getExpirationTime()).isNull();
+    assertThat(this.signed(this.builder().noExpiration()).getExpirationTime()).isNull();
+    assertThat(this.signed(this.builder().expirationTime(NOW.plus(DAY))).getExpirationTime()).isEqualTo(NOW.plus(DAY));
+    assertThat(this.signed(this.builder().noExpiration().lifetime(DAY)).getExpirationTime()).isEqualTo(NOW.plus(DAY));
+    assertThat(this.signed(this.builder().lifetime(DAY).noExpiration()).getExpirationTime()).isNull();
 
-    assertThatThrownBy(() -> this.builder().expirationTime(NOW).build()).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> this.signed(this.builder().expirationTime(NOW))).isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> this.builder().lifetime(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void delegation() throws Exception {
     final TrustMarkDelegationJwt delegation = this.delegation(TMI, TYPE, NOW.plus(DAY.multipliedBy(30)));
-    final TrustMarkJwt trustMark = this.builder().lifetime(DAY.multipliedBy(30)).delegation(delegation).build();
+    final TrustMarkJwt trustMark = this.signed(this.builder().lifetime(DAY.multipliedBy(30)).delegation(delegation));
 
-    assertThat(trustMark.getDelegation().serialize()).isEqualTo(delegation.serialize());
+    assertThat(Objects.requireNonNull(trustMark.getDelegation()).serialize()).isEqualTo(delegation.serialize());
     new FederationJwtVerifier(CLOCK).verifyTrustMark(trustMark, LEAF, TMI, this.keys.getJwkSet(),
         new TrustMarkOwner(OWNER, new JWKSet(this.ownerKey.toPublicJWK())));
 
     final TrustMarkDelegationJwt noExp = this.delegation(TMI, TYPE, null);
-    assertThat(this.builder().noExpiration().delegation(noExp).build().getExpirationTime()).isNull();
+    assertThat(this.signed(this.builder().noExpiration().delegation(noExp)).getExpirationTime()).isNull();
   }
 
   @Test
-  void delegationMustMatch() throws Exception {
+  void delegationMustMatch() {
     assertThatThrownBy(() -> this.builder().delegation(this.delegation(OWNER, TYPE, null)))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("issued to");
     assertThatThrownBy(() -> this.builder().delegation(this.delegation(TMI, "https://other.example.com/tm", null)))
@@ -119,11 +122,11 @@ class TrustMarkBuilderTest {
   @Test
   void trustMarkMustNotOutliveDelegation() throws Exception {
     final TrustMarkDelegationJwt delegation = this.delegation(TMI, TYPE, NOW.plus(DAY));
-    assertThatThrownBy(() -> this.builder().lifetime(DAY.multipliedBy(2)).delegation(delegation).build())
+    assertThatThrownBy(() -> this.signed(this.builder().lifetime(DAY.multipliedBy(2)).delegation(delegation)))
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("delegation");
-    assertThatThrownBy(() -> this.builder().noExpiration().delegation(delegation).build())
+    assertThatThrownBy(() -> this.signed(this.builder().noExpiration().delegation(delegation)))
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("delegation");
-    assertThat(this.builder().lifetime(DAY).delegation(delegation).build().getExpirationTime())
+    assertThat(this.signed(this.builder().lifetime(DAY).delegation(delegation)).getExpirationTime())
         .isEqualTo(NOW.plus(DAY));
   }
 
@@ -133,12 +136,16 @@ class TrustMarkBuilderTest {
         "crit")) {
       assertThatThrownBy(() -> this.builder().claim(name, "x")).isInstanceOf(IllegalArgumentException.class);
     }
-    assertThatThrownBy(() -> new TrustMarkBuilder(TMI, LEAF, " ", this.keys))
+    assertThatThrownBy(() -> new TrustMarkBuilder(TMI, LEAF, " "))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   private TrustMarkBuilder builder() {
-    return new TrustMarkBuilder(TMI, LEAF, TYPE, this.keys).clockSettings(CLOCK);
+    return new TrustMarkBuilder(TMI, LEAF, TYPE).clockSettings(CLOCK);
+  }
+
+  private TrustMarkJwt signed(final TrustMarkBuilder builder) throws Exception {
+    return new FederationStatementSigner(this.keys).sign(builder.build());
   }
 
   private TrustMarkDelegationJwt delegation(final EntityID subject, final String type, final Instant exp)

@@ -14,12 +14,12 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - `nimbus-addons` - Extensions to the Nimbus OAuth 2.0 SDK: metadata policy operators and metadata builders.
 
-- `oidf-core` - Statement types, the federation client, caching, statement builders and trust mark checks.
+- `oidf-core` - Statement types, the federation client, caching, statement builders, trust mark checks and publishing of an entity's own Entity Configuration.
 
 - `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, and the peer registry.
 
 
-- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, and the events of the libraries as Spring events.
+- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, the events of the libraries as Spring events, and a servlet filter that serves the Entity Configuration.
 
 ## Documentation
 
@@ -35,7 +35,9 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - [The Peer Registry](peer-registry.html) - Holding the peers of a Relying Party or an OpenID Provider: sources, filters, the validator and plugins, expiry, background jobs and peer stores.
 
-- [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, Entity Configurations, Subordinate Statements, trust marks and the metadata builders.
+- [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, the builders and the signer, Entity Configurations and templates, Subordinate Statements, trust marks and the metadata builders.
+
+- [Publishing the Entity Configuration](publishing-entity-configuration.html) - Publishing an entity's own Entity Configuration at `/.well-known/openid-federation`: signing it again before it expires, key rollover, trust marks, the endpoint, and the servlet filter and controller support in Spring.
 
 - [Events](events.html) - Listening to what happens in the federation: the listener interfaces, the events of each area, the federation service monitor and the Spring events.
 

@@ -18,10 +18,8 @@ package se.swedenconnect.oidf.base.builder;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import se.swedenconnect.oidf.base.FederationSigningException;
-import se.swedenconnect.oidf.base.keys.FederationEntityKeys;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.model.TrustMarkDelegationJwt;
-import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustMarkClaimsSet;
 
 import java.net.URI;
@@ -32,7 +30,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Builder for a trust mark (OpenID Federation 1.0, Section 7.1), signed with the issuer's Federation Entity Keys.
+ * Builder for the claims set of a trust mark (OpenID Federation 1.0, Section 7.1). The claims set is signed with the
+ * issuer's Federation Entity Keys by a {@link FederationStatementSigner}.
  * <p>
  * A trust mark has no default lifetime. The caller must choose one of {@link #lifetime(Duration)},
  * {@link #expirationTime(Instant)} and {@link #noExpiration()}, so that a trust mark that never expires is always a
@@ -46,7 +45,7 @@ import java.util.Set;
  *
  * @author Martin Lindström
  */
-public class TrustMarkBuilder extends AbstractStatementBuilder<TrustMarkBuilder, TrustMarkJwt> {
+public class TrustMarkBuilder extends AbstractStatementBuilder<TrustMarkBuilder, TrustMarkClaimsSet> {
 
   /** The claims of Section 7.1. */
   private static final Set<String> DEFINED_CLAIM_NAMES = Set.of(TrustMarkClaimsSet.ISS_CLAIM_NAME,
@@ -87,12 +86,10 @@ public class TrustMarkBuilder extends AbstractStatementBuilder<TrustMarkBuilder,
    * @param issuer the trust mark issuer
    * @param subject the entity the trust mark is issued for
    * @param trustMarkType the trust mark type
-   * @param keys the issuer's Federation Entity Keys, which sign the trust mark
    * @throws IllegalArgumentException if an entity identifier is not valid, or the trust mark type is empty
    */
   public TrustMarkBuilder(final @NonNull EntityID issuer, final @NonNull EntityID subject,
-      final @NonNull String trustMarkType, final @NonNull FederationEntityKeys keys) {
-    super(keys);
+      final @NonNull String trustMarkType) {
     this.issuer = checkEntityId(issuer, "issuer");
     this.subject = checkEntityId(subject, "subject");
     if (Objects.requireNonNull(trustMarkType, "trustMarkType must not be null").isBlank()) {
@@ -202,13 +199,13 @@ public class TrustMarkBuilder extends AbstractStatementBuilder<TrustMarkBuilder,
   }
 
   /**
-   * Builds and signs the trust mark.
+   * Builds the claims set of the trust mark.
    *
    * @throws IllegalStateException if no expiration is chosen, a fixed expiration time has passed, or the trust mark
    *     would be valid longer than its delegation
    */
   @Override
-  public @NonNull TrustMarkJwt build() throws FederationSigningException {
+  public @NonNull TrustMarkClaimsSet build() {
     final Instant iat = this.now();
     final Instant exp = this.resolveExpirationTime(iat);
     this.checkDelegation(exp);
@@ -221,7 +218,9 @@ public class TrustMarkBuilder extends AbstractStatementBuilder<TrustMarkBuilder,
     claimsSet.setURIClaim(TrustMarkClaimsSet.LOGO_URI_CLAIM_NAME, this.logoUri);
     claimsSet.setURIClaim(TrustMarkClaimsSet.REF_CLAIM_NAME, this.ref);
     claimsSet.setDelegation(this.delegation == null ? null : this.delegation.serialize());
-    return toStatement(TrustMarkJwt::new, this.sign(toJwtClaimsSet(claimsSet), TrustMarkJwt.TYPE));
+    this.writeClaims(claimsSet);
+    checkStructure(claimsSet::validateRequiredClaimsPresence);
+    return claimsSet;
   }
 
   /**

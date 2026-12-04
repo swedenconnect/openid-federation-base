@@ -22,11 +22,8 @@ import com.nimbusds.openid.connect.sdk.federation.policy.language.OperationName;
 import com.nimbusds.openid.connect.sdk.federation.policy.operations.EssentialOperation;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import se.swedenconnect.oidf.base.FederationSigningException;
-import se.swedenconnect.oidf.base.keys.FederationEntityKeys;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
-import se.swedenconnect.oidf.base.model.EntityStatementJwt;
-import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.SubordinateStatementClaimsSet;
 import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
 import se.swedenconnect.oidf.base.nimbus.policy.AddOperation;
@@ -49,9 +46,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Builder for a Subordinate Statement, the statement a Trust Anchor or Intermediate Entity issues about an Immediate
- * Subordinate (OpenID Federation 1.0, Sections 3.1.1 and 3.1.3). It is signed with the issuer's Federation Entity Keys,
- * and its {@code jwks} claim is the subordinate's Federation Entity Keys.
+ * Builder for the claims set of a Subordinate Statement, the statement a Trust Anchor or Intermediate Entity issues
+ * about an Immediate Subordinate (OpenID Federation 1.0, Sections 3.1.1 and 3.1.3). Its {@code jwks} claim is the
+ * subordinate's Federation Entity Keys. The claims set is signed with the issuer's keys by a
+ * {@link FederationStatementSigner}.
  * <p>
  * The builder also writes the {@code ec_location} claim of OpenID Federation Entity Configuration Hosting 1.0, which
  * tells where the subordinate's Entity Configuration can be obtained. It is never listed in {@code crit}, as that
@@ -68,7 +66,7 @@ import java.util.stream.Stream;
  * @author Martin Lindström
  */
 public class SubordinateStatementBuilder
-    extends AbstractEntityStatementBuilder<SubordinateStatementBuilder, SubordinateStatementJwt> {
+    extends AbstractEntityStatementBuilder<SubordinateStatementBuilder, SubordinateStatementClaimsSet> {
 
   /** The {@code ec_location} claim name. */
   public static final String EC_LOCATION_CLAIM_NAME = "ec_location";
@@ -127,12 +125,10 @@ public class SubordinateStatementBuilder
    * @param issuer the Trust Anchor or Intermediate Entity that issues the statement
    * @param subject the Immediate Subordinate the statement is about
    * @param subjectJwks the subordinate's Federation Entity Keys; only the public keys are included
-   * @param keys the issuer's Federation Entity Keys, which sign the statement
    * @throws IllegalArgumentException if an entity identifier is not valid, or the issuer and subject are the same
    */
   public SubordinateStatementBuilder(final @NonNull EntityID issuer, final @NonNull EntityID subject,
-      final @NonNull JWKSet subjectJwks, final @NonNull FederationEntityKeys keys) {
-    super(keys);
+      final @NonNull JWKSet subjectJwks) {
     this.issuer = checkEntityId(issuer, "issuer");
     this.subject = checkEntityId(subject, "subject");
     if (issuer.equals(subject)) {
@@ -306,7 +302,7 @@ public class SubordinateStatementBuilder
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull SubordinateStatementJwt build() throws FederationSigningException {
+  public @NonNull SubordinateStatementClaimsSet build() {
     final Instant iat = this.now();
     final SubordinateStatementClaimsSet claimsSet = new SubordinateStatementClaimsSet(this.issuer, this.subject,
         Date.from(iat), Date.from(this.expirationTime(iat)), this.subjectJwks);
@@ -319,8 +315,9 @@ public class SubordinateStatementBuilder
     claimsSet.setSourceEndpoint(this.sourceEndpoint);
     claimsSet.setClaim(EC_LOCATION_CLAIM_NAME, this.ecLocation);
     claimsSet.setRegistrationPolicy(this.registrationPolicy);
-    return toStatement(SubordinateStatementJwt::new,
-        this.sign(toJwtClaimsSet(claimsSet), EntityStatementJwt.TYPE));
+    this.writeClaims(claimsSet);
+    checkStructure(claimsSet::validateRequiredClaimsPresence);
+    return claimsSet;
   }
 
 }

@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 /**
- * Builders for the signed statements of OpenID Federation 1.0: Entity Configurations for leaf entities, intermediate
- * entities and Trust Anchors, Subordinate Statements and trust marks.
+ * Builders for the statements of OpenID Federation 1.0: Entity Configurations, Subordinate Statements, trust marks and
+ * signed JWK Sets. A builder builds the claims set of a statement, and
+ * {@link se.swedenconnect.oidf.base.FederationStatementSigner} signs it.
  */
 package se.swedenconnect.oidf.base.builder;

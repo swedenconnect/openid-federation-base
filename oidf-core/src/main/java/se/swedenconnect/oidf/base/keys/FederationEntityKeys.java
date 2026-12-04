@@ -21,6 +21,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationSigningException;
 
 import java.util.List;
@@ -53,6 +54,14 @@ public interface FederationEntityKeys {
    * @return the public historical keys, which may be empty
    */
   @NonNull JWKSet getHistoricalKeys();
+
+  /**
+   * Gets the {@code kid} of the key that {@link #sign(JWTClaimsSet, JOSEObjectType)} signs with now. It is used to
+   * tell when the signing key has changed, so that statements are signed again.
+   *
+   * @return the key identifier, or {@code null} if there is no key to sign with
+   */
+  @Nullable String getSigningKeyId();
 
   /**
    * Signs claims with the key that is currently used for signing. The JWS header gets the {@code typ}, and the

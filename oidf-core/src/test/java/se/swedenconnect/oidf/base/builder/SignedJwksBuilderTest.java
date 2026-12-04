@@ -22,6 +22,7 @@ import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
 import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
@@ -60,13 +61,14 @@ class SignedJwksBuilderTest {
 
   @Test
   void buildParseAndVerify() throws Exception {
-    final SignedJwksJwt jwks = new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey), this.keys)
+    final SignedJwksJwt jwks = this.signed(new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey))
         .clockSettings(CLOCK)
         .lifetime(Duration.ofDays(1))
-        .build();
+        );
     assertThat(jwks.getIssuer()).isEqualTo(LEAF);
     assertThat(jwks.getSubject()).isEqualTo(LEAF);
     assertThat(jwks.getKeyId()).isEqualTo("fed-1");
+    assertThat(jwks.getSignedJWT().getHeader().getType()).isEqualTo(SignedJwksJwt.TYPE);
     assertThat(jwks.getIssueTime()).isEqualTo(NOW);
     assertThat(jwks.getExpirationTime()).isEqualTo(NOW.plus(Duration.ofDays(1)));
     assertThat(jwks.getKeys().getKeys()).hasSize(1).allMatch(k -> !k.isPrivate());
@@ -80,35 +82,35 @@ class SignedJwksBuilderTest {
 
   @Test
   void fromCredentials() throws Exception {
-    final SignedJwksJwt jwks = new SignedJwksBuilder(LEAF, List.of(ec("sig-1"), rsa("sig-2")), null, this.keys)
+    final SignedJwksJwt jwks = this.signed(new SignedJwksBuilder(LEAF, List.of(ec("sig-1"), rsa("sig-2")), null)
         .clockSettings(CLOCK)
         .expirationTime(NOW.plusSeconds(60))
-        .build();
+        );
     assertThat(jwks.getKeys().getKeys()).extracting(JWK::getKeyID).containsExactly("sig-1", "sig-2");
     assertThat(jwks.getKeys().getKeys()).allMatch(k -> k.getX509CertChain() == null && !k.isPrivate());
     assertThat(jwks.getExpirationTime()).isEqualTo(NOW.plusSeconds(60));
-    assertThat(new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey), this.keys).clockSettings(CLOCK).build()
+    assertThat(this.signed(new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey)).clockSettings(CLOCK))
         .getExpirationTime()).isNull();
   }
 
   @Test
   void builderChecks() {
-    assertThatThrownBy(() -> new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey), this.keys).lifetime(Duration.ZERO))
+    assertThatThrownBy(() -> new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey)).lifetime(Duration.ZERO))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey), this.keys).clockSettings(CLOCK)
-        .expirationTime(NOW).build()).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> this.signed(new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey)).clockSettings(CLOCK)
+        .expirationTime(NOW))).isInstanceOf(IllegalStateException.class);
     final JWKSet mixed = new JWKSet(List.of(new ECKey.Builder(TestJwts.key("enc-1")).keyUse(KeyUse.ENCRYPTION).build(),
         this.rpKey));
-    assertThatThrownBy(() -> new SignedJwksBuilder(LEAF, mixed, this.keys).build())
+    assertThatThrownBy(() -> this.signed(new SignedJwksBuilder(LEAF, mixed)))
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("use");
-    assertThatThrownBy(() -> new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey), this.keys).claim("keys", "x"))
+    assertThatThrownBy(() -> new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey)).claim("keys", "x"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void verification() throws Exception {
-    final SignedJwksJwt jwks = new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey), this.keys).clockSettings(CLOCK)
-        .lifetime(Duration.ofHours(1)).build();
+    final SignedJwksJwt jwks = this.signed(new SignedJwksBuilder(LEAF, new JWKSet(this.rpKey)).clockSettings(CLOCK)
+        .lifetime(Duration.ofHours(1)));
 
     assertThatThrownBy(() -> this.verifier.verifySignedJwks(jwks, new EntityID("https://other.example.com"),
         this.keys.getJwkSet())).isInstanceOf(FederationValidationException.class).hasMessageContaining("sub");
@@ -140,6 +142,10 @@ class SignedJwksBuilderTest {
 
     assertThatThrownBy(() -> SignedJwksJwt.parse(TestJwts.sign("entity-statement+jwt", federationKey, claims)))
         .isInstanceOf(FederationValidationException.class);
+  }
+
+  private SignedJwksJwt signed(final SignedJwksBuilder builder) throws Exception {
+    return new FederationStatementSigner(this.keys).sign(builder.build());
   }
 
   @Test

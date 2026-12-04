@@ -20,6 +20,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import se.swedenconnect.oidf.base.event.CacheEntryUnreadableEvent;
 import se.swedenconnect.oidf.base.event.CacheStoreFullEvent;
 import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.EntityConfigurationListener;
+import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent;
+import se.swedenconnect.oidf.base.event.EntityConfigurationSigningFailedEvent;
+import se.swedenconnect.oidf.base.event.EntityConfigurationTrustMarkFailedEvent;
 import se.swedenconnect.oidf.base.event.EntityKeysChangedEvent;
 import se.swedenconnect.oidf.base.event.FederationClientListener;
 import se.swedenconnect.oidf.base.event.FederationEvent;
@@ -61,7 +65,7 @@ import java.util.Objects;
  * @author Martin Lindström
  */
 public class SpringFederationListener implements FederationClientListener, CacheStoreListener, TrustChainListener,
-    TrustMarkListener, FederationResolverListener, PeerRegistryListener {
+    TrustMarkListener, FederationResolverListener, PeerRegistryListener, EntityConfigurationListener {
 
   /** The publisher. */
   private final ApplicationEventPublisher publisher;
@@ -90,6 +94,24 @@ public class SpringFederationListener implements FederationClientListener, Cache
   /** {@inheritDoc} */
   @Override
   public void onEntityKeysChanged(final @NonNull EntityKeysChangedEvent event) {
+    this.publish(event);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void onEntityConfigurationSigned(final @NonNull EntityConfigurationSignedEvent event) {
+    this.publish(event);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void onEntityConfigurationSigningFailed(final @NonNull EntityConfigurationSigningFailedEvent event) {
+    this.publish(event);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void onEntityConfigurationTrustMarkFailed(final @NonNull EntityConfigurationTrustMarkFailedEvent event) {
     this.publish(event);
   }
 

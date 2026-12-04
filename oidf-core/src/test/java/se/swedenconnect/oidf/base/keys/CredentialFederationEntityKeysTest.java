@@ -27,6 +27,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.security.credential.PkiCredential;
@@ -147,6 +148,7 @@ class CredentialFederationEntityKeysTest {
 
     final SignedJWT jwt = keys.sign(new JWTClaimsSet.Builder().subject("x").build(), TYPE);
     assertThat(jwt.getHeader().getKeyID()).isEqualTo("newer");
+    assertThat(keys.getSigningKeyId()).isEqualTo("newer");
     assertThat(jwt.getHeader().getType()).isEqualTo(TYPE);
     assertThat(jwt.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.ES256);
     final ECKey publicKey = keys.getJwkSet().getKeyByKeyId("newer").toECKey();
@@ -156,6 +158,8 @@ class CredentialFederationEntityKeysTest {
   @Test
   void allowedAlgorithms() throws Exception {
     final CredentialFederationEntityKeys keys = keys(NOW, rsa("rsa"));
+    assertThat(keys.withAllowedAlgorithms(List.of(JWSAlgorithm.PS256)).getSigningKeyId()).isEqualTo("rsa");
+    assertThat(keys.withAllowedAlgorithms(List.of(JWSAlgorithm.ES256)).getSigningKeyId()).isNull();
     assertThat(keys.withAllowedAlgorithms(List.of(JWSAlgorithm.PS256))
         .sign(new JWTClaimsSet.Builder().build(), TYPE).getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.PS256);
     assertThatThrownBy(() -> keys.withAllowedAlgorithms(List.of(JWSAlgorithm.ES256))
@@ -191,6 +195,11 @@ class CredentialFederationEntityKeysTest {
       }
 
       @Override
+      public @Nullable String getSigningKeyId() {
+        return onlyPs256.getSigningKeyId();
+      }
+
+      @Override
       public @NonNull SignedJWT sign(final @NonNull JWTClaimsSet c, final @NonNull JOSEObjectType t)
           throws FederationSigningException {
         return onlyPs256.sign(c, t);
@@ -203,6 +212,7 @@ class CredentialFederationEntityKeysTest {
   @Test
   void noSigningKey() {
     final CredentialFederationEntityKeys keys = keys(NOW, ec("old", NOW.minus(DAY.multipliedBy(2)), NOW.minus(DAY)));
+    assertThat(keys.getSigningKeyId()).isNull();
     assertThatThrownBy(() -> keys.sign(new JWTClaimsSet.Builder().build(), TYPE))
         .isInstanceOf(FederationSigningException.class);
   }

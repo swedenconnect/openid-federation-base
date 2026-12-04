@@ -21,11 +21,9 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
-import se.swedenconnect.oidf.base.FederationSigningException;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
-import se.swedenconnect.oidf.base.keys.FederationEntityKeys;
-import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 import se.swedenconnect.oidf.base.nimbus.federation.SignedJwksClaimsSet;
 import se.swedenconnect.security.credential.PkiCredential;
 import se.swedenconnect.security.credential.nimbus.JwkTransformerFunction;
@@ -39,9 +37,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Builder for a signed JWK Set (OpenID Federation 1.0, Section 5.2.1): the keys of an Entity Type of an entity, to be
- * published at its {@code signed_jwks_uri}, signed with the entity's Federation Entity Keys. Both {@code iss} and
- * {@code sub} are the entity.
+ * Builder for the claims set of a signed JWK Set (OpenID Federation 1.0, Section 5.2.1): the keys of an Entity Type of
+ * an entity, to be published at its {@code signed_jwks_uri}. The claims set is signed with the entity's Federation
+ * Entity Keys by a {@link FederationStatementSigner}. Both {@code iss} and {@code sub} are the entity.
  * <p>
  * The set has no {@code exp} unless one is chosen with {@link #lifetime(Duration)} or {@link #expirationTime(Instant)}.
  * Only the public parts of the keys are included, and the keys must follow the {@code use} rule
@@ -50,7 +48,7 @@ import java.util.Set;
  *
  * @author Martin Lindström
  */
-public class SignedJwksBuilder extends AbstractStatementBuilder<SignedJwksBuilder, SignedJwksJwt> {
+public class SignedJwksBuilder extends AbstractStatementBuilder<SignedJwksBuilder, SignedJwksClaimsSet> {
 
   /** The claims of Section 5.2.1. */
   private static final Set<String> DEFINED_CLAIM_NAMES = Set.of(SignedJwksClaimsSet.ISS_CLAIM_NAME,
@@ -74,12 +72,9 @@ public class SignedJwksBuilder extends AbstractStatementBuilder<SignedJwksBuilde
    *
    * @param entityId the entity that owns the keys
    * @param jwks the keys of the Entity Type; only their public parts are included
-   * @param keys the entity's Federation Entity Keys, which sign the set
    * @throws IllegalArgumentException if the entity identifier is not valid
    */
-  public SignedJwksBuilder(final @NonNull EntityID entityId, final @NonNull JWKSet jwks,
-      final @NonNull FederationEntityKeys keys) {
-    super(keys);
+  public SignedJwksBuilder(final @NonNull EntityID entityId, final @NonNull JWKSet jwks) {
     this.entityId = checkEntityId(entityId, "entityId");
     this.jwks = Objects.requireNonNull(jwks, "jwks must not be null").toPublicJWKSet();
   }
@@ -93,12 +88,11 @@ public class SignedJwksBuilder extends AbstractStatementBuilder<SignedJwksBuilde
    * @param jwkFunction the function that makes the JWKs, or {@code null} for
    *     {@link CredentialFederationEntityKeys#defaultJwkFunction()}, which leaves out the certificate chain and sets no
    *     {@code use}
-   * @param keys the entity's Federation Entity Keys, which sign the set
    * @throws IllegalArgumentException if the entity identifier is not valid
    */
   public SignedJwksBuilder(final @NonNull EntityID entityId, final @NonNull Collection<PkiCredential> credentials,
-      final @Nullable JwkTransformerFunction jwkFunction, final @NonNull FederationEntityKeys keys) {
-    this(entityId, toJwkSet(credentials, jwkFunction), keys);
+      final @Nullable JwkTransformerFunction jwkFunction) {
+    this(entityId, toJwkSet(credentials, jwkFunction));
   }
 
   /** {@inheritDoc} */
@@ -144,13 +138,13 @@ public class SignedJwksBuilder extends AbstractStatementBuilder<SignedJwksBuilde
   }
 
   /**
-   * Builds and signs the set.
+   * Builds the claims set of the signed JWK Set.
    *
    * @throws IllegalStateException if the keys break the {@code use} rule, or a fixed expiration time is not after the
    *     issue time
    */
   @Override
-  public @NonNull SignedJwksJwt build() throws FederationSigningException {
+  public @NonNull SignedJwksClaimsSet build() {
     try {
       FederationJwtVerifier.checkKeyUse(this.jwks);
     }
@@ -165,7 +159,9 @@ public class SignedJwksBuilder extends AbstractStatementBuilder<SignedJwksBuilde
     }
     final SignedJwksClaimsSet claimsSet = new SignedJwksClaimsSet(this.entityId, this.entityId, Date.from(iat),
         exp != null ? Date.from(exp) : null, this.jwks);
-    return toStatement(SignedJwksJwt::new, this.sign(toJwtClaimsSet(claimsSet), SignedJwksJwt.TYPE));
+    this.writeClaims(claimsSet);
+    checkStructure(claimsSet::validateRequiredClaimsPresence);
+    return claimsSet;
   }
 
   /**

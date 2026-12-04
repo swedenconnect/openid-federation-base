@@ -24,7 +24,8 @@ import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
-import se.swedenconnect.oidf.base.builder.LeafEntityConfigurationBuilder;
+import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.TrustMarkBuilder;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
@@ -96,8 +97,8 @@ class TrustMarkFetcherTest {
     claims.put("iat", NOW.minus(Duration.ofDays(1)).getEpochSecond());
     final TrustMarkDelegationJwt delegation =
         TrustMarkDelegationJwt.parse(TestJwts.sign("trust-mark-delegation+jwt", ownerKey, claims));
-    final TrustMarkJwt trustMark = new TrustMarkBuilder(TMI, LEAF, TYPE, this.tmiKeys)
-        .clockSettings(CLOCK).lifetime(Duration.ofDays(30)).delegation(delegation).build();
+    final TrustMarkJwt trustMark = new FederationStatementSigner(this.tmiKeys).sign(new TrustMarkBuilder(TMI, LEAF, TYPE)
+        .clockSettings(CLOCK).lifetime(Duration.ofDays(30)).delegation(delegation).build());
     this.respond(trustMark);
     assertThat(this.fetcher.fetch(TMI, TYPE, LEAF)).isSameAs(trustMark);
   }
@@ -149,13 +150,14 @@ class TrustMarkFetcherTest {
   }
 
   private EntityConfigurationJwt tmiConfiguration(final ClockSettings clock) throws Exception {
-    return new LeafEntityConfigurationBuilder(TMI, this.tmiKeys)
-        .clockSettings(clock).authorityHints(List.of(TA)).build();
+    return new FederationStatementSigner(this.tmiKeys).sign(new EntityConfigurationBuilder(TMI)
+        .jwks(this.tmiKeys.getJwkSet()).clockSettings(clock).authorityHints(List.of(TA)).build());
   }
 
   private TrustMarkJwt trustMark(final EntityID issuer, final EntityID subject, final String type,
       final CredentialFederationEntityKeys keys, final ClockSettings clock) throws Exception {
-    return new TrustMarkBuilder(issuer, subject, type, keys).clockSettings(clock).lifetime(Duration.ofDays(1)).build();
+    return new FederationStatementSigner(keys).sign(
+        new TrustMarkBuilder(issuer, subject, type).clockSettings(clock).lifetime(Duration.ofDays(1)).build());
   }
 
   private static ClockSettings clock(final Instant now) {

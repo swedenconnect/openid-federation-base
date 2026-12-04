@@ -23,9 +23,9 @@ import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata;
 import com.nimbusds.openid.connect.sdk.rp.OIDCClientMetadata;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import se.swedenconnect.oidf.base.builder.LeafEntityConfigurationBuilder;
+import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.SubordinateStatementBuilder;
-import se.swedenconnect.oidf.base.builder.TrustAnchorEntityConfigurationBuilder;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
@@ -70,6 +70,8 @@ class MetadataResolverTest {
   private static final String FE = EntityType.FEDERATION_ENTITY.getValue();
 
   private final CredentialFederationEntityKeys keys = keys();
+
+  private final FederationStatementSigner signer = new FederationStatementSigner(this.keys);
 
   private final MetadataResolver resolver = new MetadataResolver();
 
@@ -121,8 +123,8 @@ class MetadataResolverTest {
 
   @Test
   void trustAnchorAsSubject() throws Exception {
-    final EntityConfigurationJwt ta = new TrustAnchorEntityConfigurationBuilder(TA, this.keys).clockSettings(CLOCK)
-        .metadata(EntityType.FEDERATION_ENTITY, Map.of("organization_name", "TA")).build();
+    final EntityConfigurationJwt ta = this.signer.sign(new EntityConfigurationBuilder(TA).clockSettings(CLOCK)
+        .jwks(this.keys.getJwkSet()).metadata(EntityType.FEDERATION_ENTITY, Map.of("organization_name", "TA")).build());
     assertThat(this.resolver.resolve(new TrustChain(ta, List.of(), ta)).getMetadata())
         .isEqualTo(Map.of(FE, Map.of("organization_name", "TA")));
   }
@@ -229,28 +231,28 @@ class MetadataResolverTest {
    */
   private TrustChain chain(final Map<String, Map<String, Object>> leafMetadata, final @Nullable Statement fromIm,
       final @Nullable Statement fromTa) throws Exception {
-    final LeafEntityConfigurationBuilder leaf = new LeafEntityConfigurationBuilder(LEAF, this.keys)
+    final EntityConfigurationBuilder leaf = new EntityConfigurationBuilder(LEAF).jwks(this.keys.getJwkSet())
         .clockSettings(CLOCK).authorityHints(List.of(fromTa != null ? IM : TA));
     leafMetadata.forEach((type, parameters) -> leaf.metadata(new EntityType(type), parameters));
-    final EntityConfigurationJwt ta = new TrustAnchorEntityConfigurationBuilder(TA, this.keys)
-        .clockSettings(CLOCK).build();
+    final EntityConfigurationJwt ta = this.signer.sign(new EntityConfigurationBuilder(TA)
+        .jwks(this.keys.getJwkSet()).clockSettings(CLOCK).build());
     if (fromTa == null) {
-      return new TrustChain(leaf.build(), List.of(this.statement(TA, LEAF, fromIm)), ta);
+      return new TrustChain(this.signer.sign(leaf.build()), List.of(this.statement(TA, LEAF, fromIm)), ta);
     }
-    return new TrustChain(leaf.build(),
+    return new TrustChain(this.signer.sign(leaf.build()),
         List.of(this.statement(IM, LEAF, fromIm), this.statement(TA, IM, fromTa)), ta);
   }
 
   private SubordinateStatementJwt statement(final EntityID issuer, final EntityID subject,
       final @Nullable Statement content) throws Exception {
     final SubordinateStatementBuilder builder =
-        new SubordinateStatementBuilder(issuer, subject, this.keys.getJwkSet(), this.keys).clockSettings(CLOCK);
+        new SubordinateStatementBuilder(issuer, subject, this.keys.getJwkSet()).clockSettings(CLOCK);
     if (content != null) {
       content.metadata.forEach((type, parameters) -> builder.metadata(new EntityType(type), parameters));
       content.policies.forEach((type, policy) -> builder.metadataPolicy(new EntityType(type), policy));
       builder.metadataPolicyCrit(content.crit).constraints(content.constraints);
     }
-    return builder.build();
+    return this.signer.sign(builder.build());
   }
 
   private static CredentialFederationEntityKeys keys() {

@@ -15,9 +15,6 @@
  */
 package se.swedenconnect.oidf.base.builder;
 
-import com.nimbusds.jose.JOSEObjectType;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.openid.connect.sdk.claims.CommonClaimsSet;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
@@ -25,11 +22,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
-import se.swedenconnect.oidf.base.FederationSigningException;
-import se.swedenconnect.oidf.base.FederationValidationException;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.InvalidEntityIdentifierException;
-import se.swedenconnect.oidf.base.keys.FederationEntityKeys;
-import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -42,27 +36,24 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Base class for the statement builders. It holds the keys that sign the statement, the clock, and the claims that
- * are not defined for the type of statement.
+ * Base class for the statement builders. A builder builds the claims set of a statement, which is signed with a
+ * {@link FederationStatementSigner}. The builder holds the clock and the claims that are not defined for the type of
+ * statement.
  * <p>
  * Such claims are added with {@link #claim(String, Object)}, or with {@link #criticalClaim(String, Object)} if the
  * recipient must understand them. The {@code crit} claim (OpenID Federation 1.0, Section 13.4) is made from the
- * critical claims when the statement is built, and is left out when there are none. Claims defined for the type of
+ * critical claims when the claims set is built, and is left out when there are none. Claims defined for the type of
  * statement are set with the named methods of the builder, and are rejected by these methods.
  * </p>
  *
  * @param <B> the type of the builder
- * @param <T> the type of the built statement
+ * @param <C> the type of the built claims set
  * @author Martin Lindström
  */
-public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilder<B, T>,
-    T extends AbstractFederationJwt> {
+public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilder<B, C>, C extends CommonClaimsSet> {
 
   /** The {@code crit} claim name. */
   protected static final String CRIT_CLAIM_NAME = "crit";
-
-  /** The keys that sign the statement. */
-  private final FederationEntityKeys keys;
 
   /** The clock settings. */
   private ClockSettings clockSettings = ClockSettings.defaults();
@@ -75,11 +66,8 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
 
   /**
    * Constructor.
-   *
-   * @param keys the keys that sign the statement
    */
-  protected AbstractStatementBuilder(final @NonNull FederationEntityKeys keys) {
-    this.keys = Objects.requireNonNull(keys, "keys must not be null");
+  protected AbstractStatementBuilder() {
   }
 
   /**
@@ -117,13 +105,12 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
   }
 
   /**
-   * Builds and signs the statement.
+   * Builds the claims set of the statement. It is signed with a {@link FederationStatementSigner}.
    *
-   * @return the statement
+   * @return the claims set
    * @throws IllegalStateException if the builder lacks required settings, or the settings are inconsistent
-   * @throws FederationSigningException if the statement cannot be signed
    */
-  public abstract @NonNull T build() throws FederationSigningException;
+  public abstract @NonNull C build();
 
   /**
    * Sets the clock settings. The clock gives the issue time; the clock skew is not used. Default is
@@ -183,67 +170,32 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
   }
 
   /**
-   * Adds the claims set with {@link #claim(String, Object)} and {@link #criticalClaim(String, Object)}, and the
-   * {@code crit} claim, to the claims of the statement, and signs them.
+   * Writes the claims set with {@link #claim(String, Object)} and {@link #criticalClaim(String, Object)}, and the
+   * {@code crit} claim, to a claims set.
    *
-   * @param claims the claims defined for the type of statement
-   * @param type the {@code typ} header
-   * @return the signed JWT
-   * @throws FederationSigningException if the statement cannot be signed
+   * @param claimsSet the claims set
    */
-  protected @NonNull SignedJWT sign(final @NonNull JWTClaimsSet claims, final @NonNull JOSEObjectType type)
-      throws FederationSigningException {
-    final JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder(claims);
-    this.claims.forEach(builder::claim);
+  protected void writeClaims(final @NonNull CommonClaimsSet claimsSet) {
+    this.claims.forEach(claimsSet::setClaim);
     final List<String> crit = new ArrayList<>(this.getCriticalDefinedClaimNames());
     crit.addAll(this.criticalClaims);
     if (!crit.isEmpty()) {
-      builder.claim(CRIT_CLAIM_NAME, crit);
+      claimsSet.setClaim(CRIT_CLAIM_NAME, crit);
     }
-    return this.keys.sign(builder.build(), type);
   }
 
   /**
-   * Gets the keys that sign the statement.
+   * Runs the structure check of a claims set.
    *
-   * @return the keys
+   * @param check the check
+   * @throws IllegalStateException if the claims set is not valid
    */
-  protected @NonNull FederationEntityKeys getKeys() {
-    return this.keys;
-  }
-
-  /**
-   * Creates the statement from the signed JWT, using the parsing of the statement type.
-   *
-   * @param parser parses the signed JWT
-   * @param jwt the signed JWT
-   * @param <S> the type of the statement
-   * @return the statement
-   * @throws IllegalStateException if the statement is not valid, which means that the builder has a bug
-   */
-  protected static <S extends AbstractFederationJwt> @NonNull S toStatement(
-      final @NonNull StatementParser<S> parser, final @NonNull SignedJWT jwt) {
+  protected static void checkStructure(final @NonNull StructureCheck check) {
     try {
-      return parser.parse(jwt);
-    }
-    catch (final FederationValidationException e) {
-      throw new IllegalStateException("The built statement is not valid: " + e.getMessage(), e);
-    }
-  }
-
-  /**
-   * Gives the claims of a claims set as a JWT claims set.
-   *
-   * @param claimsSet the claims set
-   * @return the JWT claims set
-   * @throws IllegalStateException if the claims cannot be converted, which means that the builder has a bug
-   */
-  protected static @NonNull JWTClaimsSet toJwtClaimsSet(final @NonNull CommonClaimsSet claimsSet) {
-    try {
-      return claimsSet.toJWTClaimsSet();
+      check.check();
     }
     catch (final ParseException e) {
-      throw new IllegalStateException("Invalid claims: " + e.getMessage(), e);
+      throw new IllegalStateException("The built claims set is not valid: " + e.getMessage(), e);
     }
   }
 
@@ -282,21 +234,17 @@ public abstract class AbstractStatementBuilder<B extends AbstractStatementBuilde
   }
 
   /**
-   * Parses a signed JWT into a statement.
-   *
-   * @param <S> the type of the statement
+   * The structure check of a claims set.
    */
   @FunctionalInterface
-  protected interface StatementParser<S extends AbstractFederationJwt> {
+  protected interface StructureCheck {
 
     /**
-     * Parses the signed JWT.
+     * Checks the claims set.
      *
-     * @param jwt the signed JWT
-     * @return the statement
-     * @throws FederationValidationException if the JWT is not a valid statement
+     * @throws ParseException if the claims set is not valid
      */
-    @NonNull S parse(@NonNull SignedJWT jwt) throws FederationValidationException;
+    void check() throws ParseException;
   }
 
 }
