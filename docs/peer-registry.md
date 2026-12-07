@@ -139,6 +139,14 @@ Each job runs on one node at a time, under the lock of the peer store, and retur
 
 The configured peers are not part of these jobs. `renewStaticPeers` of the registry fetches the metadata given by a URL and resolves the keys of the configured peers that have been read again, through the client cache, and runs the validator again. Metadata and keys that cannot be obtained are kept. The application schedules it, for example next to `renew`. Each node holds its own configured peers, so it runs on every node.
 
+A Spring application that does not want to enable Spring scheduling can run the jobs with [FederationJobScheduler](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/scheduling/FederationJobScheduler.java), which runs each job at a fixed delay on the application's `TaskScheduler`, or on a single thread of its own. A job that fails is logged and runs again at the next interval.
+
+```java
+FederationJobScheduler scheduler = new FederationJobScheduler(List.of(
+    new FederationJobScheduler.Job("peer-renewal", Duration.ofMinutes(10), jobs::renew),
+    new FederationJobScheduler.Job("static-peers", Duration.ofHours(1), registry::renewStaticPeers)), null);
+```
+
 ## Peer Stores
 
 The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/store/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
