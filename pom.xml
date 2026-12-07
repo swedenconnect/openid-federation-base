@@ -84,6 +84,8 @@
     <module>oidf-core</module>
     <module>oidf-trust</module>
     <module>oidf-spring</module>
+    <module>oidf-spring-boot-autoconfigure</module>
+    <module>oidf-spring-boot-starter</module>
   </modules>
 
   <dependencyManagement>
@@ -133,6 +135,18 @@
         <version>${project.version}</version>
       </dependency>
 
+      <dependency>
+        <groupId>se.swedenconnect.oidf.base</groupId>
+        <artifactId>oidf-spring</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>se.swedenconnect.oidf.base</groupId>
+        <artifactId>oidf-spring-boot-autoconfigure</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+
       <!-- Credentials support -->
       <dependency>
         <groupId>se.swedenconnect.security</groupId>
@@ -143,6 +157,12 @@
       <dependency>
         <groupId>se.swedenconnect.security</groupId>
         <artifactId>credentials-support-nimbus</artifactId>
+        <version>${credentials-support.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>se.swedenconnect.security</groupId>
+        <artifactId>credentials-support-spring-boot-starter</artifactId>
         <version>${credentials-support.version}</version>
       </dependency>
 
