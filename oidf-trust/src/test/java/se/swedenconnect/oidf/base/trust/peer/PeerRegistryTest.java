@@ -43,6 +43,7 @@ import static se.swedenconnect.oidf.base.trust.TestFederation.CLOCK;
 import static se.swedenconnect.oidf.base.trust.TestFederation.NOW;
 import static se.swedenconnect.oidf.base.trust.TestFederation.id;
 import static se.swedenconnect.oidf.base.trust.peer.TestPeers.LEAF;
+import static se.swedenconnect.oidf.base.trust.peer.TestPeers.RESOLVER;
 import static se.swedenconnect.oidf.base.trust.peer.TestPeers.TA;
 import static se.swedenconnect.oidf.base.trust.peer.TestPeers.TYPE;
 
@@ -223,8 +224,11 @@ class PeerRegistryTest {
                 rp(Map.of("signed_jwks_uri", STATIC + "/jwks.jose")), Set.of(), null),
             PeerRecord.valid(id(LEAF), "static",
                 rp(Map.of("signed_jwks_uri", LEAF + "/jwks.jose", "jwks", jwks)), Set.of(), null),
-            PeerRecord.valid(id(TA), "static", TestPeers.metadata("No keys"), Set.of(), null)),
+            PeerRecord.valid(id(TA), "static", TestPeers.metadata("No keys"), Set.of(), null),
+            PeerRecord.valid(id(RESOLVER), "static",
+                rp(Map.of("signed_jwks_uri", RESOLVER + "/jwks.jose", "jwks_uri", RESOLVER + "/jwks.json")), Set.of(), null)),
         fetcher.resolver(), null);
+    fetcher.plain.put(URI.create(RESOLVER + "/jwks.json"), new JWKSet(TestJwksFetcher.key("im-1")));
 
     final PeerRecord<Void> unverifiable = TestPeers.nonNull(source.get(id(STATIC)));
     assertThat(unverifiable.getState()).isEqualTo(PeerState.INVALID);
@@ -233,12 +237,15 @@ class PeerRegistryTest {
     assertThat(inline.getState()).isEqualTo(PeerState.VALID);
     assertThat(Objects.requireNonNull(inline.getKeys()).getRepresentation()).isEqualTo(JwksRepresentation.JWKS);
     assertThat(Objects.requireNonNull(inline.getMetadata()).getMetadata(RP)).doesNotContainKey("signed_jwks_uri");
+    final PeerRecord<Void> byUri = TestPeers.nonNull(source.get(id(RESOLVER)));
+    assertThat(byUri.getState()).isEqualTo(PeerState.VALID);
+    assertThat(Objects.requireNonNull(byUri.getKeys()).getRepresentation()).isEqualTo(JwksRepresentation.JWKS_URI);
+    assertThat(Objects.requireNonNull(byUri.getKeys()).hasKey("im-1")).isTrue();
     final PeerRecord<Void> noKeys = TestPeers.nonNull(source.get(id(TA)));
     assertThat(noKeys.getKeys()).isNull();
     assertThat(source.refreshKeys(id(TA), "x")).isSameAs(noKeys);
     assertThat(source.refreshKeys(id("https://unknown.example.com"), "x")).isNull();
-    assertThat(source.renewKeys().getProcessed()).isEqualTo(1);
-    assertThat(fetcher.calls).isEmpty();
+    assertThat(source.renewKeys().getProcessed()).isEqualTo(2);
   }
 
   @Test

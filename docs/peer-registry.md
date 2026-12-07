@@ -94,7 +94,7 @@ JWKSet keys = peer.getKeys().getKeys();
 
 The keys of a federation peer are resolved each time the peer is resolved or renewed, and the cache of the federation client decides when they are fetched again. A `signed_jwks_uri` is verified with the Federation Entity Keys of the peer's Entity Configuration. If the keys cannot be obtained, the keys held before are kept, as long as the metadata still publishes them at the same URL. Otherwise the peer is invalid and is checked again after the retry delay.
 
-A configured peer has no Federation Entity Keys, so its `signed_jwks_uri` cannot be verified. If its metadata also has a `jwks`, that is used. Otherwise the peer is invalid. The keys of a configured peer are resolved when it is read for the first time. If that fails, the peer is invalid and the next read tries again.
+A configured peer has no Federation Entity Keys, so its `signed_jwks_uri` cannot be verified. If its metadata also has a `jwks` or a `jwks_uri`, that is used. Otherwise the peer is invalid. The keys of a configured peer are resolved when it is read for the first time. If that fails, the peer is invalid and the next read tries again.
 
 When a token names a `kid` that is not among the keys, `refreshKeys` gets them again and gives the new record. It does not fetch sooner than a minimum time after the keys were obtained, so tokens with made-up key identifiers cannot make the application fetch again and again.
 

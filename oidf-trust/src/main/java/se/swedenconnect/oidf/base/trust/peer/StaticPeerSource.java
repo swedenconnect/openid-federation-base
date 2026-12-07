@@ -44,7 +44,7 @@ import java.util.Objects;
  * resolved with a {@link JwksResolver}, as for a federation peer, and the peer is checked by the validator, if one is
  * given. In the metadata of that Entity Type, the {@code jwks} is set to the keys, and the {@code jwks_uri} is
  * removed. A configured peer has no Federation Entity Keys, so a {@code signed_jwks_uri} cannot be verified: it is
- * left out when the metadata also has a {@code jwks}, and otherwise the peer is invalid. If the keys cannot be
+ * left out when the metadata also has a {@code jwks} or a {@code jwks_uri}, and otherwise the peer is invalid. If the keys cannot be
  * obtained, the peer is invalid, and the next read tries again.
  * </p>
  * <p>
@@ -245,7 +245,8 @@ public class StaticPeerSource<D> implements PeerSource<D> {
     if (typeMetadata != null && JwksResolver.publishesKeys(typeMetadata)) {
       final Map<String, Object> keySource = this.keyMetadata(configured);
       if (previous == null && keySource != null && keySource.size() < typeMetadata.size()) {
-        log.info("The signed_jwks_uri of the configured peer {} cannot be verified, its jwks is used", entityId);
+        log.info("The signed_jwks_uri of the configured peer {} cannot be verified, its jwks or jwks_uri is used",
+            entityId);
       }
       if (keySource == null) {
         keyFailure = "The signed_jwks_uri cannot be verified, since a configured peer has no Federation Entity Keys";
@@ -295,7 +296,8 @@ public class StaticPeerSource<D> implements PeerSource<D> {
    * {@code signed_jwks_uri}, which cannot be verified.
    *
    * @param configured the configured record
-   * @return the metadata, or {@code null} if it has only a {@code signed_jwks_uri} or no metadata of the Entity Type
+   * @return the metadata, or {@code null} if it has a {@code signed_jwks_uri} but neither {@code jwks} nor
+   *     {@code jwks_uri}, or no metadata of the Entity Type
    */
   private @Nullable Map<String, Object> keyMetadata(final @NonNull PeerRecord<D> configured) {
     final Map<String, Object> metadata = Objects.requireNonNull(configured.getMetadata()).getMetadata(this.entityType);
@@ -305,7 +307,8 @@ public class StaticPeerSource<D> implements PeerSource<D> {
     if (metadata.get(JwksRepresentation.SIGNED_JWKS_URI.getParameterName()) == null) {
       return metadata;
     }
-    if (metadata.get(JwksRepresentation.JWKS.getParameterName()) == null) {
+    if (metadata.get(JwksRepresentation.JWKS.getParameterName()) == null
+        && metadata.get(JwksRepresentation.JWKS_URI.getParameterName()) == null) {
       return null;
     }
     return PeerKeys.withoutSignedJwksUri(metadata);
