@@ -231,7 +231,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   private final @Nullable Caches caches;
 
   /** The fetches in progress, by cache key. */
-  private final ConcurrentMap<String, CompletableFuture<Object>> fetches = new ConcurrentHashMap<>();
+  private final ConcurrentMap<String, CompletableFuture<Object>> fetches;
 
   /** The listeners. */
   private final FederationListeners listeners;
@@ -284,6 +284,23 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         ? new Caches(cacheSettings.store(), cacheSettings.clockSettings())
         : null;
     this.listeners = listeners != null ? listeners : new FederationListeners();
+    this.fetches = new ConcurrentHashMap<>();
+  }
+
+  /**
+   * Constructor for a client that shares the cache, the listeners and the fetches in progress of another client, but
+   * authenticates with another callback.
+   *
+   * @param source the client to share with
+   * @param authentication the callback
+   */
+  private AbstractFederationClient(final @NonNull AbstractFederationClient source,
+      final @NonNull ClientAuthenticationCallback authentication) {
+    this.authentication = Objects.requireNonNull(authentication, "authentication must not be null");
+    this.cacheSettings = source.cacheSettings;
+    this.caches = source.caches;
+    this.listeners = source.listeners;
+    this.fetches = source.fetches;
   }
 
   /**
@@ -558,6 +575,31 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       throw new IllegalStateException("Cache mode %s requires a cache store".formatted(cacheMode));
     }
     return new CacheModeClient(cacheMode);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The new client sends its requests through this client's HTTP methods.
+   * </p>
+   */
+  @Override
+  public @NonNull FederationClient withClientAuthentication(
+      final @NonNull ClientAuthenticationCallback authentication) {
+    final AbstractFederationClient http = this;
+    return new AbstractFederationClient(this, authentication) {
+
+      @Override
+      protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+        return http.get(uri);
+      }
+
+      @Override
+      protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+          final @NonNull Map<String, String> headers) throws IOException {
+        return http.postForm(uri, encodedForm, headers);
+      }
+    };
   }
 
   /**
@@ -958,6 +1000,36 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   }
 
   /**
+   * Gives the cache key of a request. For an endpoint that accepts authentication, when the callback names the entity
+   * it authenticates as, the entity is added, so that responses are not shared between entities.
+   *
+   * @param service the service
+   * @param requestKey the cache key of the request
+   * @return the cache key
+   */
+  private @NonNull String cacheKey(final @NonNull Service service, final @NonNull String requestKey) {
+    final EntityID authenticatingEntity = this.authentication.getEntityId();
+    if (authenticatingEntity == null || authenticationMethods(service).stream().allMatch(NONE::equals)) {
+      return requestKey;
+    }
+    return requestKey + " as " + authenticatingEntity.getValue();
+  }
+
+  /**
+   * Gives the authentication methods that an endpoint lists in its {@code *_auth_methods} metadata.
+   *
+   * @param service the service
+   * @return the methods, empty if the endpoint lists none or is not known
+   */
+  private static @NonNull List<String> authenticationMethods(final @NonNull Service service) {
+    final Map<String, Object> metadata = service.metadata();
+    if (metadata == null || service.entityId() == null || service.target() == null) {
+      return List.of();
+    }
+    return stringList(metadata.get(service.endpoint().getMetadataParameter() + AUTH_METHODS));
+  }
+
+  /**
    * Gives the client authentication of a request: asks the callback when the endpoint's {@code *_auth_methods}
    * metadata lists methods other than {@code none}.
    *
@@ -1041,7 +1113,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @param <T> the type of the value
    * @param service the service that is called
    * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
-   * @param key the cache key
+   * @param requestKey the cache key of the request, before it is made specific to the authenticating entity
    * @param cache gives the cache for the type of value
    * @param fetch fetches the value
    * @param expirationTime gives the expiration time of a fetched value, {@code null} if it does not expire
@@ -1051,10 +1123,11 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the value cannot be obtained
    */
   private <T> @NonNull T cached(final @NonNull Service service, final @Nullable CacheMode cacheMode,
-      final @NonNull String key, final @NonNull Function<Caches, FederationFetchCache<T>> cache,
+      final @NonNull String requestKey, final @NonNull Function<Caches, FederationFetchCache<T>> cache,
       final @NonNull Fetch<T> fetch, final @NonNull Function<T, @Nullable Instant> expirationTime,
       final @NonNull Predicate<T> usable, final @Nullable Replaced<T> replaced) throws FederationFetchException {
     final Fetch<T> observed = () -> this.observe(service, fetch);
+    final String key = this.cacheKey(service, requestKey);
     final CacheMode mode = cacheMode != null ? cacheMode : this.cacheSettings.mode(service.endpoint());
     if (mode == CacheMode.NO_CACHE || this.caches == null) {
       log.debug("Fetching {} ({}) without the cache", key, service.endpoint());
@@ -1931,6 +2004,15 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     @Override
     public @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode) {
       return AbstractFederationClient.this.withCacheMode(cacheMode);
+    }
+
+    /**
+     * Gives a client that authenticates with the callback and uses the cache mode of this client.
+     */
+    @Override
+    public @NonNull FederationClient withClientAuthentication(
+        final @NonNull ClientAuthenticationCallback authentication) {
+      return AbstractFederationClient.this.withClientAuthentication(authentication).withCacheMode(this.cacheMode);
     }
   }
 

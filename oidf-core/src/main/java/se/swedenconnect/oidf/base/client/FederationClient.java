@@ -20,6 +20,7 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationFetchException;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.HistoricalKeysJwt;
@@ -459,5 +460,16 @@ public interface FederationClient {
    * @return the client
    */
   @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode);
+
+  /**
+   * Gives a client that makes the same calls, with the same cache, listeners and HTTP client, but that authenticates
+   * with the given callback, for example as another of the application's entities. Responses from endpoints that
+   * accept authentication are cached per entity that the callback authenticates as
+   * ({@link ClientAuthenticationCallback#getEntityId()}), so they are not shared between entities.
+   *
+   * @param authentication the callback
+   * @return the client
+   */
+  @NonNull FederationClient withClientAuthentication(final @NonNull ClientAuthenticationCallback authentication);
 
 }

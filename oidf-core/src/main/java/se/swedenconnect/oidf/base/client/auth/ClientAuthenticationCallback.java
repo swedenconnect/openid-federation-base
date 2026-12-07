@@ -15,7 +15,9 @@
  */
 package se.swedenconnect.oidf.base.client.auth;
 
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationSigningException;
 
 import java.util.Optional;
@@ -46,6 +48,17 @@ public interface ClientAuthenticationCallback {
    */
   @NonNull Optional<ClientAuthentication> authenticate(final @NonNull ClientAuthenticationRequest request)
       throws FederationSigningException;
+
+  /**
+   * Gets the entity that the callback authenticates as. The federation client caches the responses from endpoints
+   * that accept authentication per entity, so that clients that authenticate as different entities can share a cache
+   * store. The default is {@code null}: the responses are cached as for a client without authentication.
+   *
+   * @return the entity identifier, or {@code null} if it is not known
+   */
+  default @Nullable EntityID getEntityId() {
+    return null;
+  }
 
   /**
    * Gives a callback that never authenticates, the default of the federation client.

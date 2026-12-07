@@ -90,7 +90,7 @@ Calls on the same client that need the same entry at the same time share one fet
 
 ### Cache Keys
 
-A response is cached under the URL of its request, with its query parameters. A data URL `ec_location` is read without the cache. A request with client authentication is sent as a POST, but is cached under the same key as without authentication, so clients that authenticate as different entities must not share a cache store.
+A response is cached under the URL of its request, with its query parameters. An `ec_location` that is a data URL holds the Entity Configuration itself, so it is read from the URL and neither looked up in nor stored in the cache. A request to an endpoint that accepts client authentication is cached under a key that also holds the entity the client authenticates as, when its callback names it (see [Client Authentication](fetching-federation-data.html#client-authentication)). Otherwise the key is the same as without authentication.
 
 A trust mark status request is a POST with the trust mark in the body, so its URL is the same for all trust marks. Its response is cached under the endpoint, the subject and the trust mark type, for example `https://tmi.example.com/status?sub=https%3A%2F%2Frp.example.com&trust_mark_type=...`. A new trust mark of the same type replaces the entry, so old trust marks leave nothing behind. A cached response is only used if it is about the trust mark that is asked about; otherwise the status is fetched again.
 

@@ -104,6 +104,14 @@ public class PrivateKeyJwtAuthentication implements ClientAuthenticationCallback
   }
 
   /**
+   * Gives the entity that the assertions are made for.
+   */
+  @Override
+  public @NonNull EntityID getEntityId() {
+    return this.entityId;
+  }
+
+  /**
    * Authenticates with {@code private_key_jwt} if the endpoint accepts it.
    */
   @Override

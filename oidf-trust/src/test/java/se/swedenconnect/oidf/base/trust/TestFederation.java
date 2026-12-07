@@ -35,6 +35,7 @@ import se.swedenconnect.oidf.base.builder.SubordinateStatementBuilder;
 import se.swedenconnect.oidf.base.builder.TrustMarkBuilder;
 import se.swedenconnect.oidf.base.client.CacheMode;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.client.SubordinateListingFilter;
 import se.swedenconnect.oidf.base.keys.CredentialFederationEntityKeys;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
@@ -679,6 +680,12 @@ public class TestFederation implements FederationClient {
 
   @Override
   public @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode) {
+    return this;
+  }
+
+  @Override
+  public @NonNull FederationClient withClientAuthentication(
+      final @NonNull ClientAuthenticationCallback authentication) {
     return this;
   }
 

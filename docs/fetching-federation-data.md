@@ -117,7 +117,7 @@ FederationClient client = HttpClientFederationClient.builder()
 
 A federation that also uses other methods is served by a callback of the application's own, which can use `PrivateKeyJwtAuthentication.create(...)` for `private_key_jwt` and give headers for a method such as `client_secret_basic`. Mutual TLS is set up with the `SSLContext` of the client builder; the callback then only adds `client_id`.
 
-Responses are cached as other responses, whether the request was authenticated or not. Clients that authenticate as different entities must therefore not share a cache store.
+An application that acts as several entities uses one client, and gets a client that authenticates as each entity with `withClientAuthentication(callback)`. That client shares the cache, the listeners and the HTTP client of the first one. Responses from an endpoint that accepts authentication are cached per entity that the callback authenticates as, so that an answer given to one entity is never given to another. `PrivateKeyJwtAuthentication` names its entity; a callback of the application's own names it with `getEntityId()`, and if it does not, its responses are cached as for a client without authentication.
 
 ## Caching
 
