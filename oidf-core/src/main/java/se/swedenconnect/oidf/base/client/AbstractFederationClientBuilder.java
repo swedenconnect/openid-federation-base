@@ -98,6 +98,9 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   /** How long a JWK Set is kept, at most. */
   private Duration jwksTimeToLive = CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE;
 
+  /** How long metadata fetched as a JSON document is kept. */
+  private Duration metadataTimeToLive = CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE;
+
   /** The share of the lifetime after which a value is refreshed. */
   private double refreshFactor = CacheSettings.DEFAULT_REFRESH_FACTOR;
 
@@ -272,6 +275,18 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
   }
 
   /**
+   * Sets how long metadata fetched as a JSON document, for example a discovery document, is kept. The default is 1
+   * day.
+   *
+   * @param metadataTimeToLive the time
+   * @return the builder
+   */
+  public @NonNull B metadataTimeToLive(final @NonNull Duration metadataTimeToLive) {
+    this.metadataTimeToLive = Objects.requireNonNull(metadataTimeToLive, "metadataTimeToLive must not be null");
+    return this.self();
+  }
+
+  /**
    * Sets the share of a value's lifetime after which it is refreshed, greater than 0 and at most 1. The default is
    * 0.5.
    *
@@ -364,8 +379,8 @@ public abstract class AbstractFederationClientBuilder<C extends AbstractFederati
       modes.put(endpoint, this.endpointCacheModes.getOrDefault(endpoint, defaultMode));
     }
     try {
-      return new CacheSettings(this.cacheStore, modes, this.defaultTimeToLive, this.jwksTimeToLive, this.refreshFactor,
-          this.refreshPeriod, this.retryDelay, this.clockSettings);
+      return new CacheSettings(this.cacheStore, modes, this.defaultTimeToLive, this.jwksTimeToLive,
+          this.metadataTimeToLive, this.refreshFactor, this.refreshPeriod, this.retryDelay, this.clockSettings);
     }
     catch (final IllegalArgumentException e) {
       throw new IllegalStateException(e.getMessage(), e);

@@ -58,6 +58,7 @@ A value is never used after it has expired. The expiration time depends on what 
 | Subordinate listing, trust marked entities listing, historical keys | the time of the fetch plus `defaultTimeToLive`, by default 10 minutes |
 | JWK Set from a `jwks_uri` | the time of the fetch plus `jwksTimeToLive`, by default 1 day |
 | Signed JWK Set from a `signed_jwks_uri` | the earlier of its `exp` and the time of the fetch plus `jwksTimeToLive` |
+| Metadata fetched as a JSON document, for example a discovery document | the time of the fetch plus `metadataTimeToLive`, by default 1 day |
 
 Expiry is checked with the clock of the `ClockSettings` given to the builder, without clock skew. A statement that has already expired when it is fetched is returned to the caller but not cached.
 
@@ -103,6 +104,7 @@ A trust mark status request is a POST with the trust mark in the body, so its UR
 | `cacheMode` | `USE_CACHE` with a store | The mode of all endpoints, or of one endpoint. |
 | `defaultTimeToLive` | 10 minutes | How long a response without `exp` is kept: listings, historical keys, and trust mark status responses without `exp`. |
 | `jwksTimeToLive` | 1 day | How long a JWK Set from a `jwks_uri` or `signed_jwks_uri` is kept, at most. |
+| `metadataTimeToLive` | 1 day | How long metadata fetched as a JSON document is kept. |
 | `refreshFactor` | 0.5 | The share of the lifetime after which a value is refreshed. |
 | `refreshPeriod` | 1 day | When a trust mark without `exp` is refreshed. |
 | `retryDelay` | 60 seconds | How long after a failed fetch a new fetch is made, and the shortest time between two fetches of a value. |

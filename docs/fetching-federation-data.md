@@ -95,6 +95,10 @@ When a token arrives with a `kid` that is not among the keys, `refresh` gets the
 
 The peer registry uses a `JwksResolver` to put the keys into the metadata of its peers, see [The Peer Registry](peer-registry.html#keys-of-a-peer).
 
+## Metadata Outside the Federation
+
+Some entities publish their metadata as a JSON document outside the federation, for example an OpenID Provider's discovery document at `/.well-known/openid-configuration`. The clients implement [MetadataFetcher](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/MetadataFetcher.java), which fetches and caches such a document. The response must be a JSON object, and nothing else is checked: the caller checks that the metadata belongs to the entity, for example by its `issuer`.
+
 ## Client Authentication
 
 A federation can allow or require client authentication at its federation endpoints (OpenID Federation 1.0, Section 8.8). An endpoint lists the methods it accepts in its federation entity metadata, for example `federation_fetch_endpoint_auth_methods`; without it, only unauthenticated requests are accepted.

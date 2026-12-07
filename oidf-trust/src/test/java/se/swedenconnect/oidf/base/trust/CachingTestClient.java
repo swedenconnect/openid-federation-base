@@ -133,8 +133,8 @@ public class CachingTestClient extends AbstractFederationClient {
     }
     return new CacheSettings(new InMemoryCacheStore(TestFederation.CLOCK), modes,
         CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
-        TestFederation.CLOCK);
+        CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
+        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, TestFederation.CLOCK);
   }
 
 }

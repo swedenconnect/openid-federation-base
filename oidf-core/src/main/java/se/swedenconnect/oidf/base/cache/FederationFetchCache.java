@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.cache;
 
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.util.JSONArrayUtils;
+import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +39,9 @@ import se.swedenconnect.oidf.base.model.TrustMarkStatusResponseJwt;
 import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -218,6 +221,19 @@ public class FederationFetchCache<T> {
   }
 
   /**
+   * Creates a cache for metadata fetched as a JSON document. The metadata is stored as a JSON object.
+   *
+   * @param store the store
+   * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
+   * @return the cache
+   */
+  public static @NonNull FederationFetchCache<Map<String, Object>> metadata(
+      final @NonNull CacheStore store, final @Nullable ClockSettings clockSettings) {
+    return new FederationFetchCache<>(store, FederationFetchCache::parseJsonObject, JSONObjectUtils::toJSONString,
+        clockSettings);
+  }
+
+  /**
    * Creates a cache for lists of entity identifiers, the responses of the subordinate listing and trust marked
    * listing endpoints. The lists are stored as JSON arrays.
    *
@@ -331,6 +347,23 @@ public class FederationFetchCache<T> {
     catch (final FederationValidationException e) {
       log.warn("Cache entry '{}' cannot be parsed and is not used: {}", key, e.getMessage());
       return null;
+    }
+  }
+
+  /**
+   * Parses a JSON object.
+   *
+   * @param value the JSON
+   * @return the object, which cannot be modified at the top level
+   * @throws FederationValidationException if the value is not a JSON object
+   */
+  private static @NonNull Map<String, Object> parseJsonObject(final @NonNull String value)
+      throws FederationValidationException {
+    try {
+      return Collections.unmodifiableMap(com.nimbusds.oauth2.sdk.util.JSONObjectUtils.parse(value));
+    }
+    catch (final com.nimbusds.oauth2.sdk.ParseException e) {
+      throw new FederationValidationException("Not a JSON object: " + e.getMessage(), e);
     }
   }
 

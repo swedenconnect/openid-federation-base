@@ -179,8 +179,9 @@ class FederationClientEventsTest {
       modes.put(endpoint, CacheMode.USE_CACHE);
     }
     return new CacheSettings(new InMemoryCacheStore(this.clockSettings), modes, CacheSettings.DEFAULT_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
-        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings);
+        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
+        this.clockSettings);
   }
 
   private String entityConfiguration(final String entityId, final ECKey signingKey,

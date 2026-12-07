@@ -203,8 +203,8 @@ class FederationClientAuthenticationTest {
     }
     final StubFederationClient client = new StubFederationClient(new CacheSettings(new InMemoryCacheStore(clock),
         modes, CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
-        clock));
+        CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
+        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, clock));
     client.respond(IM_EC, this.entityConfiguration(Map.of("federation_fetch_endpoint_auth_methods",
         List.of("private_key_jwt", "none"))));
     client.respond(FETCH, this.subordinateStatement());

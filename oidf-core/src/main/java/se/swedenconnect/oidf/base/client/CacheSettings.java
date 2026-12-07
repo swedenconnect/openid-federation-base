@@ -33,7 +33,7 @@ import java.util.Objects;
  * mark status response without {@code exp}, or historical keys), at the time of the fetch plus
  * {@code defaultTimeToLive}. A trust mark without {@code exp} does not expire. A JWK Set from a {@code jwks_uri} is
  * kept for {@code jwksTimeToLive}, and a signed JWK Set until the earlier of its {@code exp} and the time of the fetch
- * plus {@code jwksTimeToLive}.
+ * plus {@code jwksTimeToLive}. Metadata fetched as a JSON document is kept for {@code metadataTimeToLive}.
  * </p>
  * <p>
  * Before it expires, a value is refreshed by {@link CacheMode#USE_CACHE} when {@code refreshFactor} of its lifetime has
@@ -51,6 +51,7 @@ import java.util.Objects;
  * @param modes the cache mode of each endpoint
  * @param defaultTimeToLive how long a response without {@code exp} is kept, except a trust mark and a JWK Set
  * @param jwksTimeToLive how long a JWK Set is kept, at most
+ * @param metadataTimeToLive how long metadata fetched as a JSON document is kept
  * @param refreshFactor the share of a value's lifetime after which it is refreshed, greater than 0 and at most 1
  * @param refreshPeriod how long after a fetch a trust mark without {@code exp} is refreshed
  * @param retryDelay how long after a failed fetch a new fetch is made, and the shortest time between two fetches of
@@ -59,14 +60,18 @@ import java.util.Objects;
  * @author Martin Lindström
  */
 public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationEndpoint, CacheMode> modes,
-    @NonNull Duration defaultTimeToLive, @NonNull Duration jwksTimeToLive, double refreshFactor,
-    @NonNull Duration refreshPeriod, @NonNull Duration retryDelay, @NonNull ClockSettings clockSettings) {
+    @NonNull Duration defaultTimeToLive, @NonNull Duration jwksTimeToLive, @NonNull Duration metadataTimeToLive,
+    double refreshFactor, @NonNull Duration refreshPeriod, @NonNull Duration retryDelay,
+    @NonNull ClockSettings clockSettings) {
 
   /** The default time a response without {@code exp} is kept, 10 minutes. */
   public static final Duration DEFAULT_TIME_TO_LIVE = Duration.ofMinutes(10);
 
   /** The default time a JWK Set is kept, at most, 1 day. */
   public static final Duration DEFAULT_JWKS_TIME_TO_LIVE = Duration.ofDays(1);
+
+  /** The default time metadata fetched as a JSON document is kept, 1 day. */
+  public static final Duration DEFAULT_METADATA_TIME_TO_LIVE = Duration.ofDays(1);
 
   /** The default share of the lifetime after which a value is refreshed, 0.5. */
   public static final double DEFAULT_REFRESH_FACTOR = 0.5;
@@ -84,6 +89,7 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationE
    * @param modes the cache mode of each endpoint; endpoints that are not given use {@link CacheMode#NO_CACHE}
    * @param defaultTimeToLive how long a response without {@code exp} is kept, except a trust mark and a JWK Set
    * @param jwksTimeToLive how long a JWK Set is kept, at most
+   * @param metadataTimeToLive how long metadata fetched as a JSON document is kept
    * @param refreshFactor the share of a value's lifetime after which it is refreshed
    * @param refreshPeriod how long after a fetch a trust mark without {@code exp} is refreshed
    * @param retryDelay how long after a failed fetch a new fetch is made
@@ -92,9 +98,9 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationE
    *     most 1, or an endpoint uses the cache and no store is given
    */
   public CacheSettings(final @Nullable CacheStore store, final @NonNull Map<FederationEndpoint, CacheMode> modes,
-      final @NonNull Duration defaultTimeToLive, final @NonNull Duration jwksTimeToLive, final double refreshFactor,
-      final @NonNull Duration refreshPeriod, final @NonNull Duration retryDelay,
-      final @Nullable ClockSettings clockSettings) {
+      final @NonNull Duration defaultTimeToLive, final @NonNull Duration jwksTimeToLive,
+      final @NonNull Duration metadataTimeToLive, final double refreshFactor, final @NonNull Duration refreshPeriod,
+      final @NonNull Duration retryDelay, final @Nullable ClockSettings clockSettings) {
     final Map<FederationEndpoint, CacheMode> allModes = new EnumMap<>(FederationEndpoint.class);
     for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
       allModes.put(endpoint, Objects.requireNonNull(modes, "modes must not be null")
@@ -103,6 +109,7 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationE
     final Map<FederationEndpoint, CacheMode> allModesCopy = Map.copyOf(allModes);
     checkPositive(defaultTimeToLive, "defaultTimeToLive");
     checkPositive(jwksTimeToLive, "jwksTimeToLive");
+    checkPositive(metadataTimeToLive, "metadataTimeToLive");
     checkPositive(refreshPeriod, "refreshPeriod");
     checkPositive(retryDelay, "retryDelay");
     if (!(refreshFactor > 0 && refreshFactor <= 1)) {
@@ -115,6 +122,7 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationE
     this.modes = allModesCopy;
     this.defaultTimeToLive = defaultTimeToLive;
     this.jwksTimeToLive = jwksTimeToLive;
+    this.metadataTimeToLive = metadataTimeToLive;
     this.refreshFactor = refreshFactor;
     this.refreshPeriod = refreshPeriod;
     this.retryDelay = retryDelay;
@@ -127,8 +135,8 @@ public record CacheSettings(@Nullable CacheStore store, @NonNull Map<FederationE
    * @return the settings
    */
   public static @NonNull CacheSettings none() {
-    return new CacheSettings(null, Map.of(), DEFAULT_TIME_TO_LIVE, DEFAULT_JWKS_TIME_TO_LIVE, DEFAULT_REFRESH_FACTOR,
-        DEFAULT_REFRESH_PERIOD, DEFAULT_RETRY_DELAY, null);
+    return new CacheSettings(null, Map.of(), DEFAULT_TIME_TO_LIVE, DEFAULT_JWKS_TIME_TO_LIVE,
+        DEFAULT_METADATA_TIME_TO_LIVE, DEFAULT_REFRESH_FACTOR, DEFAULT_REFRESH_PERIOD, DEFAULT_RETRY_DELAY, null);
   }
 
   /**
