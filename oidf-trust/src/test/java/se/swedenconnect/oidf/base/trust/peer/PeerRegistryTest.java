@@ -201,14 +201,14 @@ class PeerRegistryTest {
     assertThat(validated).hasSize(2);
 
     fetcher.plain.put(jwksUri, new JWKSet(TestJwksFetcher.key("s-3")));
-    final PeerJobResult renewed = registry.renewStaticKeys();
+    final PeerJobResult renewed = registry.renewStaticPeers();
     assertThat(renewed.getProcessed()).isEqualTo(1);
     assertThat(renewed.getChanged()).isEqualTo(1);
     assertThat(renewed.getFailed()).isZero();
     assertThat(Objects.requireNonNull(TestPeers.nonNull(registry.get(id(STATIC))).getKeys()).hasKey("s-3")).isTrue();
 
     fetcher.plain.clear();
-    final PeerJobResult notRenewed = registry.renewStaticKeys();
+    final PeerJobResult notRenewed = registry.renewStaticPeers();
     assertThat(notRenewed.getFailed()).isEqualTo(1);
     final PeerRecord<Void> kept = TestPeers.nonNull(registry.get(id(STATIC)));
     assertThat(kept.getState()).isEqualTo(PeerState.VALID);
@@ -226,7 +226,8 @@ class PeerRegistryTest {
                 rp(Map.of("signed_jwks_uri", LEAF + "/jwks.jose", "jwks", jwks)), Set.of(), null),
             PeerRecord.valid(id(TA), "static", TestPeers.metadata("No keys"), Set.of(), null),
             PeerRecord.valid(id(RESOLVER), "static",
-                rp(Map.of("signed_jwks_uri", RESOLVER + "/jwks.jose", "jwks_uri", RESOLVER + "/jwks.json")), Set.of(), null)),
+                rp(Map.of("signed_jwks_uri", RESOLVER + "/jwks.jose", "jwks_uri", RESOLVER + "/jwks.json")), Set.of(),
+                null)),
         fetcher.resolver(), null);
     fetcher.plain.put(URI.create(RESOLVER + "/jwks.json"), new JWKSet(TestJwksFetcher.key("im-1")));
 
@@ -245,7 +246,71 @@ class PeerRegistryTest {
     assertThat(noKeys.getKeys()).isNull();
     assertThat(source.refreshKeys(id(TA), "x")).isSameAs(noKeys);
     assertThat(source.refreshKeys(id("https://unknown.example.com"), "x")).isNull();
-    assertThat(source.renewKeys().getProcessed()).isEqualTo(2);
+    assertThat(source.renew().getProcessed()).isEqualTo(2);
+  }
+
+  @Test
+  void staticMetadataUri() {
+    final EntityType op = EntityType.OPENID_PROVIDER;
+    final TestJwksFetcher fetcher = new TestJwksFetcher();
+    final URI uri = URI.create(STATIC + "/.well-known/openid-configuration");
+    final URI jwksUri = URI.create(STATIC + "/jwks.json");
+    final List<EntityID> validated = new ArrayList<>();
+    final StaticPeerSource<Void> source = new StaticPeerSource<>("static", op, List.of(), Map.of(id(STATIC), uri),
+        fetcher.resolver(), fetcher, (candidate, previous) -> {
+          validated.add(candidate.getEntityId());
+          return PeerValidation.valid(null);
+        });
+    assertThat(fetcher.calls).isEmpty();
+
+    final PeerRecord<Void> unavailable = TestPeers.nonNull(source.get(id(STATIC)));
+    assertThat(unavailable.getState()).isEqualTo(PeerState.INVALID);
+    assertThat(unavailable.getReason()).contains("could not be obtained");
+    assertThat(source.renew().getProcessed()).isEqualTo(1);
+
+    fetcher.metadata.put(uri, Map.of("issuer", "https://other.example.com", "jwks_uri", jwksUri.toString()));
+    final PeerRecord<Void> otherIssuer = TestPeers.nonNull(source.get(id(STATIC)));
+    assertThat(otherIssuer.getState()).isEqualTo(PeerState.INVALID);
+    assertThat(otherIssuer.getReason()).contains("issuer");
+    assertThat(validated).isEmpty();
+
+    fetcher.plain.put(jwksUri, new JWKSet(TestJwksFetcher.key("op-1")));
+    fetcher.metadata.put(uri, Map.of("issuer", STATIC, "jwks_uri", jwksUri.toString(),
+        "signed_jwks_uri", STATIC + "/jwks.jose"));
+    final PeerRecord<Void> peer = TestPeers.nonNull(source.get(id(STATIC)));
+    assertThat(peer.getState()).isEqualTo(PeerState.VALID);
+    assertThat(Objects.requireNonNull(peer.getKeys()).hasKey("op-1")).isTrue();
+    assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(op)).containsEntry("issuer", STATIC)
+        .containsKey("jwks").doesNotContainKeys("jwks_uri", "signed_jwks_uri");
+    assertThat(source.get(id(STATIC))).isSameAs(peer);
+    assertThat(validated).hasSize(1);
+
+    fetcher.metadata.put(uri, Map.of("issuer", STATIC, "jwks_uri", jwksUri.toString(), "scopes_supported",
+        List.of("openid")));
+    final PeerJobResult renewed = source.renew();
+    assertThat(renewed.getJob()).isEqualTo(StaticPeerSource.RENEWAL);
+    assertThat(renewed.getProcessed()).isEqualTo(1);
+    assertThat(renewed.getChanged()).isEqualTo(1);
+    assertThat(renewed.getFailed()).isZero();
+    assertThat(Objects.requireNonNull(TestPeers.nonNull(source.get(id(STATIC))).getMetadata()).getMetadata(op))
+        .containsKey("scopes_supported");
+    assertThat(source.renew().getChanged()).isZero();
+
+    fetcher.metadata.clear();
+    final PeerJobResult notRenewed = source.renew();
+    assertThat(notRenewed.getFailed()).isEqualTo(1);
+    final PeerRecord<Void> kept = TestPeers.nonNull(source.get(id(STATIC)));
+    assertThat(kept.getState()).isEqualTo(PeerState.VALID);
+    assertThat(Objects.requireNonNull(kept.getMetadata()).getMetadata(op)).containsKey("scopes_supported");
+
+    assertThatThrownBy(() -> new StaticPeerSource<Void>("static", op, List.of(), Map.of(id(STATIC), uri),
+        fetcher.resolver(), null, null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new StaticPeerSource<Void>("static", op,
+        List.of(PeerRecord.valid(id(STATIC), "static", TestPeers.metadata("Static"), Set.of(), null)),
+        Map.of(id(STATIC), uri), fetcher.resolver(), fetcher, null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new StaticPeerSource<Void>("static", op, List.of(),
+        Map.of(new EntityID(STATIC + "?a=b"), uri), fetcher.resolver(), fetcher, null))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

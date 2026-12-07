@@ -43,7 +43,7 @@ A valid or invalid federation peer also holds what was downloaded: the trust cha
 The registry asks its sources in order, and the first source that knows a peer wins. A source that gives a not-found record does not know the peer, so the next source is asked. Listing all peers gives the union of the sources with the same precedence.
 
 - [FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSource.java) – Peers resolved in the federation, kept in a peer store.
-- [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation. Nothing is fetched when the source is created; the keys of a configured peer are resolved, and the validator runs, when the peer is read for the first time.
+- [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation. A peer is given with its metadata, or by a URL where its metadata is published, for example the discovery document of an OpenID Provider; the `issuer` of fetched metadata must be the peer's entity identifier. Nothing is fetched when the source is created; the metadata given by a URL is fetched, the keys of a configured peer are resolved, and the validator runs, when the peer is read for the first time.
 - Your own – Implement [PeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerSource.java), for example on a database.
 
 ## Federation Peers
@@ -94,7 +94,7 @@ JWKSet keys = peer.getKeys().getKeys();
 
 The keys of a federation peer are resolved each time the peer is resolved or renewed, and the cache of the federation client decides when they are fetched again. A `signed_jwks_uri` is verified with the Federation Entity Keys of the peer's Entity Configuration. If the keys cannot be obtained, the keys held before are kept, as long as the metadata still publishes them at the same URL. Otherwise the peer is invalid and is checked again after the retry delay.
 
-A configured peer has no Federation Entity Keys, so its `signed_jwks_uri` cannot be verified. If its metadata also has a `jwks` or a `jwks_uri`, that is used. Otherwise the peer is invalid. The keys of a configured peer are resolved when it is read for the first time. If that fails, the peer is invalid and the next read tries again.
+A configured peer has no Federation Entity Keys, so its `signed_jwks_uri` cannot be verified. If its metadata also has a `jwks` or a `jwks_uri`, that is used. Otherwise the peer is invalid. The keys of a configured peer are resolved when it is read for the first time. If that fails, or the metadata given by a URL cannot be obtained, the peer is invalid and the next read tries again.
 
 When a token names a `kid` that is not among the keys, `refreshKeys` gets them again and gives the new record. It does not fetch sooner than a minimum time after the keys were obtained, so tokens with made-up key identifiers cannot make the application fetch again and again.
 
@@ -137,7 +137,7 @@ void renew() {
 
 Each job runs on one node at a time, under the lock of the peer store, and returns a result with counts. A job that finds the lock held by another node returns at once. `getLatestRuns()` gives the result and time of each job's latest run on the node, for monitoring.
 
-The configured peers are not part of these jobs. `renewStaticKeys` of the registry resolves the keys of the configured peers that have been read again, through the client cache, and runs the validator again. The application schedules it, for example next to `renew`. Each node holds its own configured peers, so it runs on every node.
+The configured peers are not part of these jobs. `renewStaticPeers` of the registry fetches the metadata given by a URL and resolves the keys of the configured peers that have been read again, through the client cache, and runs the validator again. Metadata and keys that cannot be obtained are kept. The application schedules it, for example next to `renew`. Each node holds its own configured peers, so it runs on every node.
 
 ## Peer Stores
 

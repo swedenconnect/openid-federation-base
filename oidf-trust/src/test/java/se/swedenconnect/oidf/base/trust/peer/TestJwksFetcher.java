@@ -27,6 +27,7 @@ import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.client.CacheMode;
 import se.swedenconnect.oidf.base.client.JwksFetcher;
+import se.swedenconnect.oidf.base.client.MetadataFetcher;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.model.SignedJwksJwt;
 
@@ -39,18 +40,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import static se.swedenconnect.oidf.base.trust.TestFederation.CLOCK;
 
 /**
- * A {@link JwksFetcher} for the tests of the peer registry, which gives the JWK Sets put into it and fails for other
- * URLs.
+ * A {@link JwksFetcher} and {@link MetadataFetcher} for the tests of the peer registry, which gives the JWK Sets and
+ * metadata put into it and fails for other URLs.
  *
  * @author Martin Lindström
  */
-public final class TestJwksFetcher implements JwksFetcher {
+public final class TestJwksFetcher implements JwksFetcher, MetadataFetcher {
 
   /** The JWK Sets at {@code jwks_uri} URLs. */
   public final Map<URI, JWKSet> plain = new ConcurrentHashMap<>();
 
   /** The signed JWK Sets at {@code signed_jwks_uri} URLs. */
   public final Map<URI, SignedJwksJwt> signed = new ConcurrentHashMap<>();
+
+  /** The metadata at metadata URLs. */
+  public final Map<URI, Map<String, Object>> metadata = new ConcurrentHashMap<>();
 
   /** The calls made, as the URL and the cache mode. */
   public final List<String> calls = new ArrayList<>();
@@ -108,6 +112,17 @@ public final class TestJwksFetcher implements JwksFetcher {
       throw new FederationFetchException(FetchError.connectionError("down"));
     }
     return jwks;
+  }
+
+  @Override
+  public synchronized @NonNull Map<String, Object> metadata(final @NonNull URI uri, final @Nullable CacheMode cacheMode)
+      throws FederationFetchException {
+    this.calls.add(uri + " " + cacheMode);
+    final Map<String, Object> document = this.metadata.get(uri);
+    if (document == null) {
+      throw new FederationFetchException(FetchError.connectionError("down"));
+    }
+    return document;
   }
 
 }

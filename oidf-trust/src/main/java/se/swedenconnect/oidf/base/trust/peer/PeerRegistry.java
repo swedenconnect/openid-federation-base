@@ -53,7 +53,7 @@ import java.util.function.UnaryOperator;
  * The keys of the peers' Entity Type are resolved by the federation source and the sources of configured peers, and
  * are in the effective metadata as its {@code jwks}. When a token names a key identifier that is not among the keys,
  * {@link #refreshKeys(EntityID, String)} gets them again. The federation peers' keys are renewed with the peers, and
- * {@link #renewStaticKeys()} renews those of the configured peers.
+ * {@link #renewStaticPeers()} renews those of the configured peers.
  * </p>
  *
  * @param <D> the type of the application's data
@@ -230,24 +230,24 @@ public class PeerRegistry<D> {
   }
 
   /**
-   * Renews the keys of the configured peers, see {@link StaticPeerSource#renewKeys()}. The application schedules it,
-   * for example next to the renewal of the federation peers.
+   * Renews the configured peers: their metadata given by a URL and their keys, see {@link StaticPeerSource#renew()}.
+   * The application schedules it, for example next to the renewal of the federation peers.
    *
    * @return the result of all sources of configured peers together
    */
-  public @NonNull PeerJobResult renewStaticKeys() {
+  public @NonNull PeerJobResult renewStaticPeers() {
     int processed = 0;
     int changed = 0;
     int failed = 0;
     for (final PeerSource<D> source : this.sources) {
       if (source instanceof final StaticPeerSource<D> configured) {
-        final PeerJobResult result = configured.renewKeys();
+        final PeerJobResult result = configured.renew();
         processed += result.getProcessed();
         changed += result.getChanged();
         failed += result.getFailed();
       }
     }
-    return new PeerJobResult(StaticPeerSource.KEY_RENEWAL, true, true, processed, changed, 0, failed);
+    return new PeerJobResult(StaticPeerSource.RENEWAL, true, true, processed, changed, 0, failed);
   }
 
   /**
