@@ -54,7 +54,7 @@ A caller that already has the subject's Entity Configuration, for example becaus
 
 ### Limits and constraints
 
-`withMaxPathLength` sets the maximum number of Intermediates between the subject and the Trust Anchor, 5 by default. It is counted as `max_path_length` in Section 6.2.1.
+`withMaxPathLength` sets the maximum number of Intermediates between the subject and the Trust Anchor. There is no limit by default, since the maximum number of requests already bounds the work of a build and an entity already in a path is never followed again. It is counted as `max_path_length` in Section 6.2.1.
 
 `withMaxRequests` sets the maximum number of calls to the federation client in one build, 1000 by default. Calls answered from the cache count too. When the limit is reached, the build stops and returns the chains found so far, with `isRequestLimitReached()` set.
 
