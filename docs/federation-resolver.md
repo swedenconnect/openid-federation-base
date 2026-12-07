@@ -41,9 +41,9 @@ The keys of a resolver are found in this order:
 
 Keys from a trust chain are trusted until the chain expires, after which a new chain is built, so that a key that the federation removes stops being trusted.
 
-When a response is signed with a key that is not known, the resolver may have new keys. For configured keys and trusted entities, the resolver's Entity Configuration is fetched, checked with the known keys, and the new keys are taken from it, as in a key rollover (Section 11.2). Otherwise a new trust chain is built. A key that is still not known is logged at WARN, and the response is rejected.
+When a response is signed with a key that is not known, the resolver may have new keys. For configured keys and trusted entities, the resolver's Entity Configuration is fetched, checked with the known keys, and the new keys are taken from it, as in a key rollover (Section 11.2). Otherwise a new trust chain is built. A key that is still not known makes the response rejected, which is logged at WARN.
 
-`loadKeys` obtains the keys of a resolver right away, instead of at its first response, for example when the application starts.
+`loadKeys` obtains the keys of a resolver right away, instead of at its first response, for example when the application starts. `getFoundKeys()` gives the keys found for each resolver, beyond its configured or trusted keys, with where they came from, for monitoring.
 
 Changed keys, rejected responses and failed calls to the resolver are published as events to the listeners given to the `ResolverTrustManager`, see [Events](events.html).
 

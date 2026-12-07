@@ -135,7 +135,7 @@ void renew() {
 }
 ```
 
-Each job runs on one node at a time, under the lock of the peer store, and returns a result with counts. A job that finds the lock held by another node returns at once.
+Each job runs on one node at a time, under the lock of the peer store, and returns a result with counts. A job that finds the lock held by another node returns at once. `getLatestRuns()` gives the result and time of each job's latest run on the node, for monitoring.
 
 The configured peers are not part of these jobs. `renewStaticKeys` of the registry resolves the keys of the configured peers that have been read again, through the client cache, and runs the validator again. The application schedules it, for example next to `renew`. Each node holds its own configured peers, so it runs on every node.
 

@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -91,6 +92,9 @@ public class FederationPeerJobs<D> {
   /** The lease time of the job lock. */
   private final Duration leaseTime;
 
+  /** The latest run of each job that ran on this node, by job name. */
+  private final Map<String, LatestRun> latestRuns = new ConcurrentHashMap<>();
+
   /** The clock settings. */
   private final ClockSettings clockSettings;
 
@@ -120,6 +124,16 @@ public class FederationPeerJobs<D> {
       throw new IllegalArgumentException("leaseTime must be positive");
     }
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
+  }
+
+  /**
+   * Gets the latest run of each job that has run on this node, for monitoring. A job that did not run because another
+   * node held its lock is not counted.
+   *
+   * @return the latest runs, by job name
+   */
+  public @NonNull Map<String, LatestRun> getLatestRuns() {
+    return Map.copyOf(this.latestRuns);
   }
 
   /**
@@ -397,6 +411,7 @@ public class FederationPeerJobs<D> {
       this.source.getStore().flush();
       final PeerJobResult result = new PeerJobResult(job, true, complete && !run.lost, run.processed, run.changed,
           run.removed, run.failed);
+      this.latestRuns.put(job, new LatestRun(result, this.clockSettings.now()));
       log.debug("The {} job of the peer registry ({}) is done: {}", job, this.source.getEntityType().getValue(),
           result);
       return result;
@@ -426,6 +441,15 @@ public class FederationPeerJobs<D> {
     path.add(chain.getTrustAnchor());
     path.addAll(chain.getIntermediates().reversed());
     return path;
+  }
+
+  /**
+   * The latest run of a job.
+   *
+   * @param result the result
+   * @param time when the run finished
+   */
+  public record LatestRun(@NonNull PeerJobResult result, @NonNull Instant time) {
   }
 
   /**

@@ -113,8 +113,12 @@ class FederationPeerJobsTest {
     this.source.get(id(LEAF));
     this.source.get(id(UNKNOWN));
     final FederationPeerJobs<Void> jobs = this.jobs(null);
+    assertThat(jobs.getLatestRuns()).isEmpty();
 
     final PeerJobResult first = jobs.renew();
+    assertThat(jobs.getLatestRuns()).containsOnlyKeys(FederationPeerJobs.RENEWAL);
+    assertThat(jobs.getLatestRuns().get(FederationPeerJobs.RENEWAL).result()).isSameAs(first);
+    assertThat(jobs.getLatestRuns().get(FederationPeerJobs.RENEWAL).time()).isEqualTo(NOW);
     assertThat(first.isRun()).isTrue();
     assertThat(first.getJob()).isEqualTo(FederationPeerJobs.RENEWAL);
     assertThat(first.isComplete()).isTrue();
@@ -154,6 +158,7 @@ class FederationPeerJobsTest {
     final PeerJobResult result = jobs.renew();
     assertThat(result.isRun()).isFalse();
     assertThat(result.isComplete()).isFalse();
+    assertThat(jobs.getLatestRuns()).isEmpty();
     lease.close();
     assertThat(jobs.renew().isRun()).isTrue();
   }

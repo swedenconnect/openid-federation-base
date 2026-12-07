@@ -108,7 +108,7 @@ public class ResolverTrustManager {
   private final Map<EntityID, TrustedEntity> configured;
 
   /** The keys found for each resolver, beyond the configured and trusted ones. */
-  private final Map<EntityID, FoundKeys> found = new ConcurrentHashMap<>();
+  private final Map<EntityID, ResolverKeys> found = new ConcurrentHashMap<>();
 
   /** The listeners. */
   private final FederationListeners listeners;
@@ -228,7 +228,8 @@ public class ResolverTrustManager {
    */
   private void store(final @NonNull EntityID resolver, final @NonNull FoundKeys keys,
       final ResolverKeysChangedEvent.@NonNull Source source) {
-    final FoundKeys previous = this.found.put(resolver, keys);
+    final ResolverKeys previous =
+        this.found.put(resolver, new ResolverKeys(keys.keys(), keys.expirationTime(), source));
     final Set<String> previousKeyIds = previous != null ? keyIds(previous.keys()) : Set.of();
     final Set<String> keyIds = keyIds(keys.keys());
     if (!previousKeyIds.equals(keyIds)) {
@@ -250,6 +251,16 @@ public class ResolverTrustManager {
         .map(JWK::getKeyID)
         .filter(Objects::nonNull)
         .collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  /**
+   * Gets the keys found for each resolver beyond its configured or trusted keys, for monitoring. They may have
+   * expired; expired keys are found again when they are needed.
+   *
+   * @return the found keys by resolver
+   */
+  public @NonNull Map<EntityID, ResolverKeys> getFoundKeys() {
+    return Map.copyOf(this.found);
   }
 
   /**
@@ -280,7 +291,7 @@ public class ResolverTrustManager {
    */
   private @Nullable JWKSet knownKeys(final @NonNull EntityID resolver, final @NonNull EntityTrust entityTrust) {
     final JWKSet anchor = this.anchorKeys(resolver, entityTrust);
-    final FoundKeys foundKeys = this.found.get(resolver);
+    final ResolverKeys foundKeys = this.found.get(resolver);
     final JWKSet current = foundKeys != null && !this.clockSettings.isExpired(foundKeys.expirationTime())
         ? foundKeys.keys()
         : null;
@@ -349,7 +360,7 @@ public class ResolverTrustManager {
    * @return the keys, or {@code null}
    */
   private @Nullable JWKSet validChainKeys(final @NonNull EntityID resolver) {
-    final FoundKeys foundKeys = this.found.get(resolver);
+    final ResolverKeys foundKeys = this.found.get(resolver);
     return foundKeys != null && !this.clockSettings.isExpired(foundKeys.expirationTime()) ? foundKeys.keys() : null;
   }
 
@@ -459,6 +470,17 @@ public class ResolverTrustManager {
     final List<JWK> keys = new ArrayList<>(first.getKeys());
     second.getKeys().stream().filter(key -> first.getKeyByKeyId(key.getKeyID()) == null).forEach(keys::add);
     return new JWKSet(keys);
+  }
+
+  /**
+   * Keys found for a resolver, with where they came from.
+   *
+   * @param keys the keys
+   * @param expirationTime when the statement or chain they come from expires
+   * @param source how the keys were obtained
+   */
+  public record ResolverKeys(@NonNull JWKSet keys, @NonNull Instant expirationTime,
+      ResolverKeysChangedEvent.@NonNull Source source) {
   }
 
   /**
