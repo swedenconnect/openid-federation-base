@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
-import se.swedenconnect.oidf.base.publish.EntityConfigurationTemplate;
 import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.TrustMarkBuilder;
 import se.swedenconnect.oidf.base.cache.MutableClock;
@@ -76,7 +75,7 @@ class EntityConfigurationEndpointTest {
   @Test
   void servesEntityConfigurations() throws Exception {
     final EntityConfigurationEndpoint endpoint =
-        new EntityConfigurationEndpoint(List.of(this.rp, this.op), null, null, this.clockSettings);
+        new EntityConfigurationEndpoint(List.of(this.rp, this.op), null, null, null, this.clockSettings);
 
     final EntityConfigurationResponse response = endpoint.handle("GET", "/.well-known/openid-federation");
     assertThat(response).isNotNull();
@@ -118,7 +117,7 @@ class EntityConfigurationEndpointTest {
   void configuredPathAndNoStore() {
     final EntityConfigurationEndpoint endpoint = new EntityConfigurationEndpoint(List.of(this.rp, this.op),
         Map.of(OP, "/proxied/op/.well-known/openid-federation"),
-        EntityConfigurationEndpoint.CacheControlConfiguration.noStore(), this.clockSettings);
+        EntityConfigurationEndpoint.CacheControlConfiguration.noStore(), null, this.clockSettings);
     assertThat(endpoint.handle("GET", "/op/.well-known/openid-federation")).isNull();
     final EntityConfigurationResponse response = endpoint.handle("GET", "/proxied/op/.well-known/openid-federation");
     assertThat(response).isNotNull();
@@ -129,12 +128,13 @@ class EntityConfigurationEndpointTest {
   @Test
   void fixedMaxAge() {
     final EntityConfigurationEndpoint endpoint = new EntityConfigurationEndpoint(List.of(this.rp), null,
-        EntityConfigurationEndpoint.CacheControlConfiguration.maxAge(Duration.ofHours(1)), this.clockSettings);
+        EntityConfigurationEndpoint.CacheControlConfiguration.maxAge(Duration.ofHours(1)), null, this.clockSettings);
     assertThat(Objects.requireNonNull(endpoint.handle("GET", "/.well-known/openid-federation")).headers())
         .containsEntry("Cache-Control", "max-age=3600");
 
     final EntityConfigurationEndpoint longer = new EntityConfigurationEndpoint(List.of(this.rp), null,
-        EntityConfigurationEndpoint.CacheControlConfiguration.maxAge(Duration.ofDays(30)), this.clockSettings);
+        EntityConfigurationEndpoint.CacheControlConfiguration.maxAge(Duration.ofDays(30)), null,
+        this.clockSettings);
     assertThat(Objects.requireNonNull(longer.handle("GET", "/.well-known/openid-federation")).headers())
         .containsEntry("Cache-Control", "max-age=604800");
 
@@ -158,9 +158,24 @@ class EntityConfigurationEndpointTest {
         .clockSettings(this.clockSettings)
         .build();
     final EntityConfigurationEndpoint endpoint =
-        new EntityConfigurationEndpoint(List.of(provider), null, null, this.clockSettings);
+        new EntityConfigurationEndpoint(List.of(provider), null, null, null, this.clockSettings);
     assertThat(Objects.requireNonNull(endpoint.handle("GET", "/.well-known/openid-federation")).headers())
         .containsEntry("Cache-Control", "max-age=7200");
+  }
+
+  @Test
+  void cacheControlPerEntity() {
+    final EntityConfigurationEndpoint endpoint = new EntityConfigurationEndpoint(List.of(this.rp, this.op), null,
+        EntityConfigurationEndpoint.CacheControlConfiguration.noStore(),
+        Map.of(OP, EntityConfigurationEndpoint.CacheControlConfiguration.maxAge(Duration.ofHours(1))),
+        this.clockSettings);
+    assertThat(Objects.requireNonNull(endpoint.handle("GET", "/.well-known/openid-federation")).headers())
+        .containsEntry("Cache-Control", "no-store");
+    assertThat(Objects.requireNonNull(endpoint.handle("GET", "/op/.well-known/openid-federation")).headers())
+        .containsEntry("Cache-Control", "max-age=3600");
+    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), null, null,
+        Map.of(OP, EntityConfigurationEndpoint.CacheControlConfiguration.noStore()), null))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no provider");
   }
 
   @Test
@@ -183,13 +198,14 @@ class EntityConfigurationEndpointTest {
     assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp, this.provider(RP, ec("rp-2")))))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("same path");
     assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp, this.op),
-        Map.of(OP, "/.well-known/openid-federation"), null, null))
+        Map.of(OP, "/.well-known/openid-federation"), null, null, null))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("same path");
-    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), Map.of(OP, "/op"), null, null))
+    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), Map.of(OP, "/op"), null, null, null))
         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no provider");
-    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), Map.of(RP, "rp"), null, null))
+    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), Map.of(RP, "rp"), null, null, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), Map.of(RP, "/rp?x=1"), null, null))
+    assertThatThrownBy(() -> new EntityConfigurationEndpoint(List.of(this.rp), Map.of(RP, "/rp?x=1"), null, null,
+        null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

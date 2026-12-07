@@ -65,6 +65,8 @@ import java.util.stream.Collectors;
  * <p>
  * Nothing happens between calls. {@link #get()} and {@link #refresh()} do the work that is due, so the Entity
  * Configuration is kept current by the requests to the endpoint, or by a scheduler that calls {@link #refresh()}.
+ * {@link #renew()} fetches the trust marks and signs again before it returns, even if nothing is due, for example on
+ * an operator's request. {@link #getStatus()} gives the state for monitoring.
  * </p>
  * <p>
  * Planned key rotation follows the keys: a new key that will sign later is published in {@code jwks} at once, and
@@ -90,7 +92,7 @@ public class EntityConfigurationProvider {
   public static final Duration DEFAULT_LIFETIME = Duration.ofDays(7);
 
   /** The default factor of the lifetime after which the Entity Configuration is signed again, 0.5. */
-  public static final double DEFAULT_SIGN_AGAIN_FACTOR = 0.5;
+  public static final double DEFAULT_RENEWAL_FACTOR = 0.5;
 
   /** The default time before a failed trust mark fetch is retried, 5 minutes. */
   public static final Duration DEFAULT_TRUST_MARK_RETRY_INTERVAL = Duration.ofMinutes(5);
@@ -104,11 +106,11 @@ public class EntityConfigurationProvider {
   /** The lifetime of a signed Entity Configuration. */
   private final Duration lifetime;
 
-  /** The time after {@code iat} when the Entity Configuration is signed again. */
-  private final Duration signAgainAfter;
+  /** The time after {@code iat} when the Entity Configuration is renewed (signed again). */
+  private final Duration renewalAfter;
 
   /** The trust marks. */
-  private final List<TrustMarkState> trustMarks;
+  private final List<TrustMarkHolder> trustMarks;
 
   /** The time before a failed trust mark fetch is retried. */
   private final Duration trustMarkRetryInterval;
@@ -138,7 +140,10 @@ public class EntityConfigurationProvider {
   private volatile @Nullable Signed current;
 
   /** The failure of the latest signing, or {@code null} if it succeeded. Guarded by the lock. */
-  private @Nullable FederationSigningException signingError;
+  private volatile @Nullable FederationSigningException signingError;
+
+  /** When the latest signing failed, or {@code null} if it succeeded. */
+  private volatile @Nullable Instant signingErrorTime;
 
   /**
    * Constructor.
@@ -146,11 +151,11 @@ public class EntityConfigurationProvider {
    * @param template the content of the Entity Configuration
    * @param keys the entity's Federation Entity Keys
    * @param lifetime the lifetime of a signed Entity Configuration, or {@code null} for {@link #DEFAULT_LIFETIME}
-   * @param signAgainInterval the time after {@code iat} when the Entity Configuration is signed again, or
+   * @param renewalInterval the time after {@code iat} when the Entity Configuration is signed again, or
    *     {@code null}
-   * @param signAgainFactor the factor of the lifetime, greater than 0 and less than 1, after {@code iat} when the
+   * @param renewalFactor the factor of the lifetime, greater than 0 and less than 1, after {@code iat} when the
    *     Entity Configuration is signed again, or {@code null}; if both this and the interval are given, the earlier
-   *     time applies, and if neither is given, {@link #DEFAULT_SIGN_AGAIN_FACTOR} is used
+   *     time applies, and if neither is given, {@link #DEFAULT_RENEWAL_FACTOR} is used
    * @param trustMarks the trust marks to fetch and include, or {@code null} for none
    * @param trustMarkRetryInterval the time before a failed trust mark fetch is retried, or {@code null} for
    *     {@link #DEFAULT_TRUST_MARK_RETRY_INTERVAL}
@@ -163,7 +168,7 @@ public class EntityConfigurationProvider {
    */
   public EntityConfigurationProvider(final @NonNull EntityConfigurationTemplate template,
       final @NonNull FederationEntityKeys keys, final @Nullable Duration lifetime,
-      final @Nullable Duration signAgainInterval, final @Nullable Double signAgainFactor,
+      final @Nullable Duration renewalInterval, final @Nullable Double renewalFactor,
       final @Nullable List<EntityConfigurationTrustMark> trustMarks, final @Nullable Duration trustMarkRetryInterval,
       final @Nullable FederationClient client, final @Nullable FederationListeners listeners,
       final @Nullable ClockSettings clockSettings) {
@@ -171,15 +176,15 @@ public class EntityConfigurationProvider {
     this.keys = Objects.requireNonNull(keys, "keys must not be null");
     this.entityId = template.getEntityId();
     this.lifetime = lifetime != null ? positive(lifetime, "lifetime") : DEFAULT_LIFETIME;
-    if (signAgainFactor != null && !(signAgainFactor > 0 && signAgainFactor < 1)) {
-      throw new IllegalArgumentException("signAgainFactor must be greater than 0 and less than 1");
+    if (renewalFactor != null && !(renewalFactor > 0 && renewalFactor < 1)) {
+      throw new IllegalArgumentException("renewalFactor must be greater than 0 and less than 1");
     }
-    final Duration byFactor = signAgainFactor != null || signAgainInterval == null
-        ? multiply(this.lifetime, signAgainFactor != null ? signAgainFactor : DEFAULT_SIGN_AGAIN_FACTOR)
+    final Duration byFactor = renewalFactor != null || renewalInterval == null
+        ? multiply(this.lifetime, renewalFactor != null ? renewalFactor : DEFAULT_RENEWAL_FACTOR)
         : null;
-    final Duration byInterval = signAgainInterval != null ? positive(signAgainInterval, "signAgainInterval") : null;
-    this.signAgainAfter = earliest(byInterval, byFactor);
-    this.trustMarks = trustMarks != null ? trustMarks.stream().map(TrustMarkState::new).toList() : List.of();
+    final Duration byInterval = renewalInterval != null ? positive(renewalInterval, "renewalInterval") : null;
+    this.renewalAfter = earliest(byInterval, byFactor);
+    this.trustMarks = trustMarks != null ? trustMarks.stream().map(TrustMarkHolder::new).toList() : List.of();
     if (this.trustMarks.stream().map(t -> List.of(t.entry.issuer(), t.entry.trustMarkType())).distinct().count()
         != this.trustMarks.size()) {
       throw new IllegalArgumentException("A trust mark type is given twice for the same issuer");
@@ -229,7 +234,7 @@ public class EntityConfigurationProvider {
     if (signed != null && signed.isValid(this.now())) {
       if (this.isDue(this.now(), signed) && this.lock.tryLock()) {
         try {
-          this.doWork(this.now());
+          this.doWork(this.now(), false);
         }
         finally {
           this.lock.unlock();
@@ -242,14 +247,15 @@ public class EntityConfigurationProvider {
       final Instant now = this.now();
       Signed latest = this.current;
       if (latest == null || !latest.isValid(now) || this.isDue(now, latest)) {
-        this.doWork(now);
+        this.doWork(now, false);
         latest = this.current;
       }
       if (latest != null && latest.isValid(now)) {
         return latest.jwt();
       }
-      throw this.signingError != null
-          ? this.signingError
+      final FederationSigningException error = this.signingError;
+      throw error != null
+          ? error
           : new FederationSigningException("No valid Entity Configuration for " + this.entityId);
     }
     finally {
@@ -269,12 +275,49 @@ public class EntityConfigurationProvider {
       final Instant now = this.now();
       final Signed signed = this.current;
       if (signed == null || !signed.isValid(now) || this.isDue(now, signed)) {
-        this.doWork(now);
+        this.doWork(now, false);
       }
     }
     finally {
       this.lock.unlock();
     }
+  }
+
+  /**
+   * Renews the Entity Configuration: fetches all trust marks again from their issuers and signs the Entity
+   * Configuration again before it returns, even if nothing is due. A trust mark that cannot be fetched is handled as in
+   * {@link #refresh()}: the current one is kept while it is valid. Waits if another thread is doing the work. Failures
+   * are logged and published as events.
+   */
+  public void renew() {
+    this.lock.lock();
+    try {
+      log.debug("Renewing the Entity Configuration of {} on request", this.entityId);
+      for (final TrustMarkHolder holder : this.trustMarks) {
+        holder.nextFetch = null;
+      }
+      this.doWork(this.now(), true);
+    }
+    finally {
+      this.lock.unlock();
+    }
+  }
+
+  /**
+   * Gets the status of the provider, for monitoring: the current Entity Configuration, the latest signing failure and
+   * the state of each trust mark.
+   *
+   * @return the status
+   */
+  public @NonNull Status getStatus() {
+    final Signed signed = this.current;
+    final FederationSigningException error = this.signingError;
+    return new Status(signed != null ? signed.jwt() : null, error != null ? error.getMessage() : null,
+        this.signingErrorTime,
+        this.trustMarks.stream()
+            .map(h -> new TrustMarkState(h.entry.issuer(), h.entry.trustMarkType(), h.trustMark, h.lastFetched,
+                h.lastFailure, h.lastFailureTime, h.nextFetch))
+            .toList());
   }
 
   /**
@@ -315,11 +358,13 @@ public class EntityConfigurationProvider {
 
   /**
    * Does the work that is due: fetches the trust marks that are due, and signs the Entity Configuration again if
-   * there is a reason to. A signing failure is recorded for {@link #get()}. Called with the lock held.
+   * there is a reason to, or if the renewal is requested. A signing failure is recorded for {@link #get()}. Called
+   * with the lock held.
    *
    * @param now the current time
+   * @param requested whether the renewal is requested, so that the Entity Configuration is signed again in any case
    */
-  private void doWork(final @NonNull Instant now) {
+  private void doWork(final @NonNull Instant now, final boolean requested) {
     this.updateTrustMarks(now);
 
     final Signed signed = this.current;
@@ -329,6 +374,9 @@ public class EntityConfigurationProvider {
     final Set<Reason> reasons = signed != null
         ? this.signingReasons(now, signed, template, keys, trustMarks)
         : EnumSet.of(Reason.FIRST_SIGNING);
+    if (requested) {
+      reasons.add(Reason.RENEWAL_REQUESTED);
+    }
     if (reasons.isEmpty()) {
       log.trace("Nothing to sign again for the Entity Configuration of {}", this.entityId);
       return;
@@ -364,14 +412,16 @@ public class EntityConfigurationProvider {
           ? fse
           : new FederationSigningException("Failed to sign the Entity Configuration of %s: %s"
               .formatted(this.entityId, e.getMessage()), e);
+      this.signingErrorTime = now;
       return;
     }
     this.signingError = null;
+    this.signingErrorTime = null;
 
     this.checkKeyPublication(now, signed, jwks, jwt.getKeyId());
     final Instant iat = jwt.getIssueTime();
     this.current = new Signed(jwt, template, keys, toKeySet(jwks), jwt.getKeyId(),
-        trustMarks.stream().map(TrustMarkJwt::serialize).toList(), iat.plus(this.signAgainAfter));
+        trustMarks.stream().map(TrustMarkJwt::serialize).toList(), iat.plus(this.renewalAfter));
     log.info("Signed the Entity Configuration of {}, valid until {} ({})", this.entityId, jwt.getExpirationTime(),
         reasons);
     this.listeners.publish(EntityConfigurationListener.class,
@@ -393,8 +443,8 @@ public class EntityConfigurationProvider {
       final @NonNull EntityConfigurationTemplate template, final @NonNull FederationEntityKeys keys,
       final @NonNull List<TrustMarkJwt> trustMarks) {
     final Set<Reason> reasons = EnumSet.noneOf(Reason.class);
-    if (!now.isBefore(signed.signAgainAt()) || !signed.isValid(now)) {
-      reasons.add(Reason.TIME_TO_SIGN_AGAIN);
+    if (!now.isBefore(signed.renewalAt()) || !signed.isValid(now)) {
+      reasons.add(Reason.RENEWAL_DUE);
     }
     if (template != signed.template()) {
       reasons.add(Reason.TEMPLATE_REPLACED);
@@ -448,7 +498,7 @@ public class EntityConfigurationProvider {
    * @param now the current time
    */
   private void updateTrustMarks(final @NonNull Instant now) {
-    for (final TrustMarkState state : this.trustMarks) {
+    for (final TrustMarkHolder state : this.trustMarks) {
       final TrustMarkJwt previous = state.trustMark;
       if (previous != null && !isValid(previous, now)) {
         state.trustMark = null;
@@ -469,7 +519,7 @@ public class EntityConfigurationProvider {
    * @param state the trust mark
    * @param now the current time
    */
-  private void fetch(final @NonNull TrustMarkState state, final @NonNull Instant now) {
+  private void fetch(final @NonNull TrustMarkHolder state, final @NonNull Instant now) {
     final EntityConfigurationTrustMark entry = state.entry;
     log.debug("Fetching the trust mark {} from {} for {}", entry.trustMarkType(), entry.issuer(), this.entityId);
     final FetchError error;
@@ -477,6 +527,9 @@ public class EntityConfigurationProvider {
       final TrustMarkJwt trustMark = Objects.requireNonNull(this.trustMarkFetcher)
           .fetch(entry.issuer(), entry.trustMarkType(), this.entityId);
       state.trustMark = trustMark;
+      state.lastFetched = now;
+      state.lastFailure = null;
+      state.lastFailureTime = null;
       state.nextFetch = this.nextFetch(entry, trustMark, now);
       log.debug("Fetched the trust mark {} from {} for {}, fetched again at {}", entry.trustMarkType(),
           entry.issuer(), this.entityId, state.nextFetch);
@@ -489,6 +542,8 @@ public class EntityConfigurationProvider {
       error = FetchError.invalidResponse(e.getMessage());
     }
     state.nextFetch = now.plus(this.trustMarkRetryInterval);
+    state.lastFailure = error;
+    state.lastFailureTime = now;
     final boolean kept = state.trustMark != null;
     if (kept) {
       log.warn("Failed to fetch the trust mark {} from {} for {}, the current one is kept: {}",
@@ -535,7 +590,7 @@ public class EntityConfigurationProvider {
    */
   private @NonNull List<TrustMarkJwt> publishableTrustMarks(final @NonNull Instant now) {
     final List<TrustMarkJwt> result = new ArrayList<>();
-    for (final TrustMarkState state : this.trustMarks) {
+    for (final TrustMarkHolder state : this.trustMarks) {
       final TrustMarkJwt trustMark = state.trustMark;
       if (trustMark != null && isValid(trustMark, now)) {
         result.add(trustMark);
@@ -635,11 +690,11 @@ public class EntityConfigurationProvider {
    * @param publishedKeys the keys in {@code jwks}
    * @param signingKeyId the key that signed it
    * @param trustMarks the trust marks in it, serialized
-   * @param signAgainAt when it is signed again
+   * @param renewalAt when it is signed again
    */
   private record Signed(@NonNull EntityConfigurationJwt jwt, @NonNull EntityConfigurationTemplate template,
       @NonNull FederationEntityKeys keys, @NonNull Set<Map<String, Object>> publishedKeys,
-      @NonNull String signingKeyId, @NonNull List<String> trustMarks, @NonNull Instant signAgainAt) {
+      @NonNull String signingKeyId, @NonNull List<String> trustMarks, @NonNull Instant renewalAt) {
 
     /**
      * Tells whether the Entity Configuration has not expired.
@@ -655,7 +710,7 @@ public class EntityConfigurationProvider {
   /**
    * The state of one trust mark.
    */
-  private static final class TrustMarkState {
+  private static final class TrustMarkHolder {
 
     /** The entry. */
     private final EntityConfigurationTrustMark entry;
@@ -666,12 +721,21 @@ public class EntityConfigurationProvider {
     /** When the trust mark is fetched next, or {@code null} for at once. */
     private volatile @Nullable Instant nextFetch;
 
+    /** When the trust mark was last fetched, or {@code null}. */
+    private volatile @Nullable Instant lastFetched;
+
+    /** The latest failure, or {@code null} if the latest fetch succeeded. */
+    private volatile @Nullable FetchError lastFailure;
+
+    /** When the latest fetch failed, or {@code null}. */
+    private volatile @Nullable Instant lastFailureTime;
+
     /**
      * Constructor.
      *
      * @param entry the entry
      */
-    private TrustMarkState(final @NonNull EntityConfigurationTrustMark entry) {
+    private TrustMarkHolder(final @NonNull EntityConfigurationTrustMark entry) {
       this.entry = Objects.requireNonNull(entry, "trust mark entry must not be null");
     }
 
@@ -685,6 +749,35 @@ public class EntityConfigurationProvider {
       final Instant next = this.nextFetch;
       return next == null || !now.isBefore(next);
     }
+  }
+
+  /**
+   * The status of a provider, for monitoring.
+   *
+   * @param entityConfiguration the current signed Entity Configuration, or {@code null} if none has been signed;
+   *     it may have expired
+   * @param signingFailure the message of the latest signing failure, or {@code null} if the latest signing succeeded
+   * @param signingFailureTime when the latest signing failed, or {@code null}
+   * @param trustMarks the state of each trust mark, in the order of the entries
+   */
+  public record Status(@Nullable EntityConfigurationJwt entityConfiguration, @Nullable String signingFailure,
+      @Nullable Instant signingFailureTime, @NonNull List<TrustMarkState> trustMarks) {
+  }
+
+  /**
+   * The state of a trust mark of the Entity Configuration, for monitoring.
+   *
+   * @param issuer the trust mark issuer
+   * @param trustMarkType the trust mark type
+   * @param trustMark the current trust mark, or {@code null} if there is none; it may have expired
+   * @param lastFetched when the trust mark was last fetched, or {@code null}
+   * @param lastFailure the latest failure, or {@code null} if the latest fetch succeeded
+   * @param lastFailureTime when the latest fetch failed, or {@code null}
+   * @param nextFetch when the trust mark is fetched next, or {@code null} for at the next call
+   */
+  public record TrustMarkState(@NonNull EntityID issuer, @NonNull String trustMarkType,
+      @Nullable TrustMarkJwt trustMark, @Nullable Instant lastFetched, @Nullable FetchError lastFailure,
+      @Nullable Instant lastFailureTime, @Nullable Instant nextFetch) {
   }
 
   /**
@@ -702,10 +795,10 @@ public class EntityConfigurationProvider {
     private @Nullable Duration lifetime;
 
     /** The interval for signing again, or {@code null}. */
-    private @Nullable Duration signAgainInterval;
+    private @Nullable Duration renewalInterval;
 
     /** The factor for signing again, or {@code null}. */
-    private @Nullable Double signAgainFactor;
+    private @Nullable Double renewalFactor;
 
     /** The trust marks. */
     private final List<EntityConfigurationTrustMark> trustMarks = new ArrayList<>();
@@ -747,24 +840,24 @@ public class EntityConfigurationProvider {
     /**
      * Sets the time after {@code iat} when the Entity Configuration is signed again.
      *
-     * @param signAgainInterval the time, or {@code null}
+     * @param renewalInterval the time, or {@code null}
      * @return this builder
      */
-    public @NonNull Builder signAgainInterval(final @Nullable Duration signAgainInterval) {
-      this.signAgainInterval = signAgainInterval;
+    public @NonNull Builder renewalInterval(final @Nullable Duration renewalInterval) {
+      this.renewalInterval = renewalInterval;
       return this;
     }
 
     /**
      * Sets the factor of the lifetime after {@code iat} when the Entity Configuration is signed again. If both this
-     * and the interval are set, the earlier time applies. If neither is set, {@link #DEFAULT_SIGN_AGAIN_FACTOR} is
+     * and the interval are set, the earlier time applies. If neither is set, {@link #DEFAULT_RENEWAL_FACTOR} is
      * used.
      *
-     * @param signAgainFactor the factor, greater than 0 and less than 1, or {@code null}
+     * @param renewalFactor the factor, greater than 0 and less than 1, or {@code null}
      * @return this builder
      */
-    public @NonNull Builder signAgainFactor(final @Nullable Double signAgainFactor) {
-      this.signAgainFactor = signAgainFactor;
+    public @NonNull Builder renewalFactor(final @Nullable Double renewalFactor) {
+      this.renewalFactor = renewalFactor;
       return this;
     }
 
@@ -831,8 +924,8 @@ public class EntityConfigurationProvider {
      * @throws IllegalArgumentException if the settings are not valid
      */
     public @NonNull EntityConfigurationProvider build() {
-      return new EntityConfigurationProvider(this.template, this.keys, this.lifetime, this.signAgainInterval,
-          this.signAgainFactor, this.trustMarks, this.trustMarkRetryInterval, this.client, this.listeners,
+      return new EntityConfigurationProvider(this.template, this.keys, this.lifetime, this.renewalInterval,
+          this.renewalFactor, this.trustMarks, this.trustMarkRetryInterval, this.client, this.listeners,
           this.clockSettings);
     }
   }

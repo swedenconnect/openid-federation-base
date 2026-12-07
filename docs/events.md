@@ -103,7 +103,7 @@ An [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federat
 
 | Event | Name | When |
 |---|---|---|
-| `EntityConfigurationSignedEvent` | `federation_entity_configuration_signed` | The Entity Configuration has been signed. It holds `iat`, `exp` and the reasons: the first signing, time to sign again, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
+| `EntityConfigurationSignedEvent` | `federation_entity_configuration_signed` | The Entity Configuration has been signed. It holds `iat`, `exp` and the reasons: the first signing, the time to renew, a renewal requested with `renew()`, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
 | `EntityConfigurationSigningFailedEvent` | `federation_entity_configuration_signing_failed` | The Entity Configuration could not be signed. It tells whether the last one is still served, or the endpoint answers with status 500. |
 | `EntityConfigurationTrustMarkFailedEvent` | `federation_entity_configuration_trust_mark_failed` | A trust mark could not be fetched from its issuer, or failed the checks. It tells whether the current trust mark is kept or left out. |
 

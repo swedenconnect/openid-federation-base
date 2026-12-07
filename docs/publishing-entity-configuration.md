@@ -24,7 +24,7 @@ The provider signs the Entity Configuration from an `EntityConfigurationTemplate
 ```java
 EntityConfigurationProvider provider = EntityConfigurationProvider.builder(template, keys)
     .lifetime(Duration.ofDays(7))
-    .signAgainFactor(0.5)
+    .renewalFactor(0.5)
     .trustMark(new EntityConfigurationTrustMark(issuer, trustMarkType, null, 0.5))
     .federationClient(client)
     .listeners(listeners)
@@ -33,11 +33,13 @@ EntityConfigurationProvider provider = EntityConfigurationProvider.builder(templ
 EntityConfigurationJwt configuration = provider.get();
 ```
 
-A signed Entity Configuration is valid for 7 days by default. It is signed again after a duration (`signAgainInterval`), after a factor of the lifetime (`signAgainFactor`), or at the earlier of the two if both are given. With neither, it is signed again after half the lifetime. It is also signed again at once when the template or the keys are replaced, when the published keys or the signing key change, and when a trust mark is added, replaced or left out.
+A signed Entity Configuration is valid for 7 days by default. It is renewed, that is signed again, after a duration (`renewalInterval`), after a factor of the lifetime (`renewalFactor`), or at the earlier of the two if both are given. With neither, it is renewed after half the lifetime. It is also signed again at once when the template or the keys are replaced, when the published keys or the signing key change, and when a trust mark is added, replaced or left out.
 
 Nothing happens between calls. `get()` does the work that is due and returns the current Entity Configuration, so the requests to the endpoint keep it current. An application that wants the work done regardless of requests calls `refresh()` from a scheduler. Only one thread does the work. While there is a valid Entity Configuration, other callers get it at once and do not wait.
 
 `update(template)` and `update(keys)` replace the template or the keys at runtime, for example after a change of metadata or when a compromised key has been revoked. The change is published at the next `get()` or `refresh()`.
+
+`renew()` fetches the trust marks again and signs the Entity Configuration again before it returns, even if nothing is due. It is meant for an operator who wants a new Entity Configuration at once, for example after a trust mark has been issued again. A trust mark that cannot be fetched is kept while it is valid, as in `refresh()`. `getStatus()` gives the current Entity Configuration, the latest signing failure and the state of each trust mark, for monitoring.
 
 ## Key Rollover
 
@@ -73,7 +75,7 @@ Only `GET` and `HEAD` are allowed; other methods give 405 with an `Allow` header
 - `CacheControlConfiguration.maxAge(duration)` gives a fixed `max-age`, but never longer than until the earliest `exp`.
 - `CacheControlConfiguration.noStore()` gives `no-store`.
 
-An application with other needs implements the interface itself.
+An application with other needs implements the interface itself. One entity can have another cache control than the rest, given per entity identifier in the constructor.
 
 If the Entity Configuration cannot be signed, the last signed one is served while it is valid. Otherwise the response is a `server_error` with status 500 (OpenID Federation 1.0, [Section 8.9](https://openid.net/specs/openid-federation-1_0.html#section-8.9)). The first case is logged at WARN and the second at ERROR, and both are published as events.
 

@@ -83,6 +83,9 @@ public class EntityConfigurationEndpoint {
   /** Gives the {@code Cache-Control} header. */
   private final CacheControlConfiguration cacheControl;
 
+  /** The {@code Cache-Control} of the entities that override it, by path. */
+  private final Map<String, CacheControlConfiguration> cacheControlOverrides;
+
   /** The clock settings. */
   private final ClockSettings clockSettings;
 
@@ -94,18 +97,25 @@ public class EntityConfigurationEndpoint {
    *     behind a reverse proxy that changes the path; {@code null} if every entity uses its default path
    * @param cacheControl gives the {@code Cache-Control} header, or {@code null} for
    *     {@link CacheControlConfiguration#untilExpiration()}
+   * @param cacheControlOverrides the {@code Cache-Control} of entities that do not use {@code cacheControl}, by entity
+   *     identifier; {@code null} if every entity uses {@code cacheControl}
    * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
-   * @throws IllegalArgumentException if there are no providers, two providers have the same path, a path override is
-   *     given for an entity that has no provider, or a path override does not start with {@code /}
+   * @throws IllegalArgumentException if there are no providers, two providers have the same path, a path override or
+   *     a cache control override is given for an entity that has no provider, or a path override does not start with
+   *     {@code /}
    */
   public EntityConfigurationEndpoint(final @NonNull List<EntityConfigurationProvider> providers,
       final @Nullable Map<EntityID, String> pathOverrides, final @Nullable CacheControlConfiguration cacheControl,
+      final @Nullable Map<EntityID, CacheControlConfiguration> cacheControlOverrides,
       final @Nullable ClockSettings clockSettings) {
     if (Objects.requireNonNull(providers, "providers must not be null").isEmpty()) {
       throw new IllegalArgumentException("providers must not be empty");
     }
     final Map<EntityID, String> overrides = pathOverrides != null ? pathOverrides : Map.of();
+    final Map<EntityID, CacheControlConfiguration> cacheOverrides =
+        cacheControlOverrides != null ? cacheControlOverrides : Map.of();
     final Map<String, EntityConfigurationProvider> byPath = new LinkedHashMap<>();
+    final Map<String, CacheControlConfiguration> cacheByPath = new LinkedHashMap<>();
     for (final EntityConfigurationProvider provider : providers) {
       final EntityID entityId = Objects.requireNonNull(provider, "provider must not be null").getEntityId();
       final String override = overrides.get(entityId);
@@ -115,6 +125,10 @@ public class EntityConfigurationEndpoint {
         throw new IllegalArgumentException("%s and %s have the same path %s"
             .formatted(other.getEntityId(), entityId, path));
       }
+      final CacheControlConfiguration entityCacheControl = cacheOverrides.get(entityId);
+      if (entityCacheControl != null) {
+        cacheByPath.put(path, entityCacheControl);
+      }
     }
     for (final EntityID entityId : overrides.keySet()) {
       if (providers.stream().noneMatch(p -> p.getEntityId().equals(entityId))) {
@@ -122,8 +136,15 @@ public class EntityConfigurationEndpoint {
             "A path override is given for %s, which has no provider".formatted(entityId));
       }
     }
+    for (final EntityID entityId : cacheOverrides.keySet()) {
+      if (providers.stream().noneMatch(p -> p.getEntityId().equals(entityId))) {
+        throw new IllegalArgumentException(
+            "A cache control override is given for %s, which has no provider".formatted(entityId));
+      }
+    }
     this.providers = Collections.unmodifiableMap(byPath);
     this.cacheControl = cacheControl != null ? cacheControl : CacheControlConfiguration.untilExpiration();
+    this.cacheControlOverrides = Collections.unmodifiableMap(cacheByPath);
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
   }
 
@@ -135,7 +156,7 @@ public class EntityConfigurationEndpoint {
    * @throws IllegalArgumentException if there are no providers, or two providers have the same path
    */
   public EntityConfigurationEndpoint(final @NonNull List<EntityConfigurationProvider> providers) {
-    this(providers, null, null, null);
+    this(providers, null, null, null, null);
   }
 
   /**
@@ -185,7 +206,8 @@ public class EntityConfigurationEndpoint {
       final EntityConfigurationResponse error = serverError();
       return head ? new EntityConfigurationResponse(error.status(), error.contentType(), error.headers(), null) : error;
     }
-    final String cacheControl = this.cacheControl.headerValue(jwt, this.clockSettings.now());
+    final String cacheControl = this.cacheControlOverrides.getOrDefault(path, this.cacheControl)
+        .headerValue(jwt, this.clockSettings.now());
     log.debug("Serving the Entity Configuration of {} at {} ({}), issued at {}, Cache-Control {}",
         provider.getEntityId(), path, method, jwt.getIssueTime(), cacheControl);
     return new EntityConfigurationResponse(200, CONTENT_TYPE, Map.of("Cache-Control", cacheControl),
