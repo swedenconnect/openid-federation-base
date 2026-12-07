@@ -73,7 +73,7 @@ public final class TestPeers {
    * Resolves the leaf locally.
    */
   public static ResolvedEntity resolveLocally(final TestFederation federation) throws Exception {
-    return new EntityResolver(federation, null, null, null, null, CLOCK)
+    return new EntityResolver(federation, null, null, null, null, null, null, null, CLOCK)
         .resolve(id(LEAF), EntityTrust.of("test", federation.trusted(TA)));
   }
 

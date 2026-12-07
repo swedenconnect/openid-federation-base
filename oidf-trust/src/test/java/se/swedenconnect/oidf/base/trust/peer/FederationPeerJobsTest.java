@@ -96,7 +96,8 @@ class FederationPeerJobsTest {
     final EntityTrust trust = EntityTrust.of("test", this.federation.trusted(TA));
     this.store = new InMemoryPeerStore<>(this.clockSettings);
     this.source = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY, trust,
-            new LocalPeerResolver(new EntityResolver(this.federation, null, null, null, null, CLOCK), trust),
+            new LocalPeerResolver(
+                new EntityResolver(this.federation, null, null, null, null, null, null, null, CLOCK), trust),
             TestJwksFetcher.noKeys(), this.store)
         .trustMarkCollector(new TrustMarkCollector(this.federation, new TrustChainValidator(CLOCK), null, null, null,
             this.clockSettings))

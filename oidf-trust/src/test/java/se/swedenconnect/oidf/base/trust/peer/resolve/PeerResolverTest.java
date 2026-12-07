@@ -58,7 +58,8 @@ class PeerResolverTest {
       EntityTrust.of("test", this.federation.trusted(TA), this.federation.trusted(TA2));
 
   private final LocalPeerResolver local =
-      new LocalPeerResolver(new EntityResolver(this.federation, null, null, null, null, CLOCK), this.trust);
+      new LocalPeerResolver(new EntityResolver(this.federation, null, null, null, null, null, null, null, CLOCK),
+          this.trust);
 
   @Test
   void localFound() throws Exception {
@@ -83,6 +84,18 @@ class PeerResolverTest {
         .isInstanceOf(PeerResolutionException.class);
     assertThatThrownBy(() -> this.local.resolve(id(LEAF), id("https://unknown.example.com"), RP, null))
         .isInstanceOf(PeerResolutionException.class);
+  }
+
+  @Test
+  void localBuildLimits() throws Exception {
+    final LocalPeerResolver limited = new LocalPeerResolver(
+        EntityResolver.builder(this.federation).clockSettings(CLOCK).maxRequests(1).build(), this.trust);
+    assertThatThrownBy(() -> limited.resolve(id(LEAF2), id(TA), RP, null))
+        .isInstanceOf(PeerResolutionException.class).hasMessageContaining("could not be found out");
+    final LocalPeerResolver shortPaths = new LocalPeerResolver(
+        EntityResolver.builder(this.federation).clockSettings(CLOCK).maxPathLength(0).build(), this.trust);
+    assertThat(shortPaths.resolve(id(LEAF), id(TA), RP, null)).isNotNull();
+    assertThat(shortPaths.resolve(id(LEAF2), id(TA), RP, null)).isNull();
   }
 
   @Test
