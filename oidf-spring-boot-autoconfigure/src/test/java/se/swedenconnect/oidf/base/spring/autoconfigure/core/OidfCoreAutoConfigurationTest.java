@@ -78,7 +78,14 @@ class OidfCoreAutoConfigurationTest {
   @Test
   void invalidSettings() {
     this.runner.withPropertyValues("oidf.client.cache.refresh-factor=2")
-        .run(context -> assertThat(context).getFailure().rootCause().hasMessageContaining("refreshFactor"));
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining("oidf.client: refreshFactor"));
+    this.runner.withPropertyValues("oidf.clock.allowed-skew=-1s")
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining("oidf.clock.allowed-skew"));
+    this.runner.withPropertyValues("oidf.client.cache.max-entries=0")
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining("oidf.client.cache.max-entries"));
+    this.runner.withPropertyValues("oidf.client.cache.spring-cache-name= ")
+        .run(context -> assertThat(context).getFailure()
+            .hasStackTraceContaining("oidf.client.cache.spring-cache-name"));
   }
 
   @Test
@@ -96,12 +103,12 @@ class OidfCoreAutoConfigurationTest {
         .withBean(CacheManager.class, () -> new ConcurrentMapCacheManager("oidf"))
         .run(context -> assertThat(context.getBean(CacheStore.class)).isInstanceOf(SpringCacheStore.class));
     this.runner.withPropertyValues("oidf.client.cache.store=spring-cache")
-        .run(context -> assertThat(context).getFailure().rootCause()
-            .hasMessageContaining("oidf.client.cache.store is spring-cache"));
+        .run(context -> assertThat(context).getFailure()
+            .hasStackTraceContaining("oidf.client.cache.store is spring-cache"));
     this.runner.withPropertyValues("oidf.client.cache.store=spring-cache",
             "oidf.client.cache.spring-cache-name=other")
         .withBean(CacheManager.class, () -> new ConcurrentMapCacheManager("oidf"))
-        .run(context -> assertThat(context).getFailure().rootCause().hasMessageContaining("'other'"));
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining("'other'"));
   }
 
   @Test
@@ -114,8 +121,8 @@ class OidfCoreAutoConfigurationTest {
   @Test
   void redisWithoutTemplate() {
     this.runner.withPropertyValues("oidf.client.cache.store=redis")
-        .run(context -> assertThat(context).getFailure().rootCause()
-            .hasMessageContaining("oidf.client.cache.store is redis"));
+        .run(context -> assertThat(context).getFailure()
+            .hasStackTraceContaining("oidf.client.cache.store is redis"));
   }
 
   @Test
@@ -125,14 +132,14 @@ class OidfCoreAutoConfigurationTest {
         .withBean(CacheStore.class, () -> own)
         .run(context -> assertThat(context.getBean(CacheStore.class)).isSameAs(own));
     this.runner.withPropertyValues("oidf.client.cache.store=other")
-        .run(context -> assertThat(context).getFailure().rootCause()
-            .hasMessageContaining("oidf.client.cache.store is other"));
+        .run(context -> assertThat(context).getFailure()
+            .hasStackTraceContaining("oidf.client.cache.store is other"));
   }
 
   @Test
   void sslBundleWithoutBundles() {
     this.runner.withPropertyValues("oidf.client.ssl-bundle=federation")
-        .run(context -> assertThat(context).getFailure().rootCause().hasMessageContaining("ssl-bundle"));
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining("ssl-bundle"));
   }
 
   @Test

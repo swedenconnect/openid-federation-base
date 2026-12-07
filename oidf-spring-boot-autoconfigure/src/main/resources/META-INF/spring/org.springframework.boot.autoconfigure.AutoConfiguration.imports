@@ -14,3 +14,5 @@
 # limitations under the License.
 #
 se.swedenconnect.oidf.base.spring.autoconfigure.core.OidfCoreAutoConfiguration
+se.swedenconnect.oidf.base.spring.autoconfigure.trust.OidfTrustAutoConfiguration
+se.swedenconnect.oidf.base.spring.autoconfigure.resolver.OidfResolverAutoConfiguration

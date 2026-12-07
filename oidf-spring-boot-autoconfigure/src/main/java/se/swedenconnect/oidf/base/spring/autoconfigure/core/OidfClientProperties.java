@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.spring.autoconfigure.core;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import se.swedenconnect.oidf.base.client.CacheMode;
@@ -32,7 +33,7 @@ import java.util.Map;
  * @author Martin Lindström
  */
 @ConfigurationProperties(OidfClientProperties.PREFIX)
-public class OidfClientProperties {
+public class OidfClientProperties implements InitializingBean {
 
   /** The prefix of the properties. */
   public static final String PREFIX = "oidf.client";
@@ -57,6 +58,18 @@ public class OidfClientProperties {
    */
   @NestedConfigurationProperty
   private @NonNull Cache cache = new Cache();
+
+  /**
+   * Checks the settings: the name of the Spring cache is not blank.
+   *
+   * @throws IllegalArgumentException if the settings are not valid
+   */
+  @Override
+  public void afterPropertiesSet() {
+    if (this.cache.getSpringCacheName().isBlank()) {
+      throw new IllegalArgumentException("%s.cache.spring-cache-name must not be blank".formatted(PREFIX));
+    }
+  }
 
   /**
    * Gets the connect timeout.

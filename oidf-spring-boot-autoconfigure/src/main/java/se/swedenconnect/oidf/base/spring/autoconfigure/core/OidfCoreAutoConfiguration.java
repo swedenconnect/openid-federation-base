@@ -77,7 +77,12 @@ public class OidfCoreAutoConfiguration {
   ClockSettings oidfClockSettings(final OidfProperties properties) {
     final ClockSettings defaults = ClockSettings.defaults();
     final Duration allowedSkew = properties.getClock().getAllowedSkew();
-    return allowedSkew != null ? defaults.withClockSkew(allowedSkew) : defaults;
+    try {
+      return allowedSkew != null ? defaults.withClockSkew(allowedSkew) : defaults;
+    }
+    catch (final IllegalArgumentException e) {
+      throw new IllegalStateException("%s.clock.allowed-skew: %s".formatted(OidfProperties.PREFIX, e.getMessage()), e);
+    }
   }
 
   /**
@@ -107,8 +112,14 @@ public class OidfCoreAutoConfiguration {
   CacheStore oidfCacheStore(final OidfClientProperties properties, final FederationListeners listeners,
       final ClockSettings clockSettings) {
     final Integer maxEntries = properties.getCache().getMaxEntries();
-    return new InMemoryCacheStore(maxEntries != null ? maxEntries : InMemoryCacheStore.DEFAULT_MAX_ENTRIES, listeners,
-        clockSettings);
+    try {
+      return new InMemoryCacheStore(maxEntries != null ? maxEntries : InMemoryCacheStore.DEFAULT_MAX_ENTRIES,
+          listeners, clockSettings);
+    }
+    catch (final IllegalArgumentException e) {
+      throw new IllegalStateException(
+          "%s.cache.max-entries: %s".formatted(OidfClientProperties.PREFIX, e.getMessage()), e);
+    }
   }
 
   /**
