@@ -23,9 +23,13 @@ import se.swedenconnect.oidf.base.client.CacheSettings;
 import se.swedenconnect.oidf.base.publish.EntityConfigurationProvider;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.peer.PeersProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustProperties;
 import se.swedenconnect.oidf.base.spring.cache.RedisCacheStore;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
+import se.swedenconnect.oidf.base.trust.peer.FederationPeerJobs;
+import se.swedenconnect.oidf.base.trust.peer.FederationPeerSettings;
+import se.swedenconnect.oidf.base.trust.peer.discovery.ListingPeerDiscovery;
 import se.swedenconnect.oidf.base.trust.trustmark.LifetimeTrustMarkStatusPolicy;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkFetchPolicy;
 
@@ -64,6 +68,19 @@ class PropertiesDefaultsTest {
         .isEqualTo(LifetimeTrustMarkStatusPolicy.DEFAULT_MAX_STATUS_AGE);
     assertThat(new TrustProperties.TrustMarkFetch().getWhenPresented())
         .isEqualTo(TrustMarkFetchPolicy.WhenPresented.KEEP);
+
+    final PeersProperties.Registry registry = new PeersProperties.Registry();
+    final PeersProperties.Settings settings = registry.getSettings();
+    assertThat(settings.getExpiryThreshold()).isEqualTo(FederationPeerSettings.DEFAULT_EXPIRY_THRESHOLD);
+    assertThat(settings.getRetryDelay()).isEqualTo(FederationPeerSettings.DEFAULT_RETRY_DELAY);
+    assertThat(settings.getNotFoundTime()).isEqualTo(FederationPeerSettings.DEFAULT_NOT_FOUND_TIME);
+    assertThat(settings.getMissingTrustMarkTime()).isEqualTo(FederationPeerSettings.DEFAULT_MISSING_TRUST_MARK_TIME);
+    assertThat(settings.isKeepUntilExpiry()).isEqualTo(FederationPeerSettings.defaults().isKeepUntilExpiry());
+    assertThat(settings.isResolveOnMiss()).isEqualTo(FederationPeerSettings.defaults().isResolveOnMiss());
+    assertThat(registry.getJobs().getLeaseTime()).isEqualTo(FederationPeerJobs.DEFAULT_LEASE_TIME);
+    final PeersProperties.Listing listing = new PeersProperties.Listing();
+    assertThat(listing.getMaxEntities()).isEqualTo(ListingPeerDiscovery.DEFAULT_MAX_ENTITIES);
+    assertThat(listing.getMaxRequests()).isEqualTo(ListingPeerDiscovery.DEFAULT_MAX_REQUESTS);
 
     final EntityProperties.EntityConfiguration entityConfiguration = new EntityProperties().getEntityConfiguration();
     assertThat(entityConfiguration.getLifetime()).isEqualTo(EntityConfigurationProvider.DEFAULT_LIFETIME);

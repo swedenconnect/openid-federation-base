@@ -54,10 +54,9 @@ import java.util.function.Predicate;
  * stops. Work for a single request, such as a lookup, takes no lock.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public class FederationPeerJobs<D> {
+public class FederationPeerJobs {
 
   /** The name of the renewal job. */
   public static final String RENEWAL = "peer-renewal";
@@ -78,7 +77,7 @@ public class FederationPeerJobs<D> {
   private static final Logger log = LoggerFactory.getLogger(FederationPeerJobs.class);
 
   /** The source. */
-  private final FederationPeerSource<D> source;
+  private final FederationPeerSource source;
 
   /** The update strategy. */
   private final PeerUpdateStrategy updateStrategy;
@@ -111,7 +110,7 @@ public class FederationPeerJobs<D> {
    * @param clockSettings the clock settings, or {@code null} for {@link ClockSettings#defaults()}
    * @throws IllegalArgumentException if the lease time is not positive
    */
-  public FederationPeerJobs(final @NonNull FederationPeerSource<D> source,
+  public FederationPeerJobs(final @NonNull FederationPeerSource source,
       final @Nullable PeerUpdateStrategy updateStrategy, final @Nullable List<PeerDiscovery> discoveries,
       final @Nullable TrustMarkStatusPolicy statusPolicy, final @Nullable Duration leaseTime,
       final @Nullable ClockSettings clockSettings) {
@@ -152,7 +151,7 @@ public class FederationPeerJobs<D> {
           return false;
         }
         run.processed++;
-        final PeerRecord<D> peer = this.source.getStore().get(entityId);
+        final PeerRecord peer = this.source.getStore().get(entityId);
         if (peer == null) {
           this.source.removeExpired(entityId);
           run.removed++;
@@ -222,7 +221,7 @@ public class FederationPeerJobs<D> {
         if (run.stopped()) {
           return false;
         }
-        final PeerRecord<D> peer = this.source.getStore().get(entityId);
+        final PeerRecord peer = this.source.getStore().get(entityId);
         if (peer != null && isHeldFederationPeer(peer)) {
           run.processed++;
           log.debug("{} was not found by the discoveries, and is resolved again", entityId);
@@ -251,7 +250,7 @@ public class FederationPeerJobs<D> {
         if (run.stopped()) {
           return false;
         }
-        final PeerRecord<D> peer = this.source.getStore().get(entityId);
+        final PeerRecord peer = this.source.getStore().get(entityId);
         if (peer != null && isHeldFederationPeer(peer) && !peer.getTrustMarks().isEmpty()) {
           run.processed++;
           log.trace("The {} job of the peer registry ({}): checking the trust marks of {}", TRUST_MARK_STATUS,
@@ -294,7 +293,7 @@ public class FederationPeerJobs<D> {
    * @param peer the peer
    */
   private void checkStatus(final @NonNull Run run, final @NonNull TrustMarkCollector collector,
-      final @NonNull PeerRecord<D> peer) {
+      final @NonNull PeerRecord peer) {
     final Instant now = this.clockSettings.now();
     final TrustChain chain = Objects.requireNonNull(peer.getResolvedEntity()).getTrustChain();
     final Set<String> dropped = new HashSet<>();
@@ -337,7 +336,7 @@ public class FederationPeerJobs<D> {
     if (dropped.isEmpty() && statusTimes.isEmpty()) {
       return;
     }
-    final PeerUpdate<D> update = this.source.updateRecord(peer.getEntityId(), current -> {
+    final PeerUpdate update = this.source.updateRecord(peer.getEntityId(), current -> {
       if (current == null || !isHeldFederationPeer(current)) {
         return current;
       }
@@ -384,7 +383,7 @@ public class FederationPeerJobs<D> {
    * @param now the current time
    * @return whether the peer is due
    */
-  private boolean isDue(final @NonNull PeerRecord<D> peer, final @NonNull Instant now) {
+  private boolean isDue(final @NonNull PeerRecord peer, final @NonNull Instant now) {
     return peer.getExpirationTime() != null && !now.isBefore(peer.getExpirationTime())
         || peer.getRecheckTime() != null && !now.isBefore(peer.getRecheckTime())
         || this.updateStrategy.isDue(peer, now);
@@ -424,7 +423,7 @@ public class FederationPeerJobs<D> {
    * @param peer the record
    * @return whether it is
    */
-  private static boolean isHeldFederationPeer(final @NonNull PeerRecord<?> peer) {
+  private static boolean isHeldFederationPeer(final @NonNull PeerRecord peer) {
     return peer.getResolvedEntity() != null
         && (peer.getState() == PeerState.VALID || peer.getState() == PeerState.INVALID);
   }
@@ -435,7 +434,7 @@ public class FederationPeerJobs<D> {
    * @param peer the peer
    * @return the path
    */
-  private static @NonNull List<EntityID> knownPath(final @NonNull PeerRecord<?> peer) {
+  private static @NonNull List<EntityID> knownPath(final @NonNull PeerRecord peer) {
     final TrustChain chain = Objects.requireNonNull(peer.getResolvedEntity()).getTrustChain();
     final List<EntityID> path = new ArrayList<>();
     path.add(chain.getTrustAnchor());

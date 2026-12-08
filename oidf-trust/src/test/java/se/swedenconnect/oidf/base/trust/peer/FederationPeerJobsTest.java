@@ -85,16 +85,16 @@ class FederationPeerJobsTest {
 
   private TestFederation federation;
 
-  private InMemoryPeerStore<Void> store;
+  private InMemoryPeerStore store;
 
-  private FederationPeerSource<Void> source;
+  private FederationPeerSource source;
 
   @BeforeEach
   void setUp() {
     this.federation = TestPeers.federation().subordinate(TA, LEAF2).entityType(LEAF2, "openid_relying_party")
         .statusEndpoint(TA);
     final EntityTrust trust = EntityTrust.of("test", this.federation.trusted(TA));
-    this.store = new InMemoryPeerStore<>(this.clockSettings);
+    this.store = new InMemoryPeerStore(this.clockSettings);
     this.source = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY, trust,
             new LocalPeerResolver(
                 new EntityResolver(this.federation, null, null, null, null, null, null, null, CLOCK), trust),
@@ -113,7 +113,7 @@ class FederationPeerJobsTest {
   void renew() throws Exception {
     this.source.get(id(LEAF));
     this.source.get(id(UNKNOWN));
-    final FederationPeerJobs<Void> jobs = this.jobs(null);
+    final FederationPeerJobs jobs = this.jobs(null);
     assertThat(jobs.getLatestRuns()).isEmpty();
 
     final PeerJobResult first = jobs.renew();
@@ -143,7 +143,7 @@ class FederationPeerJobsTest {
   @Test
   void intervalStrategy() throws Exception {
     this.source.get(id(LEAF));
-    final FederationPeerJobs<Void> jobs = new FederationPeerJobs<>(this.source,
+    final FederationPeerJobs jobs = new FederationPeerJobs(this.source,
         PeerUpdateStrategy.interval(Duration.ofHours(1)), null, null, null, this.clockSettings);
     assertThat(jobs.renew().getChanged()).isZero();
     this.clock.advance(Duration.ofHours(1));
@@ -152,7 +152,7 @@ class FederationPeerJobsTest {
 
   @Test
   void lockHeldByAnotherNode() {
-    final FederationPeerJobs<Void> jobs = this.jobs(null);
+    final FederationPeerJobs jobs = this.jobs(null);
     final PeerJobLock.Lease lease =
         this.store.getJobLock().tryAcquire(FederationPeerJobs.RENEWAL, Duration.ofMinutes(1));
     assertThat(lease).isNotNull();
@@ -166,7 +166,7 @@ class FederationPeerJobsTest {
 
   @Test
   void discover() {
-    final FederationPeerJobs<Void> listing = this.jobs(List.of(
+    final FederationPeerJobs listing = this.jobs(List.of(
         new ListingPeerDiscovery(this.federation, id(TA), null, null, null, null, null)));
     final PeerJobResult result = listing.discover();
     assertThat(result.isComplete()).isTrue();
@@ -180,12 +180,12 @@ class FederationPeerJobsTest {
   @Test
   void unlistedPeerIsResolvedAgain() throws Exception {
     this.source.get(id(LEAF2));
-    final FederationPeerJobs<Void> jobs = this.jobs(List.of(PeerDiscovery.of(List.of(id(LEAF)))));
+    final FederationPeerJobs jobs = this.jobs(List.of(PeerDiscovery.of(List.of(id(LEAF)))));
     final PeerJobResult result = jobs.discover();
     assertThat(result.getChanged()).isEqualTo(2);
     assertThat(result.isComplete()).isTrue();
 
-    final FederationPeerJobs<Void> incomplete = this.jobs(List.of(PeerDiscovery.of(List.of(id(LEAF))),
+    final FederationPeerJobs incomplete = this.jobs(List.of(PeerDiscovery.of(List.of(id(LEAF))),
         () -> new PeerDiscoveryResult(Set.of(), false)));
     final PeerJobResult partial = incomplete.discover();
     assertThat(partial.getChanged()).isZero();
@@ -195,7 +195,7 @@ class FederationPeerJobsTest {
   @Test
   void trustMarkStatus() throws Exception {
     this.source.get(id(LEAF));
-    final FederationPeerJobs<Void> jobs = this.jobs(null);
+    final FederationPeerJobs jobs = this.jobs(null);
 
     final PeerJobResult first = jobs.checkTrustMarkStatus();
     assertThat(first.getProcessed()).isEqualTo(1);
@@ -216,7 +216,7 @@ class FederationPeerJobsTest {
 
   @Test
   void revokedTrustMarkIsRemoved() throws Exception {
-    final PeerRecord<Void> peer = TestPeers.nonNull(this.source.get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(this.source.get(id(LEAF)));
     this.federation.status(peer.getTrustMarks().getFirst().getTrustMark(), "revoked");
     final PeerJobResult result = this.jobs(null).checkTrustMarkStatus();
     assertThat(result.getChanged()).isEqualTo(1);
@@ -231,10 +231,10 @@ class FederationPeerJobsTest {
     assertThat(this.recorder.of(PeerUpdatedEvent.class)).singleElement()
         .satisfies(e -> assertThat(e.getChanges()).containsExactly(PeerUpdatedEvent.Change.TRUST_MARKS));
 
-    final FederationPeerSource<Void> withoutCollector = FederationPeerSource.builder(
+    final FederationPeerSource withoutCollector = FederationPeerSource.builder(
         EntityType.OPENID_RELYING_PARTY, EntityTrust.of("test", this.federation.trusted(TA)),
         (subject, trustAnchor, entityType, knownPath) -> null, TestJwksFetcher.noKeys(), this.store).build();
-    assertThatThrownBy(() -> new FederationPeerJobs<>(withoutCollector, null, null, null, null, null)
+    assertThatThrownBy(() -> new FederationPeerJobs(withoutCollector, null, null, null, null, null)
         .checkTrustMarkStatus()).isInstanceOf(IllegalStateException.class);
   }
 
@@ -244,7 +244,7 @@ class FederationPeerJobsTest {
     this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(2));
     this.source.get(id(LEAF));
     this.source.requestTrustMark(id(LEAF), OTHER_TYPE);
-    final FederationPeerJobs<Void> jobs = this.jobs(null);
+    final FederationPeerJobs jobs = this.jobs(null);
 
     assertThat(jobs.renew().getChanged()).isZero();
     assertThat(this.federation.calls()).filteredOn(c -> c.startsWith("trust-mark")).hasSize(1);
@@ -273,11 +273,11 @@ class FederationPeerJobsTest {
     final PeerJobResult result = this.jobs(null).applyPlugins();
     assertThat(result.getProcessed()).isEqualTo(2);
     assertThat(result.getChanged()).isEqualTo(1);
-    final PeerRecord<Void> peer = TestPeers.nonNull(this.store.get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(this.store.get(id(LEAF)));
     assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(EntityType.OPENID_RELYING_PARTY))
         .containsEntry("client_name", "Renamed");
     assertThat(peer.getResolvedAt()).isEqualTo(NOW);
-    assertThatThrownBy(() -> new FederationPeerJobs<>(this.source, null, null, null, Duration.ZERO, null))
+    assertThatThrownBy(() -> new FederationPeerJobs(this.source, null, null, null, Duration.ZERO, null))
         .isInstanceOf(IllegalArgumentException.class);
 
     assertThat(this.recorder.of(PeerAddedEvent.class)).singleElement().satisfies(e -> {
@@ -300,8 +300,8 @@ class FederationPeerJobsTest {
     final AtomicBoolean known = new AtomicBoolean(true);
     final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
     final EventRecorder events = new EventRecorder();
-    final InMemoryPeerStore<Void> peers = new InMemoryPeerStore<>(this.clockSettings);
-    final FederationPeerSource<Void> lifecycle = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
+    final InMemoryPeerStore peers = new InMemoryPeerStore(this.clockSettings);
+    final FederationPeerSource lifecycle = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
             EntityTrust.of("test", this.federation.trusted(TA)),
             (subject, trustAnchor, entityType, knownPath) -> known.get() ? resolved : null,
             TestJwksFetcher.noKeys(), peers)
@@ -320,7 +320,7 @@ class FederationPeerJobsTest {
     lifecycle.resolve(id(LEAF), null);
     this.clock.advance(Duration.between(NOW,
         resolved.getTrustChain().getSubjectConfiguration().getExpirationTime()));
-    new FederationPeerJobs<>(lifecycle, null, null, null, null, this.clockSettings).renew();
+    new FederationPeerJobs(lifecycle, null, null, null, null, this.clockSettings).renew();
 
     assertThat(events.of(PeerEvent.class)).extracting(PeerEvent::getName).containsExactly(PeerInvalidEvent.NAME,
         PeerValidAgainEvent.NAME, PeerRetainedEvent.NAME, PeerRemovedEvent.NAME);
@@ -336,10 +336,10 @@ class FederationPeerJobsTest {
     final AtomicBoolean known = new AtomicBoolean(true);
     final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
     final EventRecorder events = new EventRecorder();
-    final FederationPeerSource<Void> source = FederationPeerSource.<Void>builder(EntityType.OPENID_RELYING_PARTY,
+    final FederationPeerSource source = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
             EntityTrust.of("test", this.federation.trusted(TA)),
             (subject, trustAnchor, entityType, knownPath) -> known.get() ? resolved : null,
-            TestJwksFetcher.noKeys(), new InMemoryPeerStore<>(this.clockSettings))
+            TestJwksFetcher.noKeys(), new InMemoryPeerStore(this.clockSettings))
         .settings(FederationPeerSettings.builder().keepUntilExpiry(false).build())
         .listeners(events.listeners())
         .clockSettings(this.clockSettings)
@@ -361,8 +361,8 @@ class FederationPeerJobsTest {
         .orElseThrow();
   }
 
-  private FederationPeerJobs<Void> jobs(final @Nullable List<PeerDiscovery> discoveries) {
-    return new FederationPeerJobs<>(this.source, null, discoveries, null, null, this.clockSettings);
+  private FederationPeerJobs jobs(final @Nullable List<PeerDiscovery> discoveries) {
+    return new FederationPeerJobs(this.source, null, discoveries, null, null, this.clockSettings);
   }
 
 }

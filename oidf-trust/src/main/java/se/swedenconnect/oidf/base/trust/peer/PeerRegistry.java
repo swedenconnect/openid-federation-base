@@ -56,22 +56,21 @@ import java.util.function.UnaryOperator;
  * {@link #renewStaticPeers()} renews those of the configured peers.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public class PeerRegistry<D> {
+public class PeerRegistry {
 
   /** The logger. */
   private static final Logger log = LoggerFactory.getLogger(PeerRegistry.class);
 
   /** The sources, in order. */
-  private final List<PeerSource<D>> sources;
+  private final List<PeerSource> sources;
 
   /** The filter. */
   private final PeerFilter filter;
 
   /** The federation source, or {@code null}. */
-  private final @Nullable FederationPeerSource<D> federationSource;
+  private final @Nullable FederationPeerSource federationSource;
 
   /** The clock settings. */
   private final ClockSettings clockSettings;
@@ -86,13 +85,13 @@ public class PeerRegistry<D> {
    *     one federation source, or the federation source and the sources of configured peers have different Entity
    *     Types
    */
-  public PeerRegistry(final @NonNull List<PeerSource<D>> sources, final @Nullable PeerFilter filter,
+  public PeerRegistry(final @NonNull List<PeerSource> sources, final @Nullable PeerFilter filter,
       final @Nullable ClockSettings clockSettings) {
     this.sources = List.copyOf(Objects.requireNonNull(sources, "sources must not be null"));
     if (this.sources.isEmpty()) {
       throw new IllegalArgumentException("At least one source is needed");
     }
-    final FederationPeerSource<D> federation = federationSource(this.sources);
+    final FederationPeerSource federation = federationSource(this.sources);
     this.filter = filter != null ? filter : PeerFilter.acceptAll();
     this.federationSource = federation;
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
@@ -109,11 +108,11 @@ public class PeerRegistry<D> {
    * @return the record, or {@code null} if no source knows the peer and none has a not-found record of it
    * @throws PeerRegistryException if a source failed before any source knew the peer
    */
-  public @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) throws PeerRegistryException {
+  public @Nullable PeerRecord get(final @NonNull EntityID entityId) throws PeerRegistryException {
     Objects.requireNonNull(entityId, "entityId must not be null");
-    PeerRecord<D> notFound = null;
-    for (final PeerSource<D> source : this.sources) {
-      final PeerRecord<D> peer = source.get(entityId);
+    PeerRecord notFound = null;
+    for (final PeerSource source : this.sources) {
+      final PeerRecord peer = source.get(entityId);
       if (peer == null) {
         continue;
       }
@@ -124,7 +123,7 @@ public class PeerRegistry<D> {
         }
         continue;
       }
-      final PeerRecord<D> filtered = this.filtered(peer, this.clockSettings.now());
+      final PeerRecord filtered = this.filtered(peer, this.clockSettings.now());
       log.debug("Got {} from the source {}: {}", entityId, source.getName(), filtered.getState());
       return filtered;
     }
@@ -139,8 +138,8 @@ public class PeerRegistry<D> {
    * @return the record, or {@code null} if the peer is not valid or not known
    * @throws PeerRegistryException if a source failed before any source knew the peer
    */
-  public @Nullable PeerRecord<D> getValid(final @NonNull EntityID entityId) throws PeerRegistryException {
-    final PeerRecord<D> peer = this.get(entityId);
+  public @Nullable PeerRecord getValid(final @NonNull EntityID entityId) throws PeerRegistryException {
+    final PeerRecord peer = this.get(entityId);
     return peer != null && peer.getState() == PeerState.VALID ? peer : null;
   }
 
@@ -150,12 +149,12 @@ public class PeerRegistry<D> {
    *
    * @return the records
    */
-  public @NonNull List<PeerRecord<D>> getAll() {
+  public @NonNull List<PeerRecord> getAll() {
     final Instant now = this.clockSettings.now();
     final Set<EntityID> seen = new HashSet<>();
-    final List<PeerRecord<D>> peers = new ArrayList<>();
-    for (final PeerSource<D> source : this.sources) {
-      for (final PeerRecord<D> peer : source.getAll()) {
+    final List<PeerRecord> peers = new ArrayList<>();
+    for (final PeerSource source : this.sources) {
+      for (final PeerRecord peer : source.getAll()) {
         if (peer.getState() != PeerState.NOT_FOUND && seen.add(peer.getEntityId())) {
           peers.add(this.filtered(peer, now));
         }
@@ -174,7 +173,7 @@ public class PeerRegistry<D> {
    * @throws PeerRegistryException if it could not be found out whether the federation knows the peer
    * @throws IllegalStateException if there is no federation source
    */
-  public @NonNull PeerRecord<D> resolve(final @NonNull EntityID entityId, final @Nullable List<EntityID> knownPath)
+  public @NonNull PeerRecord resolve(final @NonNull EntityID entityId, final @Nullable List<EntityID> knownPath)
       throws PeerRegistryException {
     return this.filtered(this.federation().resolve(entityId, knownPath), this.clockSettings.now());
   }
@@ -189,9 +188,9 @@ public class PeerRegistry<D> {
    * @throws PeerRegistryException if the peer could not be resolved, or the issuer could not be asked
    * @throws IllegalStateException if there is no federation source, or it has no trust mark collector
    */
-  public @Nullable PeerRecord<D> requestTrustMark(final @NonNull EntityID entityId, final @NonNull String type)
+  public @Nullable PeerRecord requestTrustMark(final @NonNull EntityID entityId, final @NonNull String type)
       throws PeerRegistryException {
-    final PeerRecord<D> peer = this.federation().requestTrustMark(entityId, type);
+    final PeerRecord peer = this.federation().requestTrustMark(entityId, type);
     return peer != null ? this.filtered(peer, this.clockSettings.now()) : null;
   }
 
@@ -206,23 +205,23 @@ public class PeerRegistry<D> {
    *     record of it
    * @throws PeerRegistryException if a source failed before any source knew the peer
    */
-  public @Nullable PeerRecord<D> refreshKeys(final @NonNull EntityID entityId, final @NonNull String kid)
+  public @Nullable PeerRecord refreshKeys(final @NonNull EntityID entityId, final @NonNull String kid)
       throws PeerRegistryException {
     Objects.requireNonNull(kid, "kid must not be null");
-    final PeerRecord<D> peer = this.get(entityId);
+    final PeerRecord peer = this.get(entityId);
     if (peer == null || peer.getState() != PeerState.VALID && peer.getState() != PeerState.INVALID
         || peer.getKeys() == null || peer.getKeys().hasKey(kid)) {
       return peer;
     }
-    PeerRecord<D> refreshed = null;
-    for (final PeerSource<D> source : this.sources) {
+    PeerRecord refreshed = null;
+    for (final PeerSource source : this.sources) {
       if (!source.getName().equals(peer.getSource())) {
         continue;
       }
-      if (source instanceof final FederationPeerSource<D> federation) {
+      if (source instanceof final FederationPeerSource federation) {
         refreshed = federation.refreshKeys(entityId, kid);
       }
-      else if (source instanceof final StaticPeerSource<D> configured) {
+      else if (source instanceof final StaticPeerSource configured) {
         refreshed = configured.refreshKeys(entityId, kid);
       }
     }
@@ -239,8 +238,8 @@ public class PeerRegistry<D> {
     int processed = 0;
     int changed = 0;
     int failed = 0;
-    for (final PeerSource<D> source : this.sources) {
-      if (source instanceof final StaticPeerSource<D> configured) {
+    for (final PeerSource source : this.sources) {
+      if (source instanceof final StaticPeerSource configured) {
         final PeerJobResult result = configured.renew();
         processed += result.getProcessed();
         changed += result.getChanged();
@@ -258,9 +257,9 @@ public class PeerRegistry<D> {
    * @return the new record of the federation source, or {@code null} if it does not hold the peer
    * @throws IllegalStateException if there is no federation source
    */
-  public @Nullable PeerRecord<D> updateData(final @NonNull EntityID entityId,
-      final @NonNull UnaryOperator<@Nullable D> change) {
-    final PeerRecord<D> peer = this.federation().updateData(entityId, change);
+  public @Nullable PeerRecord updateData(final @NonNull EntityID entityId,
+      final @NonNull UnaryOperator<@Nullable PeerData> change) {
+    final PeerRecord peer = this.federation().updateData(entityId, change);
     return peer != null ? peer.withoutExpiredTrustMarks(this.clockSettings.now()) : null;
   }
 
@@ -269,7 +268,7 @@ public class PeerRegistry<D> {
    *
    * @return the federation source, or {@code null} if there is none
    */
-  public @Nullable FederationPeerSource<D> getFederationSource() {
+  public @Nullable FederationPeerSource getFederationSource() {
     return this.federationSource;
   }
 
@@ -277,28 +276,27 @@ public class PeerRegistry<D> {
    * Checks the sources and finds the federation source.
    *
    * @param sources the sources
-   * @param <D> the type of the application's data
    * @return the federation source, or {@code null} if there is none
    * @throws IllegalArgumentException if two sources have the same name, there is more than one federation source, or
    *     the sources have different Entity Types
    */
-  private static <D> @Nullable FederationPeerSource<D> federationSource(final @NonNull List<PeerSource<D>> sources) {
+  private static @Nullable FederationPeerSource federationSource(final @NonNull List<PeerSource> sources) {
     final Set<String> names = new HashSet<>();
-    FederationPeerSource<D> federation = null;
+    FederationPeerSource federation = null;
     EntityType entityType = null;
-    for (final PeerSource<D> source : sources) {
+    for (final PeerSource source : sources) {
       if (!names.add(source.getName())) {
         throw new IllegalArgumentException("Two sources are named '%s'".formatted(source.getName()));
       }
       final EntityType sourceType;
-      if (source instanceof final FederationPeerSource<D> f) {
+      if (source instanceof final FederationPeerSource f) {
         if (federation != null) {
           throw new IllegalArgumentException("There can only be one federation source");
         }
         federation = f;
         sourceType = f.getEntityType();
       }
-      else if (source instanceof final StaticPeerSource<D> s) {
+      else if (source instanceof final StaticPeerSource s) {
         sourceType = s.getEntityType();
       }
       else {
@@ -321,8 +319,8 @@ public class PeerRegistry<D> {
    * @param now the current time
    * @return the current record, or a rejected copy
    */
-  private @NonNull PeerRecord<D> filtered(final @NonNull PeerRecord<D> peer, final @NonNull Instant now) {
-    final PeerRecord<D> current = peer.withoutExpiredTrustMarks(now);
+  private @NonNull PeerRecord filtered(final @NonNull PeerRecord peer, final @NonNull Instant now) {
+    final PeerRecord current = peer.withoutExpiredTrustMarks(now);
     if (current.getState() != PeerState.VALID && current.getState() != PeerState.INVALID) {
       return current;
     }
@@ -340,7 +338,7 @@ public class PeerRegistry<D> {
    * @return the federation source
    * @throws IllegalStateException if there is none
    */
-  private @NonNull FederationPeerSource<D> federation() {
+  private @NonNull FederationPeerSource federation() {
     if (this.federationSource == null) {
       throw new IllegalStateException("The registry has no federation source");
     }

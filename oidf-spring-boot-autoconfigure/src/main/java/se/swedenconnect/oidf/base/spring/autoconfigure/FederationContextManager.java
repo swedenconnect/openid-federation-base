@@ -18,6 +18,7 @@ package se.swedenconnect.oidf.base.spring.autoconfigure;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
+import se.swedenconnect.oidf.base.trust.peer.PeerRegistry;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -25,8 +26,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Finds what the application has configured, by name: its trust contexts and its own entities. Each item is also a
- * bean of its own, and an application with one of each injects it by type; with several, it asks the manager.
+ * Finds what the application has configured, by name: its trust contexts, its own entities and its peer registries.
+ * Each item is also a bean of its own, and an application with one of each injects it by type; with several, it asks
+ * the manager.
  *
  * @author Martin Lindström
  */
@@ -38,18 +40,24 @@ public class FederationContextManager {
   /** The entities by name. */
   private final Map<String, FederationEntity> entities;
 
+  /** The peer registries by name. */
+  private final Map<String, PeerRegistry> peerRegistries;
+
   /**
    * Constructor.
    *
    * @param trustContexts the trust contexts by name, in the order of the configuration
    * @param entities the application's own entities by name, in the order of the configuration
+   * @param peerRegistries the peer registries by name, in the order of the configuration
    */
   public FederationContextManager(final @NonNull Map<String, EntityTrust> trustContexts,
-      final @NonNull Map<String, FederationEntity> entities) {
+      final @NonNull Map<String, FederationEntity> entities, final @NonNull Map<String, PeerRegistry> peerRegistries) {
     this.trustContexts = Collections.unmodifiableMap(
         new LinkedHashMap<>(Objects.requireNonNull(trustContexts, "trustContexts must not be null")));
     this.entities = Collections.unmodifiableMap(
         new LinkedHashMap<>(Objects.requireNonNull(entities, "entities must not be null")));
+    this.peerRegistries = Collections.unmodifiableMap(
+        new LinkedHashMap<>(Objects.requireNonNull(peerRegistries, "peerRegistries must not be null")));
   }
 
   /**
@@ -88,6 +96,25 @@ public class FederationContextManager {
    */
   public @NonNull Map<String, FederationEntity> getEntities() {
     return this.entities;
+  }
+
+  /**
+   * Gets a peer registry by name.
+   *
+   * @param name the name in {@code oidf.peers.registries}
+   * @return the registry, or {@code null} if there is none with the name
+   */
+  public @Nullable PeerRegistry getPeerRegistry(final @NonNull String name) {
+    return this.peerRegistries.get(name);
+  }
+
+  /**
+   * Gets the peer registries.
+   *
+   * @return the registries by name, in the order of the configuration
+   */
+  public @NonNull Map<String, PeerRegistry> getPeerRegistries() {
+    return this.peerRegistries;
   }
 
 }

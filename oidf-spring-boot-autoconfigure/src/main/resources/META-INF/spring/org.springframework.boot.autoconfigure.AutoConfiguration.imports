@@ -18,4 +18,5 @@ se.swedenconnect.oidf.base.spring.autoconfigure.trust.OidfTrustAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.resolver.OidfResolverAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.entity.OidfEntityAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.entity.OidfPublishingAutoConfiguration
+se.swedenconnect.oidf.base.spring.autoconfigure.peer.OidfPeerAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.OidfContextAutoConfiguration

@@ -49,7 +49,7 @@ public interface PeerFilter {
    * @param peer the peer, valid or invalid
    * @return {@code null} if the peer is accepted, or why it is rejected
    */
-  @Nullable String check(final @NonNull PeerRecord<?> peer);
+  @Nullable String check(final @NonNull PeerRecord peer);
 
   /**
    * Gives a filter that accepts every peer.

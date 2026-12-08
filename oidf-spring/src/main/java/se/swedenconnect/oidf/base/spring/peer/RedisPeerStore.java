@@ -63,10 +63,9 @@ import java.util.function.UnaryOperator;
  * {@link RedisPeerJobLock} under the key {@code <prefix>lock:<job>}.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public class RedisPeerStore<D> implements PeerStore<D> {
+public class RedisPeerStore implements PeerStore {
 
   /** The default prefix of the keys. */
   public static final String DEFAULT_KEY_PREFIX = "oidf:peers:";
@@ -87,7 +86,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
   private final String recordPrefix;
 
   /** The serializer. */
-  private final PeerRecordSerializer<D> serializer;
+  private final PeerRecordSerializer serializer;
 
   /** The margin added to the time to live of a key. */
   private final Duration timeToLiveMargin;
@@ -110,12 +109,12 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @throws IllegalArgumentException if the margin is negative
    */
   public RedisPeerStore(final @NonNull StringRedisTemplate template, final @Nullable String keyPrefix,
-      final @Nullable PeerDataCodec<D> codec, final @Nullable Duration timeToLiveMargin,
+      final @Nullable PeerDataCodec codec, final @Nullable Duration timeToLiveMargin,
       final @Nullable ClockSettings clockSettings) {
     this.template = Objects.requireNonNull(template, "template must not be null");
     final String prefix = keyPrefix != null ? keyPrefix : DEFAULT_KEY_PREFIX;
     this.recordPrefix = prefix + "record:";
-    this.serializer = new PeerRecordSerializer<>(codec);
+    this.serializer = new PeerRecordSerializer(codec);
     this.timeToLiveMargin = timeToLiveMargin != null ? timeToLiveMargin : DEFAULT_TIME_TO_LIVE_MARGIN;
     if (this.timeToLiveMargin.isNegative()) {
       throw new IllegalArgumentException("timeToLiveMargin must not be negative");
@@ -128,10 +127,10 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * Gets a record. A record that cannot be read is logged, deleted and treated as missing.
    */
   @Override
-  public @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) {
+  public @Nullable PeerRecord get(final @NonNull EntityID entityId) {
     final String key = this.key(entityId);
     final String value = this.template.opsForValue().get(key);
-    final PeerRecord<D> peer = this.parse(key, value);
+    final PeerRecord peer = this.parse(key, value);
     if (peer == null && value != null) {
       this.template.delete(key);
     }
@@ -146,17 +145,17 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @throws IllegalStateException if other nodes changed the record at every attempt
    */
   @Override
-  public @NonNull PeerUpdate<D> update(final @NonNull EntityID entityId,
-      final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
+  public @NonNull PeerUpdate update(final @NonNull EntityID entityId,
+      final @NonNull UnaryOperator<@Nullable PeerRecord> change) {
     Objects.requireNonNull(change, "change must not be null");
     final String key = this.key(entityId);
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      final Outcome<D> outcome = this.template.execute(
+      final Outcome outcome = this.template.execute(
           connection -> this.update(new DefaultStringRedisConnection(connection), key, entityId, change), true);
       if (outcome.done()) {
-        final PeerRecord<D> updated = outcome.peer();
+        final PeerRecord updated = outcome.peer();
         log.trace("Updated the peer record {}: {}", key, updated != null ? updated.getState() : "removed");
-        return new PeerUpdate<>(outcome.previous(), outcome.peer());
+        return new PeerUpdate(outcome.previous(), outcome.peer());
       }
       pause(attempt);
     }
@@ -201,12 +200,12 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @param change the change
    * @return whether the transaction was carried out, the record that was replaced and the new record
    */
-  private @NonNull Outcome<D> update(final @NonNull StringRedisConnection connection, final @NonNull String key,
-      final @NonNull EntityID entityId, final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
+  private @NonNull Outcome update(final @NonNull StringRedisConnection connection, final @NonNull String key,
+      final @NonNull EntityID entityId, final @NonNull UnaryOperator<@Nullable PeerRecord> change) {
     connection.watch(key.getBytes(StandardCharsets.UTF_8));
     final Instant now = this.clockSettings.now();
-    final PeerRecord<D> current = this.parse(key, connection.get(key));
-    final PeerRecord<D> next = change.apply(current != null && !current.isRemovable(now) ? current : null);
+    final PeerRecord current = this.parse(key, connection.get(key));
+    final PeerRecord next = change.apply(current != null && !current.isRemovable(now) ? current : null);
     if (next != null && !entityId.equals(next.getEntityId())) {
       connection.unwatch();
       throw new IllegalArgumentException("A record for %s was given for %s".formatted(next.getEntityId(), entityId));
@@ -224,7 +223,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
       connection.set(key, this.serializer.serialize(next), SetCondition.upsert(), Expiration.from(timeToLive));
     }
     final List<Object> result = connection.exec();
-    return new Outcome<>(result != null && !result.isEmpty(), current, keep ? next : null);
+    return new Outcome(result != null && !result.isEmpty(), current, keep ? next : null);
   }
 
   /**
@@ -234,7 +233,7 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @param value the stored value, or {@code null}
    * @return the record, or {@code null} if there is none or it cannot be read
    */
-  private @Nullable PeerRecord<D> parse(final @NonNull String key, final @Nullable String value) {
+  private @Nullable PeerRecord parse(final @NonNull String key, final @Nullable String value) {
     if (value == null) {
       return null;
     }
@@ -289,9 +288,8 @@ public class RedisPeerStore<D> implements PeerStore<D> {
    * @param done whether the transaction was carried out
    * @param previous the record that was replaced, or {@code null}
    * @param peer the new record, or {@code null}
-   * @param <D> the type of the application's data
    */
-  private record Outcome<D>(boolean done, @Nullable PeerRecord<D> previous, @Nullable PeerRecord<D> peer) {
+  private record Outcome(boolean done, @Nullable PeerRecord previous, @Nullable PeerRecord peer) {
   }
 
 }

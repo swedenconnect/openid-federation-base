@@ -12,17 +12,18 @@ An OpenID Provider needs to know the Relying Parties it can accept, and a Relyin
 
 A registry holds the peers of one Entity Type: its federation source and its sources of configured peers must have the same Entity Type. An application that deals with peers of several Entity Types, for example an authorization server with clients and resource servers, uses one registry per type. Each registry has its own federation source, store, jobs and filter, and the stores must keep their records apart, for example with different Redis key prefixes. An entity with several roles is then resolved once per registry, mostly from the cache of the federation client.
 
-The registry is generic in the type of the application's data, `D`, for example what an OpenID Provider has recorded about a Relying Party itself. An application with no data of its own uses `Void`.
+The application can keep data of its own about each peer, for example what an OpenID Provider has recorded about a Relying Party itself. The data is a class of the application's that implements the marker interface [PeerData](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerData.java); the validator creates it (see below), and `getData(RpData.class)` of a record gives it back as the application's class. An application with no data of its own simply has none.
 
 ```java
-PeerRegistry<RpData> registry = new PeerRegistry<>(List.of(federationSource, configuredSource),
+PeerRegistry registry = new PeerRegistry(List.of(federationSource, configuredSource),
     PeerFilter.trustMark("https://ta.example.com/tm/certified"), null);
 
-PeerRecord<RpData> peer = registry.getValid(clientId);
+PeerRecord peer = registry.getValid(clientId);
 if (peer == null) {
   // Not a client we accept.
 }
 Map<String, Object> metadata = peer.getMetadata().getMetadata(EntityType.OPENID_RELYING_PARTY);
+RpData data = peer.getData(RpData.class);
 ```
 
 ## Peer Records and Their States
@@ -51,9 +52,9 @@ The registry asks its sources in order, and the first source that knows a peer w
 The federation source resolves a peer through a [PeerResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/resolve/PeerResolver.java): `LocalPeerResolver` resolves it locally with an `EntityResolver`, and `ResolverPeerResolver` asks a federation resolver. A peer resolver tells "the federation does not know this entity" from "it could not be found out". Only the first gives a not-found record; a failure never changes a record.
 
 ```java
-FederationPeerSource<RpData> federationSource = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
+FederationPeerSource federationSource = FederationPeerSource.builder(EntityType.OPENID_RELYING_PARTY,
         entityTrust, new LocalPeerResolver(entityResolver, entityTrust), new JwksResolver(client, null, null),
-        new InMemoryPeerStore<>(null))
+        new InMemoryPeerStore(null))
     .validator(new RpValidator())
     .plugin(new DisplayNamePlugin())
     .trustMarkCollector(trustMarkCollector)
@@ -88,7 +89,7 @@ When a peer is read after it has expired, within the threshold, it is resolved a
 The registry resolves the keys of the peers' Entity Type, so that the effective metadata can be used as it is, for example to verify a Relying Party's client assertion. The keys are obtained with a `JwksResolver` (see [Fetching Federation Data](fetching-federation-data.html)), which the federation source and the sources of configured peers are given. In the effective metadata of the Entity Type, `jwks` is set to the keys, and `jwks_uri` and `signed_jwks_uri` are removed. The metadata as the federation published it is still in the resolved data. `getKeys()` of a record tells how the keys were published, where they were fetched from and when. Metadata that publishes no keys is left as it is.
 
 ```java
-PeerRecord<RpData> peer = registry.getValid(clientId);
+PeerRecord peer = registry.getValid(clientId);
 JWKSet keys = peer.getKeys().getKeys();
 ```
 
@@ -126,7 +127,7 @@ The filter runs when a peer is resolved, and again each time a peer is read, so 
 - `applyPlugins` – Applies the plugins, the resolution of the keys, the filter and the validator again without resolving, for example after a plugin's configuration has changed.
 
 ```java
-FederationPeerJobs<RpData> jobs = new FederationPeerJobs<>(federationSource, null,
+FederationPeerJobs jobs = new FederationPeerJobs(federationSource, null,
     List.of(new ListingPeerDiscovery(client, trustAnchorId, null, null, 2, null, null)), null, null, null);
 
 @Scheduled(fixedDelayString = "PT5M")

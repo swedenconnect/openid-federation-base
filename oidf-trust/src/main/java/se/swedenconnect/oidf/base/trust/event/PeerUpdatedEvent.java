@@ -62,7 +62,7 @@ public class PeerUpdatedEvent extends PeerEvent {
    * @param changes what changed
    */
   public PeerUpdatedEvent(final @NonNull Instant time, final @NonNull EntityType entityType,
-      final @NonNull PeerRecord<?> record, final @NonNull Set<Change> changes) {
+      final @NonNull PeerRecord record, final @NonNull Set<Change> changes) {
     super(time, entityType, record);
     this.changes = Set.copyOf(Objects.requireNonNull(changes, "changes must not be null"));
   }

@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.trust.peer;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -54,6 +55,37 @@ public final class TestPeers {
   public static final String LEAF = "https://rp.example.com";
 
   public static final String TYPE = "https://ta.example.com/tm/certified";
+
+  /**
+   * The application's data in the tests.
+   *
+   * @param value the value
+   */
+  public record TestData(String value) implements PeerData {
+
+    /**
+     * Gives the value of data that is a {@link TestData}.
+     *
+     * @param data the data, or {@code null}
+     * @return the value, or {@code null}
+     */
+    public static @Nullable String value(final @Nullable PeerData data) {
+      return data != null ? ((TestData) data).value() : null;
+    }
+  }
+
+  /** A codec for {@link TestData} that writes the value as it is. */
+  public static final PeerDataCodec CODEC = new PeerDataCodec() {
+    @Override
+    public @NonNull String encode(final @NonNull PeerData data) {
+      return ((TestData) data).value();
+    }
+
+    @Override
+    public @NonNull PeerData decode(final @NonNull String text) {
+      return new TestData(text);
+    }
+  };
 
   private TestPeers() {
   }
@@ -96,9 +128,9 @@ public final class TestPeers {
   /**
    * A valid federation peer for a resolved entity.
    */
-  public static <D> PeerRecord<D> valid(final ResolvedEntity resolved, final @Nullable D data) {
+  public static PeerRecord valid(final ResolvedEntity resolved, final @Nullable PeerData data) {
     final Instant exp = resolved.getTrustChain().getSubjectConfiguration().getExpirationTime();
-    return new PeerRecord<>(resolved.getSubject(), PeerState.VALID, PeerRecord.FEDERATION_SOURCE,
+    return new PeerRecord(resolved.getSubject(), PeerState.VALID, PeerRecord.FEDERATION_SOURCE,
         resolved.getMetadata(), null, Set.of("https://example.com/local"), resolved,
         resolved.getTrustMarks().stream().map(t -> new HeldTrustMark(t, false, null)).toList(),
         Map.of(), NOW, exp, exp, null, null, null, data);
@@ -107,23 +139,23 @@ public final class TestPeers {
   /**
    * A not-found record that may be removed at the given time.
    */
-  public static <D> PeerRecord<D> notFound(final EntityID entityId, final Instant removalTime) {
-    return new PeerRecord<>(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
+  public static PeerRecord notFound(final EntityID entityId, final Instant removalTime) {
+    return new PeerRecord(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
         List.of(), Map.of(), NOW, null, removalTime, null, null, null, null);
   }
 
   /**
    * A rejected record.
    */
-  public static <D> PeerRecord<D> rejected(final EntityID entityId, final Instant removalTime) {
-    return new PeerRecord<>(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
+  public static PeerRecord rejected(final EntityID entityId, final Instant removalTime) {
+    return new PeerRecord(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
         List.of(), Map.of(), NOW, null, removalTime, "Not on the allow list", null, null, null);
   }
 
   /**
    * Gives a record that the test knows is there.
    */
-  public static <D> PeerRecord<D> nonNull(final @Nullable PeerRecord<D> peer) {
+  public static PeerRecord nonNull(final @Nullable PeerRecord peer) {
     return Objects.requireNonNull(peer);
   }
 

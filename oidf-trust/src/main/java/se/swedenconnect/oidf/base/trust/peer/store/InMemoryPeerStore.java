@@ -68,10 +68,9 @@ import java.util.function.UnaryOperator;
  * if the application stops without closing the store.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public class InMemoryPeerStore<D> implements PeerStore<D> {
+public class InMemoryPeerStore implements PeerStore {
 
   /** The default maximum number of not-found records. */
   public static final int DEFAULT_MAX_NOT_FOUND = 10_000;
@@ -83,7 +82,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
   private static final String RECORDS = "records";
 
   /** The records. */
-  private final ConcurrentHashMap<EntityID, PeerRecord<D>> records = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<EntityID, PeerRecord> records = new ConcurrentHashMap<>();
 
   /** The entity identifiers of the not-found records, the oldest first. Guarded by itself. */
   private final Set<EntityID> notFound = new LinkedHashSet<>();
@@ -95,7 +94,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
   private final @Nullable Path file;
 
   /** Writes and reads the records of the file, or {@code null}. */
-  private final @Nullable PeerRecordSerializer<D> serializer;
+  private final @Nullable PeerRecordSerializer serializer;
 
   /** The clock settings. */
   private final ClockSettings clockSettings;
@@ -127,13 +126,13 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
    * @throws UncheckedIOException if the file exists but cannot be read
    */
   public InMemoryPeerStore(final @Nullable Integer maxNotFound, final @Nullable Path file,
-      final @Nullable PeerDataCodec<D> codec, final @Nullable ClockSettings clockSettings) {
+      final @Nullable PeerDataCodec codec, final @Nullable ClockSettings clockSettings) {
     this.maxNotFound = maxNotFound != null ? maxNotFound : DEFAULT_MAX_NOT_FOUND;
     if (this.maxNotFound < 1) {
       throw new IllegalArgumentException("maxNotFound must be at least 1");
     }
     this.file = file;
-    this.serializer = file != null ? new PeerRecordSerializer<>(codec) : null;
+    this.serializer = file != null ? new PeerRecordSerializer(codec) : null;
     this.clockSettings = clockSettings != null ? clockSettings : ClockSettings.defaults();
     this.jobLock = new LocalPeerJobLock(this.clockSettings);
     if (this.file != null) {
@@ -143,23 +142,23 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
 
   /** {@inheritDoc} */
   @Override
-  public @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) {
+  public @Nullable PeerRecord get(final @NonNull EntityID entityId) {
     Objects.requireNonNull(entityId, "entityId must not be null");
-    final PeerRecord<D> peer = this.records.get(entityId);
+    final PeerRecord peer = this.records.get(entityId);
     return peer != null && peer.isRemovable(this.clockSettings.now()) ? null : peer;
   }
 
   /** {@inheritDoc} */
   @Override
-  public @NonNull PeerUpdate<D> update(final @NonNull EntityID entityId,
-      final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change) {
+  public @NonNull PeerUpdate update(final @NonNull EntityID entityId,
+      final @NonNull UnaryOperator<@Nullable PeerRecord> change) {
     Objects.requireNonNull(entityId, "entityId must not be null");
     Objects.requireNonNull(change, "change must not be null");
     final Instant now = this.clockSettings.now();
-    final AtomicReference<@Nullable PeerRecord<D>> replaced = new AtomicReference<>();
-    final PeerRecord<D> updated = this.records.compute(entityId, (id, current) -> {
+    final AtomicReference<@Nullable PeerRecord> replaced = new AtomicReference<>();
+    final PeerRecord updated = this.records.compute(entityId, (id, current) -> {
       replaced.set(current);
-      final PeerRecord<D> next = change.apply(current != null && !current.isRemovable(now) ? current : null);
+      final PeerRecord next = change.apply(current != null && !current.isRemovable(now) ? current : null);
       if (next != null && !entityId.equals(next.getEntityId())) {
         throw new IllegalArgumentException("A record for %s was given for %s".formatted(next.getEntityId(), id));
       }
@@ -167,7 +166,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
     });
     this.changed.set(true);
     this.trackNotFound(entityId, updated);
-    return new PeerUpdate<>(replaced.get(), updated);
+    return new PeerUpdate(replaced.get(), updated);
   }
 
   /** {@inheritDoc} */
@@ -202,7 +201,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
     }
     final Instant now = this.clockSettings.now();
     final List<Object> json = new ArrayList<>();
-    for (final PeerRecord<D> peer : this.records.values()) {
+    for (final PeerRecord peer : this.records.values()) {
       if (!peer.isRemovable(now)) {
         json.add(this.serializer.toJson(peer));
       }
@@ -246,7 +245,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
    * @param entityId the entity identifier
    * @param peer the new record, or {@code null}
    */
-  private void trackNotFound(final @NonNull EntityID entityId, final @Nullable PeerRecord<D> peer) {
+  private void trackNotFound(final @NonNull EntityID entityId, final @Nullable PeerRecord peer) {
     final List<EntityID> dropped = new ArrayList<>();
     synchronized (this.notFound) {
       this.notFound.remove(entityId);
@@ -282,7 +281,7 @@ public class InMemoryPeerStore<D> implements PeerStore<D> {
       }
       for (final Map<String, Object> json : array) {
         try {
-          final PeerRecord<D> peer = this.serializer.fromJson(json);
+          final PeerRecord peer = this.serializer.fromJson(json);
           if (!peer.isRemovable(now)) {
             this.records.put(peer.getEntityId(), peer);
             this.trackNotFound(peer.getEntityId(), peer);

@@ -20,19 +20,22 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.OidfEntityAutoConfiguration;
+import se.swedenconnect.oidf.base.spring.autoconfigure.peer.OidfPeerAutoConfiguration;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.OidfTrustAutoConfiguration;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
+import se.swedenconnect.oidf.base.trust.peer.PeerRegistry;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Auto-configuration of the {@link FederationContextManager}, which finds the trust contexts and the application's own
- * entities by name.
+ * Auto-configuration of the {@link FederationContextManager}, which finds the trust contexts, the application's own
+ * entities and the peer registries by name.
  *
  * @author Martin Lindström
  */
-@AutoConfiguration(after = { OidfTrustAutoConfiguration.class, OidfEntityAutoConfiguration.class })
+@AutoConfiguration(after = { OidfTrustAutoConfiguration.class, OidfEntityAutoConfiguration.class,
+    OidfPeerAutoConfiguration.class })
 public class OidfContextAutoConfiguration {
 
   /**
@@ -52,7 +55,10 @@ public class OidfContextAutoConfiguration {
     final Map<String, FederationEntity> entities = new LinkedHashMap<>();
     properties.getAllEntities().keySet().forEach(name -> entities.put(name,
         beanFactory.getBean(OidfEntityAutoConfiguration.ENTITY_BEAN_PREFIX + name, FederationEntity.class)));
-    return new FederationContextManager(trustContexts, entities);
+    final Map<String, PeerRegistry> peerRegistries = new LinkedHashMap<>();
+    properties.getPeers().getRegistries().keySet().forEach(name -> peerRegistries.put(name,
+        beanFactory.getBean(OidfPeerAutoConfiguration.REGISTRY_BEAN_PREFIX + name, PeerRegistry.class)));
+    return new FederationContextManager(trustContexts, entities, peerRegistries);
   }
 
 }

@@ -28,6 +28,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -43,7 +45,7 @@ public final class TrustedEntities {
 
   /**
    * Creates a trusted entity from properties that have been checked with
-   * {@link TrustedEntityProperties#validate(String, boolean)}.
+   * {@link TrustedEntityProperties#validate(String)}.
    *
    * @param properties the properties
    * @param property the property that holds the trusted entity, for the messages
@@ -94,6 +96,23 @@ public final class TrustedEntities {
     catch (final InvalidEntityIdentifierException e) {
       throw new IllegalStateException("%s: %s".formatted(property, e.getMessage()), e);
     }
+  }
+
+  /**
+   * Parses and checks entity identifiers.
+   *
+   * @param values the values
+   * @param property the property that holds them, for the messages
+   * @return the entity identifiers
+   * @throws IllegalStateException if a value is not a valid entity identifier
+   */
+  public static @NonNull List<EntityID> entityIds(final @NonNull List<String> values,
+      final @NonNull String property) throws IllegalStateException {
+    final List<EntityID> entityIds = new ArrayList<>();
+    for (int i = 0; i < values.size(); i++) {
+      entityIds.add(entityId(values.get(i), "%s[%d]".formatted(property, i)));
+    }
+    return entityIds;
   }
 
   /**

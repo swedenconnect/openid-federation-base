@@ -18,6 +18,7 @@ package se.swedenconnect.oidf.base.trust.peer;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers.TestData;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
 import java.time.Duration;
@@ -45,7 +46,7 @@ class PeerRecordTest {
   @Test
   void federationPeer() throws Exception {
     final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
-    final PeerRecord<String> peer = TestPeers.valid(resolved, "data");
+    final PeerRecord peer = TestPeers.valid(resolved, new TestData("data"));
 
     assertThat(peer.getEntityId()).isEqualTo(id(LEAF));
     assertThat(peer.getState()).isEqualTo(PeerState.VALID);
@@ -53,7 +54,11 @@ class PeerRecordTest {
     assertThat(peer.getResolvedEntity()).isSameAs(resolved);
     assertThat(peer.getExpirationTime())
         .isEqualTo(resolved.getTrustChain().getSubjectConfiguration().getExpirationTime());
-    assertThat(peer.getData()).isEqualTo("data");
+    assertThat(peer.getData()).isEqualTo(new TestData("data"));
+    assertThat(peer.getData(TestData.class)).isEqualTo(new TestData("data"));
+    assertThatThrownBy(() -> peer.getData(OtherData.class))
+        .isInstanceOf(IllegalStateException.class).hasMessageContaining(OtherData.class.getName());
+    assertThat(TestPeers.valid(resolved, null).getData(TestData.class)).isNull();
     assertThat(peer.isRetained()).isFalse();
     assertThat(peer.toString()).contains(LEAF).contains("VALID");
     assertThat(peer.getTrustMarkTypes()).containsExactlyInAnyOrder(TYPE, "https://example.com/local");
@@ -81,7 +86,7 @@ class PeerRecordTest {
 
   @Test
   void peersOfOtherSources() {
-    final PeerRecord<Void> valid =
+    final PeerRecord valid =
         PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Static"), Set.of(TYPE), null);
     assertThat(valid.getState()).isEqualTo(PeerState.VALID);
     assertThat(valid.isFederationPeer()).isFalse();
@@ -92,7 +97,7 @@ class PeerRecordTest {
     assertThat(valid.getRemovalTime()).isNull();
     assertThat(valid.isRemovable(NOW.plus(Duration.ofDays(1000)))).isFalse();
 
-    final PeerRecord<Void> invalid =
+    final PeerRecord invalid =
         PeerRecord.invalid(id(LEAF), "static", TestPeers.metadata("Static"), Set.of(), "No redirect URIs", null);
     assertThat(invalid.getState()).isEqualTo(PeerState.INVALID);
     assertThat(invalid.getReason()).isEqualTo("No redirect URIs");
@@ -101,16 +106,22 @@ class PeerRecordTest {
 
   @Test
   void otherStates() {
-    final PeerRecord<Void> notFound = TestPeers.notFound(id(LEAF), NOW.plusSeconds(300));
+    final PeerRecord notFound = TestPeers.notFound(id(LEAF), NOW.plusSeconds(300));
     assertThat(notFound.getMetadata()).isNull();
     assertThat(notFound.isRemovable(NOW)).isFalse();
     assertThat(notFound.isRemovable(NOW.plusSeconds(300))).isTrue();
-    assertThat(TestPeers.<Void>rejected(id(LEAF), NOW).getReason()).isEqualTo("Not on the allow list");
+    assertThat(TestPeers.rejected(id(LEAF), NOW).getReason()).isEqualTo("Not on the allow list");
 
-    assertThatThrownBy(() -> new PeerRecord<Void>(id(LEAF), PeerState.VALID, "static", null, null, Set.of(), null,
+    assertThatThrownBy(() -> new PeerRecord(id(LEAF), PeerState.VALID, "static", null, null, Set.of(), null,
         List.of(), Map.of(), null, null, null, null, null, null, null)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new PeerRecord<Void>(id(LEAF), PeerState.REJECTED, "static", null, null, Set.of(), null,
+    assertThatThrownBy(() -> new PeerRecord(id(LEAF), PeerState.REJECTED, "static", null, null, Set.of(), null,
         List.of(), Map.of(), null, null, null, null, null, null, null)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /**
+   * Data of another class than the record holds.
+   */
+  private record OtherData() implements PeerData {
   }
 
 }

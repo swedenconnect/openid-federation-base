@@ -24,8 +24,10 @@ import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClockProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.PublishingProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.peer.PeersProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.resolver.ResolverProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustedEntityProperties;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,8 +90,14 @@ public class OidfConfigurationProperties implements InitializingBean {
   private final @NonNull PublishingProperties publishing = new PublishingProperties();
 
   /**
-   * Checks the settings of each group, that entity and entities are not both given, and that the trust contexts that
-   * the resolvers name exist.
+   * The peer registries.
+   */
+  @NestedConfigurationProperty
+  private final @NonNull PeersProperties peers = new PeersProperties();
+
+  /**
+   * Checks the settings of each group, that entity and entities are not both given, that the trust contexts that the
+   * resolvers and peer registries name exist, and that the resolvers that the peer registries name are configured.
    *
    * @throws IllegalArgumentException if the settings are not valid
    */
@@ -106,6 +114,7 @@ public class OidfConfigurationProperties implements InitializingBean {
     }
     this.entities.forEach((name, properties) -> properties.validate("%s.entities.%s".formatted(PREFIX, name)));
     this.publishing.validate(PublishingProperties.PROPERTY);
+    this.peers.validate(PeersProperties.PROPERTY);
     for (int i = 0; i < this.resolver.getResolvers().size(); i++) {
       final List<String> names = this.resolver.getResolvers().get(i).getTrustContexts();
       for (int j = 0; j < names.size(); j++) {
@@ -115,6 +124,19 @@ public class OidfConfigurationProperties implements InitializingBean {
         }
       }
     }
+    final List<String> resolvers =
+        this.resolver.getResolvers().stream().map(TrustedEntityProperties::getEntityId).toList();
+    this.peers.getRegistries().forEach((name, registry) -> {
+      final String property = "%s.registries.%s".formatted(PeersProperties.PROPERTY, name);
+      if (!this.trust.getContexts().containsKey(registry.getTrustContext())) {
+        throw new IllegalArgumentException("%s.trust-context is '%s', which is not in %s.contexts"
+            .formatted(property, registry.getTrustContext(), TrustProperties.PROPERTY));
+      }
+      if (registry.getResolver() != null && !resolvers.contains(registry.getResolver())) {
+        throw new IllegalArgumentException("%s.resolver is %s, which is not in %s.resolvers"
+            .formatted(property, registry.getResolver(), ResolverProperties.PROPERTY));
+      }
+    });
   }
 
   /**
@@ -180,6 +202,15 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   public @NonNull PublishingProperties getPublishing() {
     return this.publishing;
+  }
+
+  /**
+   * Gets the peer registries.
+   *
+   * @return the settings
+   */
+  public @NonNull PeersProperties getPeers() {
+    return this.peers;
   }
 
   /**

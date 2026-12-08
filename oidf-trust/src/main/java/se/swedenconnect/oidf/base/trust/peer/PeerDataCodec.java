@@ -23,10 +23,9 @@ import java.text.ParseException;
  * Turns the application's data of a peer into text and back, for stores that save their records outside the memory,
  * such as a file or Redis. A store that keeps records in memory only needs no codec.
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public interface PeerDataCodec<D> {
+public interface PeerDataCodec {
 
   /**
    * Turns data into text.
@@ -34,15 +33,15 @@ public interface PeerDataCodec<D> {
    * @param data the data
    * @return the text
    */
-  @NonNull String encode(final @NonNull D data);
+  @NonNull String encode(final @NonNull PeerData data);
 
   /**
-   * Turns text made by {@link #encode(Object)} back into data.
+   * Turns text made by {@link #encode(PeerData)} back into data.
    *
    * @param text the text
    * @return the data
    * @throws ParseException if the text cannot be read
    */
-  @NonNull D decode(final @NonNull String text) throws ParseException;
+  @NonNull PeerData decode(final @NonNull String text) throws ParseException;
 
 }

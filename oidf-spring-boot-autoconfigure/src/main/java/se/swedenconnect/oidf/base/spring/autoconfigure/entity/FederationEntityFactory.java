@@ -237,9 +237,9 @@ final class FederationEntityFactory {
   private static @NonNull Supplier<EntityConfigurationTemplate> templateSource(final @NonNull EntityID entityId,
       final EntityProperties.@NonNull EntityConfiguration configuration, final @NonNull String property,
       final @NonNull ListableBeanFactory beanFactory) {
-    final List<EntityID> authorityHints = entityIds(configuration.getAuthorityHints(), property + ".authority-hints");
+    final List<EntityID> authorityHints = TrustedEntities.entityIds(configuration.getAuthorityHints(), property + ".authority-hints");
     final List<EntityID> trustAnchorHints =
-        entityIds(configuration.getTrustAnchorHints(), property + ".trust-anchor-hints");
+        TrustedEntities.entityIds(configuration.getTrustAnchorHints(), property + ".trust-anchor-hints");
 
     final Map<EntityType, Map<String, Object>> staticMetadata = new LinkedHashMap<>();
     final Map<EntityType, MetadataFactory> factories = new LinkedHashMap<>();
@@ -274,7 +274,7 @@ final class FederationEntityFactory {
     for (int i = 0; i < configuration.getTrustMarkIssuers().size(); i++) {
       final TrustProperties.TrustMarkIssuers issuers = configuration.getTrustMarkIssuers().get(i);
       trustMarkIssuers.computeIfAbsent(Objects.requireNonNull(issuers.getType()), t -> new ArrayList<>())
-          .addAll(entityIds(issuers.getIssuers(), "%s.trust-mark-issuers[%d].issuers".formatted(property, i)));
+          .addAll(TrustedEntities.entityIds(issuers.getIssuers(), "%s.trust-mark-issuers[%d].issuers".formatted(property, i)));
     }
     final Map<String, TrustMarkOwner> trustMarkOwners = new LinkedHashMap<>();
     for (int i = 0; i < configuration.getTrustMarkOwners().size(); i++) {
@@ -338,22 +338,6 @@ final class FederationEntityFactory {
       }
     }
     return trustMarks;
-  }
-
-  /**
-   * Parses checked entity identifiers.
-   *
-   * @param values the values
-   * @param property the property that holds them, for the messages
-   * @return the entity identifiers
-   */
-  private static @NonNull List<EntityID> entityIds(final @NonNull List<String> values,
-      final @NonNull String property) {
-    final List<EntityID> entityIds = new ArrayList<>();
-    for (int i = 0; i < values.size(); i++) {
-      entityIds.add(TrustedEntities.entityId(values.get(i), "%s[%d]".formatted(property, i)));
-    }
-    return entityIds;
   }
 
   /**

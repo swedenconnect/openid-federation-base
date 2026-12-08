@@ -44,7 +44,7 @@ public class PeerInvalidEvent extends PeerEvent {
    * @param reason why the peer is invalid
    */
   public PeerInvalidEvent(final @NonNull Instant time, final @NonNull EntityType entityType,
-      final @NonNull PeerRecord<?> record, final @NonNull String reason) {
+      final @NonNull PeerRecord record, final @NonNull String reason) {
     super(time, entityType, record);
     this.reason = Objects.requireNonNull(reason, "reason must not be null");
   }
