@@ -71,7 +71,7 @@ public class OidfSchedulingAutoConfiguration {
   FederationJobScheduler oidfFederationJobScheduler(final OidfConfigurationProperties properties,
       final ListableBeanFactory beanFactory, final ObjectProvider<TaskScheduler> taskScheduler) {
     final List<Job> jobs = new ArrayList<>();
-    properties.getAllEntities().forEach((name, entity) -> {
+    properties.entitiesByName().forEach((name, entity) -> {
       final Duration interval = entity.getEntityConfiguration().getRefreshInterval();
       if (interval != null) {
         final FederationEntity federationEntity =

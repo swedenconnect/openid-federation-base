@@ -6,7 +6,30 @@
 
 -----
 
-## What the Registry Is
+## Table of Contents
+
+1. [**What the Registry Is**](#what-the-registry-is)
+
+2. [**Peer Records and Their States**](#peer-records-and-their-states)
+
+3. [**Sources**](#sources)
+
+4. [**Federation Peers**](#federation-peers)
+
+    4.1. [Expiry](#expiry)
+
+    4.2. [Trust marks outside resolution](#trust-marks-outside-resolution)
+
+5. [**Keys of a Peer**](#keys-of-a-peer)
+
+6. [**Filters**](#filters)
+
+7. [**Background Jobs**](#background-jobs)
+
+8. [**Peer Stores**](#peer-stores)
+
+<a name="what-the-registry-is"></a>
+## 1. What the Registry Is
 
 An OpenID Provider needs to know the Relying Parties it can accept, and a Relying Party the OpenID Providers it can use. Resolving the peer on every request is slow and fails when the federation cannot be reached. The [PeerRegistry](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerRegistry.java) holds the peers of an application: their effective metadata, their trust mark types, and data of the application's own, and keeps them up to date.
 
@@ -26,7 +49,8 @@ Map<String, Object> metadata = peer.getMetadata().getMetadata(EntityType.OPENID_
 RpData data = peer.getData(RpData.class);
 ```
 
-## Peer Records and Their States
+<a name="peer-records-and-their-states"></a>
+## 2. Peer Records and Their States
 
 A [PeerRecord](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerRecord.java) is in one of four states:
 
@@ -39,7 +63,8 @@ A valid or invalid federation peer also holds what was downloaded: the trust cha
 
 `getTrustMarkTypes()` gives the trust mark types of a peer: those of its verified trust marks, and those assigned locally by a plugin or a configured peer. A locally assigned type has no trust mark behind it. A record read from the registry is always current: trust marks that have expired are removed before the record is returned, so the caller never has to check expiry.
 
-## Sources
+<a name="sources"></a>
+## 3. Sources
 
 The registry asks its sources in order, and the first source that knows a peer wins. A source that gives a not-found record does not know the peer, so the next source is asked. Listing all peers gives the union of the sources with the same precedence.
 
@@ -47,7 +72,8 @@ The registry asks its sources in order, and the first source that knows a peer w
 - [StaticPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/StaticPeerSource.java) – Peers given in the configuration, for example peers outside the federation. A peer is given with its metadata, or by a URL where its metadata is published, for example the discovery document of an OpenID Provider; the `issuer` of fetched metadata must be the peer's entity identifier. Nothing is fetched when the source is created; the metadata given by a URL is fetched, the keys of a configured peer are resolved, and the validator runs, when the peer is read for the first time.
 - Your own – Implement [PeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerSource.java), for example on a database.
 
-## Federation Peers
+<a name="federation-peers"></a>
+## 4. Federation Peers
 
 The federation source resolves a peer through a [PeerResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/resolve/PeerResolver.java): `LocalPeerResolver` resolves it locally with an `EntityResolver`, and `ResolverPeerResolver` asks a federation resolver. A peer resolver tells "the federation does not know this entity" from "it could not be found out". Only the first gives a not-found record; a failure never changes a record.
 
@@ -68,23 +94,26 @@ A peer that is not held is resolved when it is looked up, unless that is turned 
 A resolved peer goes through the plugins, the resolution of its keys, the filter and the validator, in that order:
 
 - Plugins ([PeerPlugin](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerPlugin.java)) compute the effective metadata and the locally assigned trust mark types from the downloaded data. A plugin never edits stored data, so its changes are made again at every renewal, while the rest follows the peer's own updates.
-- The keys of the peer's Entity Type are resolved from the effective metadata, see [Keys of a Peer](#keys-of-a-peer).
+- The keys of the peer's Entity Type are resolved from the effective metadata, see [Section 5](#keys-of-a-peer), [Keys of a Peer](#keys-of-a-peer).
 - The filter decides whether the peer is held at all. A peer without metadata of the registry's Entity Type is always rejected.
 - The validator ([PeerValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerValidator.java)) is the application's check, and the place where it attaches its data. It sees the previous record, so that it can keep data that cannot be fetched again, and may ask for an invalid peer to be checked again at an earlier time.
 
 `updateData` changes a peer's data atomically.
 
-### Expiry
+<a name="expiry"></a>
+### 4.1. Expiry
 
 A federation peer expires at the `exp` of its own Entity Configuration. The expiry of its trust chain is only a snapshot at resolution. By default a peer is not used after it has expired. A configured threshold lets a peer that cannot be renewed be used that long after it expired.
 
 When a peer is read after it has expired, within the threshold, it is resolved again at once. If that fails, the old record is used, and reads do not try again until a retry delay has passed. A trust mark counts until its own `exp`, with no threshold.
 
-### Trust marks outside resolution
+<a name="trust-marks-outside-resolution"></a>
+### 4.2. Trust marks outside resolution
 
 `requestTrustMark` fetches a trust mark of a type for a peer from its issuer, for example when a login needs a trust mark that the peer does not present itself. A type the issuer has not issued is remembered for a while. Fetched trust marks are carried over when the peer is renewed, and the renewal job fetches them again when half of their lifetime has passed.
 
-## Keys of a Peer
+<a name="keys-of-a-peer"></a>
+## 5. Keys of a Peer
 
 The registry resolves the keys of the peers' Entity Type, so that the effective metadata can be used as it is, for example to verify a Relying Party's client assertion. The keys are obtained with a `JwksResolver` (see [Fetching Federation Data](fetching-federation-data.html)), which the federation source and the sources of configured peers are given. In the effective metadata of the Entity Type, `jwks` is set to the keys, and `jwks_uri` and `signed_jwks_uri` are removed. The metadata as the federation published it is still in the resolved data. `getKeys()` of a record tells how the keys were published, where they were fetched from and when. Metadata that publishes no keys is left as it is.
 
@@ -105,7 +134,8 @@ if (!peer.getKeys().hasKey(kid)) {
 }
 ```
 
-## Filters
+<a name="filters"></a>
+## 6. Filters
 
 A [PeerFilter](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/PeerFilter.java) answers yes or no, with a reason for no. Filters are combined with `allOf`, `anyOf` and `not`. The ready-made filters are an allow list, a block list, required trust mark types, and `under`, which accepts a peer whose trust chain passes through a given entity.
 
@@ -117,7 +147,8 @@ PeerFilter filter = PeerFilter.allOf(
 
 The filter runs when a peer is resolved, and again each time a peer is read, so that a stricter rule takes effect at once. Rules that depend on the request, such as the trust marks required for a given `acr`, belong to the application.
 
-## Background Jobs
+<a name="background-jobs"></a>
+## 7. Background Jobs
 
 [FederationPeerJobs](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerJobs.java) has the background work of the federation source. The libraries start no threads; the application schedules the jobs.
 
@@ -148,7 +179,8 @@ FederationJobScheduler scheduler = new FederationJobScheduler(List.of(
     new FederationJobScheduler.Job("static-peers", Duration.ofHours(1), registry::renewStaticPeers)), null);
 ```
 
-## Peer Stores
+<a name="peer-stores"></a>
+## 8. Peer Stores
 
 The federation source keeps its records in a [PeerStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/store/PeerStore.java). All writes go through an atomic update, and the store provides the lock of the background jobs.
 

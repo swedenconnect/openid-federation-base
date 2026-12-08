@@ -77,7 +77,7 @@ public class OidfPublishingAutoConfiguration {
     final List<EntityConfigurationProvider> providers = new ArrayList<>();
     final Map<EntityID, String> pathOverrides = new LinkedHashMap<>();
     final Map<EntityID, CacheControlConfiguration> cacheControlOverrides = new LinkedHashMap<>();
-    properties.getAllEntities().forEach((name, entityProperties) -> {
+    properties.entitiesByName().forEach((name, entityProperties) -> {
       final EntityProperties.Publishing settings = entityProperties.getPublishing();
       if (!settings.isEnabled()) {
         return;

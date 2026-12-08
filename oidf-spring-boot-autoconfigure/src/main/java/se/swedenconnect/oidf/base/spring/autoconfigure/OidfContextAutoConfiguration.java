@@ -53,7 +53,7 @@ public class OidfContextAutoConfiguration {
     properties.getTrust().getContexts().keySet().forEach(name -> trustContexts.put(name,
         beanFactory.getBean(OidfTrustAutoConfiguration.CONTEXT_BEAN_PREFIX + name, EntityTrust.class)));
     final Map<String, FederationEntity> entities = new LinkedHashMap<>();
-    properties.getAllEntities().keySet().forEach(name -> entities.put(name,
+    properties.entitiesByName().keySet().forEach(name -> entities.put(name,
         beanFactory.getBean(OidfEntityAutoConfiguration.ENTITY_BEAN_PREFIX + name, FederationEntity.class)));
     final Map<String, PeerRegistry> peerRegistries = new LinkedHashMap<>();
     properties.getPeers().getRegistries().keySet().forEach(name -> peerRegistries.put(name,

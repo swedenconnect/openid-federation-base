@@ -110,7 +110,7 @@ class EntityRegistrar implements BeanDefinitionRegistryPostProcessor {
       final String entityBean = FederationEntityFactory.ENTITY_BEAN_PREFIX + name;
       register(registry, entityBean, FederationEntity.class, isPrimary, () -> {
         final OidfConfigurationProperties properties = beanFactory.getBean(OidfConfigurationProperties.class);
-        return FederationEntityFactory.create(name, Objects.requireNonNull(properties.getAllEntities().get(name)),
+        return FederationEntityFactory.create(name, Objects.requireNonNull(properties.entitiesByName().get(name)),
             properties.entityProperty(name), beanFactory);
       });
       register(registry, entityBean + ".keys", FederationEntityKeys.class, isPrimary,

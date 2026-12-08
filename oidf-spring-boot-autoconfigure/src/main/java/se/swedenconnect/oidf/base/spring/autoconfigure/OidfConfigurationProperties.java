@@ -159,7 +159,7 @@ public class OidfConfigurationProperties implements InitializingBean {
    *
    * @return the entities by name, in the order of the configuration
    */
-  public @NonNull Map<String, EntityProperties> getAllEntities() {
+  public @NonNull Map<String, EntityProperties> entitiesByName() {
     return this.entity != null ? Map.of(DEFAULT_ENTITY_NAME, this.entity) : this.entities;
   }
 
