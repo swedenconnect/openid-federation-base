@@ -50,7 +50,7 @@ public class PeerTrustMarkInactiveEvent extends PeerEvent {
    * @param status the status the issuer gave
    */
   public PeerTrustMarkInactiveEvent(final @NonNull Instant time, final @NonNull EntityType entityType,
-      final @NonNull PeerRecord<?> record, final @NonNull TrustMarkJwt trustMark, final @NonNull String status) {
+      final @NonNull PeerRecord record, final @NonNull TrustMarkJwt trustMark, final @NonNull String status) {
     super(time, entityType, record);
     this.trustMark = Objects.requireNonNull(trustMark, "trustMark must not be null");
     this.status = Objects.requireNonNull(status, "status must not be null");

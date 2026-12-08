@@ -103,7 +103,7 @@ public class EntityConfigurationSignedEvent extends FederationEvent {
 
   /**
    * Gets why the Entity Configuration was signed. There can be more than one reason, for example when the keys
-   * changed and it was also time to sign again.
+   * changed and it was also time to renew.
    *
    * @return the reasons, at least one
    */
@@ -119,8 +119,11 @@ public class EntityConfigurationSignedEvent extends FederationEvent {
     /** There was no signed Entity Configuration before. */
     FIRST_SIGNING,
 
-    /** The time to sign again had come, or the Entity Configuration had expired. */
-    TIME_TO_SIGN_AGAIN,
+    /** The time to renew had come, or the Entity Configuration had expired. */
+    RENEWAL_DUE,
+
+    /** The renewal was requested, for example by an operator. */
+    RENEWAL_REQUESTED,
 
     /** The template was replaced. */
     TEMPLATE_REPLACED,

@@ -47,10 +47,9 @@ import java.util.Set;
  * marks. Nothing is validated when a record is read back.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public class PeerRecordSerializer<D> {
+public class PeerRecordSerializer {
 
   private static final String ENTITY_ID = "entity_id";
   private static final String STATE = "state";
@@ -75,14 +74,14 @@ public class PeerRecordSerializer<D> {
   private static final String DATA = "data";
 
   /** The codec for the application's data, or {@code null} if there is no data. */
-  private final @Nullable PeerDataCodec<D> codec;
+  private final @Nullable PeerDataCodec codec;
 
   /**
    * Constructor.
    *
    * @param codec the codec for the application's data, or {@code null} if the records have no data
    */
-  public PeerRecordSerializer(final @Nullable PeerDataCodec<D> codec) {
+  public PeerRecordSerializer(final @Nullable PeerDataCodec codec) {
     this.codec = codec;
   }
 
@@ -93,7 +92,7 @@ public class PeerRecordSerializer<D> {
    * @return the JSON string
    * @throws IllegalStateException if the record has data but the serializer has no codec
    */
-  public @NonNull String serialize(final @NonNull PeerRecord<D> peer) {
+  public @NonNull String serialize(final @NonNull PeerRecord peer) {
     return JSONObjectUtils.toJSONString(this.toJson(peer));
   }
 
@@ -104,7 +103,7 @@ public class PeerRecordSerializer<D> {
    * @return the record
    * @throws ParseException if the string is not a record
    */
-  public @NonNull PeerRecord<D> parse(final @NonNull String json) throws ParseException {
+  public @NonNull PeerRecord parse(final @NonNull String json) throws ParseException {
     return this.fromJson(JSONObjectUtils.parse(json));
   }
 
@@ -115,7 +114,7 @@ public class PeerRecordSerializer<D> {
    * @return the JSON object
    * @throws IllegalStateException if the record has data but the serializer has no codec
    */
-  public @NonNull Map<String, Object> toJson(final @NonNull PeerRecord<D> peer) {
+  public @NonNull Map<String, Object> toJson(final @NonNull PeerRecord peer) {
     final Map<String, Object> json = new LinkedHashMap<>();
     json.put(ENTITY_ID, peer.getEntityId().getValue());
     json.put(STATE, peer.getState().name());
@@ -157,7 +156,7 @@ public class PeerRecordSerializer<D> {
     }
     putTime(json, RECHECK_TIME, peer.getRecheckTime());
     putTime(json, RETAINED_SINCE, peer.getRetainedSince());
-    final D data = peer.getData();
+    final PeerData data = peer.getData();
     if (data != null) {
       if (this.codec == null) {
         throw new IllegalStateException("The record of %s has data, but no codec is given"
@@ -175,7 +174,7 @@ public class PeerRecordSerializer<D> {
    * @return the record
    * @throws ParseException if the object is not a record
    */
-  public @NonNull PeerRecord<D> fromJson(final @NonNull Map<String, Object> json) throws ParseException {
+  public @NonNull PeerRecord fromJson(final @NonNull Map<String, Object> json) throws ParseException {
     try {
       final String entityId = required(JSONObjectUtils.getString(json, ENTITY_ID), ENTITY_ID);
       final PeerState state = PeerState.valueOf(required(JSONObjectUtils.getString(json, STATE), STATE));
@@ -191,14 +190,14 @@ public class PeerRecordSerializer<D> {
       }
       final String keys = JSONObjectUtils.getString(json, KEYS);
       final String encodedData = JSONObjectUtils.getString(json, DATA);
-      D data = null;
+      PeerData data = null;
       if (encodedData != null) {
         if (this.codec == null) {
           throw new ParseException("The record of %s has data, but no codec is given".formatted(entityId), 0);
         }
         data = this.codec.decode(encodedData);
       }
-      return new PeerRecord<>(new EntityID(entityId), state,
+      return new PeerRecord(new EntityID(entityId), state,
           required(JSONObjectUtils.getString(json, SOURCE), SOURCE),
           metadata != null ? ResolvedMetadata.of(toMetadata(metadata)) : null,
           keys != null ? EntityJwks.parse(keys) : null,

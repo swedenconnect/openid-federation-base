@@ -26,10 +26,9 @@ import java.util.Collection;
  * ({@link StaticPeerSource}), or a source that the application writes itself, for example on a database. A source
  * keeps its own peers and decides how they are kept up to date.
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public interface PeerSource<D> {
+public interface PeerSource {
 
   /**
    * Gets the name of the source, which records from it carry, see {@link PeerRecord#getSource()}.
@@ -45,7 +44,7 @@ public interface PeerSource<D> {
    * @return the record, or {@code null} if the source does not know the peer
    * @throws PeerRegistryException if the source fails, for example when a peer that is not held cannot be resolved
    */
-  @Nullable PeerRecord<D> get(final @NonNull EntityID entityId) throws PeerRegistryException;
+  @Nullable PeerRecord get(final @NonNull EntityID entityId) throws PeerRegistryException;
 
   /**
    * Gets the records of all peers the source holds now, without resolving peers. A source of configured peers fetches
@@ -53,6 +52,6 @@ public interface PeerSource<D> {
    *
    * @return the records
    */
-  @NonNull Collection<PeerRecord<D>> getAll();
+  @NonNull Collection<PeerRecord> getAll();
 
 }

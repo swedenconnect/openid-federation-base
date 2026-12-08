@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers.TestData;
 import se.swedenconnect.oidf.base.trust.peer.TestPeers;
 import se.swedenconnect.oidf.base.trust.peer.PeerDataCodec;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
@@ -52,7 +53,7 @@ class InMemoryPeerStoreTest {
 
   private final ClockSettings clockSettings = ClockSettings.defaults().withClock(this.clock);
 
-  private final InMemoryPeerStore<String> store = new InMemoryPeerStore<>(this.clockSettings);
+  private final InMemoryPeerStore store = new InMemoryPeerStore(this.clockSettings);
 
   private final TestFederation federation = TestPeers.federation();
 
@@ -61,9 +62,9 @@ class InMemoryPeerStoreTest {
 
   @Test
   void updateGetAndRemove() throws Exception {
-    final PeerRecord<String> peer = TestPeers.valid(TestPeers.resolveLocally(this.federation), "data");
+    final PeerRecord peer = TestPeers.valid(TestPeers.resolveLocally(this.federation), new TestData("data"));
     assertThat(this.store.get(id(LEAF))).isNull();
-    final PeerUpdate<String> added = this.store.update(id(LEAF), current -> {
+    final PeerUpdate added = this.store.update(id(LEAF), current -> {
       assertThat(current).isNull();
       return peer;
     });
@@ -93,7 +94,7 @@ class InMemoryPeerStoreTest {
     this.clock.advance(Duration.ofSeconds(1));
     assertThat(this.store.get(id(LEAF))).isNull();
     assertThat(this.store.size()).isOne();
-    final PeerUpdate<String> removed = this.store.update(id(LEAF), current -> current);
+    final PeerUpdate removed = this.store.update(id(LEAF), current -> current);
     assertThat(removed.getPrevious()).isNotNull();
     assertThat(removed.getCurrent()).isNull();
     assertThat(this.store.size()).isZero();
@@ -110,8 +111,8 @@ class InMemoryPeerStoreTest {
 
   @Test
   void notFoundRecordsAreLimited() throws Exception {
-    final InMemoryPeerStore<String> small = new InMemoryPeerStore<>(2, null, null, this.clockSettings);
-    final PeerRecord<String> valid = TestPeers.valid(TestPeers.resolveLocally(this.federation), null);
+    final InMemoryPeerStore small = new InMemoryPeerStore(2, null, null, this.clockSettings);
+    final PeerRecord valid = TestPeers.valid(TestPeers.resolveLocally(this.federation), null);
     small.update(id(LEAF), current -> valid);
     for (final String name : new String[] { "a", "b", "c" }) {
       final EntityID entityId = id("https://%s.example.com".formatted(name));
@@ -129,7 +130,7 @@ class InMemoryPeerStoreTest {
     assertThat(small.get(id("https://b.example.com"))).isNotNull();
     assertThat(small.get(id("https://c.example.com"))).isNotNull();
 
-    assertThatThrownBy(() -> new InMemoryPeerStore<String>(0, null, null, null))
+    assertThatThrownBy(() -> new InMemoryPeerStore(0, null, null, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -153,19 +154,9 @@ class InMemoryPeerStoreTest {
   @Test
   void file() throws Exception {
     final Path file = this.directory.resolve("peers").resolve("peers.json");
-    final PeerDataCodec<String> codec = new PeerDataCodec<>() {
-      @Override
-      public @NonNull String encode(final @NonNull String data) {
-        return data;
-      }
-
-      @Override
-      public @NonNull String decode(final @NonNull String text) {
-        return text;
-      }
-    };
-    final PeerRecord<String> valid = TestPeers.valid(TestPeers.resolveLocally(this.federation), "data");
-    final InMemoryPeerStore<String> withFile = new InMemoryPeerStore<>(null, file, codec, this.clockSettings);
+    final PeerDataCodec codec = TestPeers.CODEC;
+    final PeerRecord valid = TestPeers.valid(TestPeers.resolveLocally(this.federation), new TestData("data"));
+    final InMemoryPeerStore withFile = new InMemoryPeerStore(null, file, codec, this.clockSettings);
     withFile.flush();
     assertThat(file).doesNotExist();
     withFile.update(id(LEAF), current -> valid);
@@ -175,26 +166,26 @@ class InMemoryPeerStoreTest {
     assertThat(file).exists();
 
     this.clock.advance(Duration.ofSeconds(60));
-    final InMemoryPeerStore<String> read = new InMemoryPeerStore<>(null, file, codec, this.clockSettings);
+    final InMemoryPeerStore read = new InMemoryPeerStore(null, file, codec, this.clockSettings);
     assertThat(read.getEntityIds()).containsExactly(id(LEAF));
-    assertThat(Objects.requireNonNull(read.get(id(LEAF))).getData()).isEqualTo("data");
+    assertThat(Objects.requireNonNull(read.get(id(LEAF))).getData()).isEqualTo(new TestData("data"));
   }
 
   @Test
   void unreadableFile() throws Exception {
     final Path file = this.directory.resolve("peers.json");
     Files.writeString(file, "not json");
-    assertThat(new InMemoryPeerStore<String>(null, file, null, this.clockSettings).size()).isZero();
+    assertThat(new InMemoryPeerStore(null, file, null, this.clockSettings).size()).isZero();
 
     Files.writeString(file, "{\"records\":[{\"entity_id\":\"" + LEAF + "\"}]}");
-    assertThat(new InMemoryPeerStore<String>(null, file, null, this.clockSettings).size()).isZero();
+    assertThat(new InMemoryPeerStore(null, file, null, this.clockSettings).size()).isZero();
 
     Files.writeString(file, "{}");
-    assertThat(new InMemoryPeerStore<String>(null, file, null, this.clockSettings).size()).isZero();
+    assertThat(new InMemoryPeerStore(null, file, null, this.clockSettings).size()).isZero();
 
     final Path directoryAsFile = this.directory.resolve("directory");
     Files.createDirectories(directoryAsFile);
-    assertThatThrownBy(() -> new InMemoryPeerStore<String>(null, directoryAsFile, null, this.clockSettings))
+    assertThatThrownBy(() -> new InMemoryPeerStore(null, directoryAsFile, null, this.clockSettings))
         .isInstanceOf(UncheckedIOException.class);
   }
 

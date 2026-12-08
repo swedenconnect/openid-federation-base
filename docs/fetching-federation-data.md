@@ -6,7 +6,36 @@
 
 -----
 
-## The Federation Client
+## Table of Contents
+
+1. [**The Federation Client**](#the-federation-client)
+
+2. [**Shortcut Methods**](#shortcut-methods)
+
+3. [**Entity Configurations Hosted Elsewhere**](#entity-configurations-hosted-elsewhere)
+
+4. [**Keys of an Entity Type**](#keys-of-an-entity-type)
+
+5. [**Metadata Outside the Federation**](#metadata-outside-the-federation)
+
+6. [**Client Authentication**](#client-authentication)
+
+7. [**Caching**](#caching)
+
+8. [**Errors**](#errors)
+
+9. [**Logging the Requests and Responses**](#logging-the-requests-and-responses)
+
+10. [**The java.net.http Implementation**](#the-javanethttp-implementation)
+
+11. [**The Apache HttpClient Implementation**](#the-apache-httpclient-implementation)
+
+12. [**The Spring RestClient Implementation**](#the-spring-restclient-implementation)
+
+13. [**Another HTTP Stack**](#another-http-stack)
+
+<a name="the-federation-client"></a>
+## 1. The Federation Client
 
 [FederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/FederationClient.java) has one method for each endpoint of OpenID Federation 1.0: the Entity Configuration, fetch, subordinate listing, trust mark, trust marked entities listing, trust mark status, resolve and historical keys. The responses are parsed into the [statement types](reading-and-verifying-statements.html), and the listings into lists of entity identifiers.
 
@@ -27,7 +56,8 @@ The client checks that a response is what was asked for: that it can be parsed, 
 
 These checks only compare the claims with the request. The client does not validate the statements: signatures, time claims and trust are checked by the caller, with `FederationJwtVerifier` or when a trust chain is validated, see [Reading and Verifying Statements](reading-and-verifying-statements.html). A caller that validates a statement makes its own checks of the claims too.
 
-## Shortcut Methods
+<a name="shortcut-methods"></a>
+## 2. Shortcut Methods
 
 The shortcut methods find the endpoint themselves. They have the same names as the methods above, but take the entity that publishes the endpoint instead of a URL:
 
@@ -60,7 +90,8 @@ When the client has a cache store, the Entity Configuration that a shortcut look
 
 If the entity publishes no usable endpoint, that is, the member is missing from its `federation_entity` metadata or is not an `https` URL, the call fails with the error `NO_ENDPOINT`.
 
-## Entity Configurations Hosted Elsewhere
+<a name="entity-configurations-hosted-elsewhere"></a>
+## 3. Entity Configurations Hosted Elsewhere
 
 A superior can put an `ec_location` in its Subordinate Statement about an entity that does not publish its Entity Configuration at `/.well-known/openid-federation` ([OpenID Federation Entity Configuration Hosting 1.0](https://www.oidc.se/specifications/openid-federation-hosting-1_0.html)). Give it to the client, and the Entity Configuration is fetched from that `https` URL, or read from the data URL:
 
@@ -70,7 +101,8 @@ EntityConfigurationJwt ec = client.entityConfiguration(subject, ecLocation);
 
 Whether it is fetched from `/.well-known/openid-federation` or from an `ec_location`, the `iss` and `sub` of the Entity Configuration must be the entity identifier that was asked for.
 
-## Keys of an Entity Type
+<a name="keys-of-an-entity-type"></a>
+## 4. Keys of an Entity Type
 
 An entity publishes the keys of an Entity Type, for example the keys an OpenID Provider signs ID tokens with, in the metadata of that Entity Type: as `jwks`, at a `jwks_uri`, or as a signed JWK Set at a `signed_jwks_uri` (OpenID Federation 1.0, Section 5.2.1). The clients implement [JwksFetcher](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/JwksFetcher.java), which fetches and caches the JWK Sets at the two URLs.
 
@@ -93,9 +125,15 @@ There is never a fallback from `signed_jwks_uri` to `jwks_uri`. A signed JWK Set
 
 When a token arrives with a `kid` that is not among the keys, `refresh` gets the keys again from their source, but not sooner than a minimum time, by default 5 minutes, after they were last obtained. Until then, and if the new fetch fails, the current keys are given. This follows key rotation as OpenID Connect Core 1.0, Section 10.1.1, describes it, without letting tokens with made-up key identifiers make the application fetch the keys again and again.
 
-The peer registry uses a `JwksResolver` to put the keys into the metadata of its peers, see [The Peer Registry](peer-registry.html#keys-of-a-peer).
+The peer registry uses a `JwksResolver` to put the keys into the metadata of its peers, see [Section 5](peer-registry.html#keys-of-a-peer), [Keys of a Peer](peer-registry.html#keys-of-a-peer), of [The Peer Registry](peer-registry.html).
 
-## Client Authentication
+<a name="metadata-outside-the-federation"></a>
+## 5. Metadata Outside the Federation
+
+Some entities publish their metadata as a JSON document outside the federation, for example an OpenID Provider's discovery document at `/.well-known/openid-configuration`. The clients implement [MetadataFetcher](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/MetadataFetcher.java), which fetches and caches such a document. The response must be a JSON object, and nothing else is checked: the caller checks that the metadata belongs to the entity, for example by its `issuer`.
+
+<a name="client-authentication"></a>
+## 6. Client Authentication
 
 A federation can allow or require client authentication at its federation endpoints (OpenID Federation 1.0, Section 8.8). An endpoint lists the methods it accepts in its federation entity metadata, for example `federation_fetch_endpoint_auth_methods`; without it, only unauthenticated requests are accepted.
 
@@ -117,13 +155,15 @@ FederationClient client = HttpClientFederationClient.builder()
 
 A federation that also uses other methods is served by a callback of the application's own, which can use `PrivateKeyJwtAuthentication.create(...)` for `private_key_jwt` and give headers for a method such as `client_secret_basic`. Mutual TLS is set up with the `SSLContext` of the client builder; the callback then only adds `client_id`.
 
-Responses are cached as other responses, whether the request was authenticated or not. Clients that authenticate as different entities must therefore not share a cache store.
+An application that acts as several entities uses one client, and gets a client that authenticates as each entity with `withClientAuthentication(callback)`. That client shares the cache, the listeners and the HTTP client of the first one. Responses from an endpoint that accepts authentication are cached per entity that the callback authenticates as, so that an answer given to one entity is never given to another. `PrivateKeyJwtAuthentication` names its entity; a callback of the application's own names it with `getEntityId()`, and if it does not, its responses are cached as for a client without authentication.
 
-## Caching
+<a name="caching"></a>
+## 7. Caching
 
 When the client is given a cache store, it caches its responses, refreshes them before they expire, and does not ask an endpoint that has failed again until a retry delay has passed. The cache mode can be set per endpoint, and `withCacheMode` gives a client where all calls use another mode. See [Caching](caching.html).
 
-## Errors
+<a name="errors"></a>
+## 8. Errors
 
 A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 
@@ -137,11 +177,13 @@ A response with another `Content-Type` than the one given by the specification i
 
 Each call, with its outcome and duration, is also published as an event to the listeners given to the client builder with `listeners(...)`, see [Events](events.html).
 
-## Logging the Requests and Responses
+<a name="logging-the-requests-and-responses"></a>
+## 9. Logging the Requests and Responses
 
 At DEBUG, the client logs each request with its URL, and the status and duration of each response, together with its use of the cache. At TRACE, it also logs what is sent and received: the form parameters of a POST, including a `client_assertion`, and the body of each response. A JWT is shown with its header and payload decoded, and JSON is pretty-printed. Turn on TRACE for `se.swedenconnect.oidf.base.client.AbstractFederationClient` while investigating a problem with a federation service.
 
-## The java.net.http Implementation
+<a name="the-javanethttp-implementation"></a>
+## 10. The java.net.http Implementation
 
 [HttpClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/HttpClientFederationClient.java) uses the `HttpClient` of `java.net.http`. By default, it has a connect timeout of 5 seconds and a read timeout of 10 seconds, and follows redirects except from `https` to `http`. Other settings are made with its builder:
 
@@ -157,7 +199,8 @@ The builder sets the timeouts, and the trust store or an `SSLContext`. A proxy i
 
 You can also give your own `HttpClient` to the builder. It is used as it is configured, and only the read timeout is set on each request.
 
-## The Apache HttpClient Implementation
+<a name="the-apache-httpclient-implementation"></a>
+## 11. The Apache HttpClient Implementation
 
 [ApacheHttpClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/ApacheHttpClientFederationClient.java) uses Apache HttpClient 5. It is an optional dependency of `oidf-core`, so add it to your application:
 
@@ -170,7 +213,8 @@ You can also give your own `HttpClient` to the builder. It is used as it is conf
 
 It has the same defaults and the same builder settings as the `java.net.http` implementation. You can also give your own `CloseableHttpClient`; it is then used as it is configured, and no other settings can be given. The client is closed with `close()`, which closes the `CloseableHttpClient` that the builder created, but not one you gave.
 
-## The Spring RestClient Implementation
+<a name="the-spring-restclient-implementation"></a>
+## 12. The Spring RestClient Implementation
 
 [RestClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/client/RestClientFederationClient.java), in `oidf-spring`, uses Spring's `RestClient`. Its builder sets up the HTTP client the way Spring Boot does: a `ClientHttpRequestFactoryBuilder` creates it from `HttpClientSettings`. By default these are `ClientHttpRequestFactoryBuilder.detect()`, which picks the HTTP library on the class path, and `HttpClientSettings.defaults()`. In a Spring Boot application, give it the application's own beans, so that the federation client is set up like the application's other HTTP clients:
 
@@ -196,7 +240,8 @@ A setting that is not applied is logged at WARN, and leaves the connection check
 
 You can also create the federation client with a `RestClient` that you have configured yourself. It is then used as it is configured.
 
-## Another HTTP Stack
+<a name="another-http-stack"></a>
+## 13. Another HTTP Stack
 
 To use another HTTP library, extend [AbstractFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClient.java) and implement `get` and `postForm`. They make the HTTP call and return the status, the `Content-Type` and the body. `postForm` also sends the extra headers it is given, which a client authentication may need. A failed call throws an `IOException`; a timeout is told by a `HttpTimeoutException` or `SocketTimeoutException`, also as a cause. The base class does the rest. For a builder with the same settings as the other implementations, extend [AbstractFederationClientBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClientBuilder.java) and create the HTTP client from its settings.
 

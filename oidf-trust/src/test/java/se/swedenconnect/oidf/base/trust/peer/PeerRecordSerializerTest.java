@@ -22,6 +22,7 @@ import se.swedenconnect.oidf.base.keys.EntityJwks;
 import se.swedenconnect.oidf.base.keys.JwksRepresentation;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers.TestData;
 import se.swedenconnect.oidf.base.trust.resolution.ResolvedEntity;
 
 import java.net.URI;
@@ -47,15 +48,15 @@ import static se.swedenconnect.oidf.base.trust.peer.TestPeers.TYPE;
 class PeerRecordSerializerTest {
 
   /** A codec that writes the text in upper case. */
-  private static final PeerDataCodec<String> CODEC = new PeerDataCodec<>() {
+  private static final PeerDataCodec CODEC = new PeerDataCodec() {
     @Override
-    public @NonNull String encode(final @NonNull String data) {
-      return data.toUpperCase();
+    public @NonNull String encode(final @NonNull PeerData data) {
+      return ((TestData) data).value().toUpperCase();
     }
 
     @Override
-    public @NonNull String decode(final @NonNull String text) {
-      return text.toLowerCase();
+    public @NonNull PeerData decode(final @NonNull String text) {
+      return new TestData(text.toLowerCase());
     }
   };
 
@@ -64,21 +65,21 @@ class PeerRecordSerializerTest {
 
   private final TestFederation federation = TestPeers.federation();
 
-  private final PeerRecordSerializer<String> serializer = new PeerRecordSerializer<>(CODEC);
+  private final PeerRecordSerializer serializer = new PeerRecordSerializer(CODEC);
 
   @Test
   void locallyResolvedPeer() throws Exception {
     final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
     final TrustMarkJwt fetched = this.federation.issueTrustMark(TA, LEAF, "https://ta.example.com/tm/fetched", null);
-    final PeerRecord<String> base = TestPeers.valid(resolved, "data");
+    final PeerRecord base = TestPeers.valid(resolved, new TestData("data"));
     final List<HeldTrustMark> trustMarks = List.of(base.getTrustMarks().getFirst().withStatusTime(NOW),
         TestPeers.held(fetched, true));
-    final PeerRecord<String> peer = new PeerRecord<>(base.getEntityId(), PeerState.VALID, base.getSource(),
+    final PeerRecord peer = new PeerRecord(base.getEntityId(), PeerState.VALID, base.getSource(),
         TestPeers.metadata("Changed by a plugin"), KEYS, Set.of("https://example.com/local"), resolved, trustMarks,
         Map.of("https://ta.example.com/tm/missing", NOW), NOW, base.getExpirationTime(), base.getRemovalTime(),
-        null, null, NOW.minusSeconds(60), "data");
+        null, null, NOW.minusSeconds(60), new TestData("data"));
 
-    final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(peer));
+    final PeerRecord read = this.serializer.parse(this.serializer.serialize(peer));
     assertThat(read.getEntityId()).isEqualTo(id(LEAF));
     assertThat(read.getState()).isEqualTo(PeerState.VALID);
     assertThat(read.getSource()).isEqualTo(PeerRecord.FEDERATION_SOURCE);
@@ -103,13 +104,13 @@ class PeerRecordSerializerTest {
     assertThat(read.getExpirationTime()).isEqualTo(peer.getExpirationTime());
     assertThat(read.getRemovalTime()).isEqualTo(peer.getRemovalTime());
     assertThat(read.getRetainedSince()).isEqualTo(NOW.minusSeconds(60));
-    assertThat(read.getData()).isEqualTo("data");
+    assertThat(read.getData()).isEqualTo(new TestData("data"));
   }
 
   @Test
   void peerResolvedByResolver() throws Exception {
     final ResolvedEntity resolved = TestPeers.resolvedByResolver(this.federation);
-    final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
+    final PeerRecord read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
     final ResolvedEntity readResolved = Objects.requireNonNull(read.getResolvedEntity());
     assertThat(Objects.requireNonNull(readResolved.getResolveResponse()).serialize())
         .isEqualTo(Objects.requireNonNull(resolved.getResolveResponse()).serialize());
@@ -119,28 +120,28 @@ class PeerRecordSerializerTest {
 
   @Test
   void otherStates() throws Exception {
-    final PeerRecord<String> notFound = this.serializer.parse(
+    final PeerRecord notFound = this.serializer.parse(
         this.serializer.serialize(TestPeers.notFound(id(LEAF), NOW.plusSeconds(300))));
     assertThat(notFound.getState()).isEqualTo(PeerState.NOT_FOUND);
     assertThat(notFound.getRemovalTime()).isEqualTo(NOW.plusSeconds(300));
     assertThat(notFound.getMetadata()).isNull();
 
-    final PeerRecord<String> rejected =
+    final PeerRecord rejected =
         this.serializer.parse(this.serializer.serialize(TestPeers.rejected(id(LEAF), NOW)));
     assertThat(rejected.getReason()).isEqualTo("Not on the allow list");
 
-    final PeerRecord<String> invalid = new PeerRecord<>(id(LEAF), PeerState.INVALID, "static",
+    final PeerRecord invalid = new PeerRecord(id(LEAF), PeerState.INVALID, "static",
         TestPeers.metadata("Static"), null, Set.of(TYPE), null, List.of(), Map.of(), null, null, null, "Broken",
         NOW.plusSeconds(60), null, null);
-    final PeerRecord<String> readInvalid = this.serializer.parse(this.serializer.serialize(invalid));
+    final PeerRecord readInvalid = this.serializer.parse(this.serializer.serialize(invalid));
     assertThat(readInvalid.getRecheckTime()).isEqualTo(NOW.plusSeconds(60));
     assertThat(readInvalid.getSource()).isEqualTo("static");
   }
 
   @Test
   void dataNeedsCodec() throws Exception {
-    final PeerRecordSerializer<String> withoutCodec = new PeerRecordSerializer<>(null);
-    final PeerRecord<String> withData = TestPeers.valid(TestPeers.resolveLocally(this.federation), "data");
+    final PeerRecordSerializer withoutCodec = new PeerRecordSerializer(null);
+    final PeerRecord withData = TestPeers.valid(TestPeers.resolveLocally(this.federation), new TestData("data"));
     assertThatThrownBy(() -> withoutCodec.serialize(withData)).isInstanceOf(IllegalStateException.class);
     final String json = this.serializer.serialize(withData);
     assertThatThrownBy(() -> withoutCodec.parse(json)).isInstanceOf(ParseException.class);
@@ -163,7 +164,7 @@ class PeerRecordSerializerTest {
   @Test
   void trustMarkWithoutStatus() throws Exception {
     final ResolvedEntity resolved = TestPeers.resolveLocally(this.federation);
-    final PeerRecord<String> read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
+    final PeerRecord read = this.serializer.parse(this.serializer.serialize(TestPeers.valid(resolved, null)));
     assertThat(read.getTrustMarks()).hasSize(1);
     assertThat(read.getTrustMarks().getFirst().getStatusTime()).isNull();
     assertThat(read.getTrustMarkTypes()).contains(TYPE);

@@ -62,7 +62,10 @@ public enum FederationEndpoint {
   JWKS_URI(null),
 
   /** A {@code signed_jwks_uri} in the metadata of an Entity Type other than {@code federation_entity}. */
-  SIGNED_JWKS_URI(null);
+  SIGNED_JWKS_URI(null),
+
+  /** Metadata published as a JSON document outside the federation, for example a discovery document. */
+  METADATA_URI(null);
 
   /** The entity type of the metadata holding the endpoints. */
   private static final String FEDERATION_ENTITY = "federation_entity";

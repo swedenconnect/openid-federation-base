@@ -76,7 +76,7 @@ public class LocalPeerResolver implements PeerResolver {
           .formatted(trustAnchor, this.entityTrust.getName()), null);
     }
     final EntityTrust trust = EntityTrust.of(this.entityTrust.getName(), anchor);
-    TrustChainBuildOptions options = TrustChainBuildOptions.of(trust);
+    TrustChainBuildOptions options = this.resolver.buildOptions(trust);
     if (knownPath != null && !knownPath.isEmpty() && trustAnchor.equals(knownPath.getFirst())) {
       options = options.withKnownPaths(List.of(knownPath));
     }

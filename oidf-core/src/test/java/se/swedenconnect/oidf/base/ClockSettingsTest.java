@@ -48,8 +48,9 @@ class ClockSettingsTest {
   @Test
   void nullGivesDefaults() {
     assertThat(new CacheSettings(null, Map.of(), CacheSettings.DEFAULT_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
-        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, null).clockSettings())
+        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
+        null).clockSettings())
         .isEqualTo(ClockSettings.defaults());
     assertThat(CacheSettings.none().clockSettings()).isEqualTo(ClockSettings.defaults());
   }

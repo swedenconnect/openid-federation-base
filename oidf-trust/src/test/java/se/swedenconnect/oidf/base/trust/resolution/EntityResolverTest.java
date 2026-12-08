@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static se.swedenconnect.oidf.base.trust.TestFederation.CLOCK;
 import static se.swedenconnect.oidf.base.trust.TestFederation.id;
@@ -106,7 +107,7 @@ class EntityResolverTest {
 
     final EntityResolver constructed = new EntityResolver(this.federation, null,
         new FederationTrustMarkIssuerPolicy(Map.of(otherType, List.of(id(TMI)))),
-        TypeTrustMarkStatusPolicy.builder().noCheck(otherType).build(), null, CLOCK);
+        TypeTrustMarkStatusPolicy.builder().noCheck(otherType).build(), null, null, null, null, CLOCK);
     assertThat(constructed.resolve(id(LEAF), this.trust()).getTrustMarks()).hasSize(1);
   }
 
@@ -166,6 +167,34 @@ class EntityResolverTest {
         () -> resolver.resolve(id(LEAF), this.trust()))).isNotNull();
     assertThat(resolver.resolve(id(LEAF), this.trust(),
         TrustChainBuildOptions.of(this.trust()).withHostingEntities(ids(IM))).getSubject()).isEqualTo(id(LEAF));
+  }
+
+  @Test
+  void buildLimits() throws Exception {
+    this.federation.subordinate(TA, IM).subordinate(IM, LEAF);
+    final EntityResolver defaults = this.resolver(this.federation);
+    assertThat(defaults.buildOptions(this.trust()).getMaxPathLength())
+        .isEqualTo(TrustChainBuildOptions.DEFAULT_MAX_PATH_LENGTH);
+    assertThat(defaults.buildOptions(this.trust()).getMaxRequests())
+        .isEqualTo(TrustChainBuildOptions.DEFAULT_MAX_REQUESTS);
+    assertThat(defaults.resolve(id(LEAF), this.trust()).getSubject()).isEqualTo(id(LEAF));
+
+    final EntityResolver shortPaths = EntityResolver.builder(this.federation).clockSettings(CLOCK)
+        .maxPathLength(0).build();
+    assertThat(shortPaths.buildOptions(this.trust()).getMaxPathLength()).isZero();
+    assertThat(catchThrowableOfType(EntityResolutionException.class,
+        () -> shortPaths.resolve(id(LEAF), this.trust()))).isNotNull();
+
+    final EntityResolver fewRequests = EntityResolver.builder(this.federation).clockSettings(CLOCK)
+        .maxRequests(1).build();
+    final EntityResolutionException e = catchThrowableOfType(EntityResolutionException.class,
+        () -> fewRequests.resolve(id(LEAF), this.trust()));
+    assertThat(e.isRequestLimitReached()).isTrue();
+
+    assertThatThrownBy(() -> EntityResolver.builder(this.federation).maxPathLength(-1).build())
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> EntityResolver.builder(this.federation).maxRequests(0).build())
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

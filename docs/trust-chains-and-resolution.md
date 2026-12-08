@@ -6,7 +6,52 @@
 
 -----
 
-## Building Trust Chains
+## Table of Contents
+
+1. [**Building Trust Chains**](#building-trust-chains)
+
+    1.1. [Bottom-up or top-down](#bottom-up-or-top-down)
+
+    1.2. [Hints and the subject's Entity Configuration](#hints-and-the-subjects-entity-configuration)
+
+    1.3. [Excluded entities](#excluded-entities)
+
+    1.4. [Limits and constraints](#limits-and-constraints)
+
+    1.5. [Registration policies](#registration-policies)
+
+    1.6. [Failed paths](#failed-paths)
+
+2. [**Validating Trust Chains**](#validating-trust-chains)
+
+    2.1. [Trusted entities](#trusted-entities)
+
+    2.2. [The validator](#the-validator)
+
+    2.3. [Steps of your own](#steps-of-your-own)
+
+    2.4. [Validating while building](#validating-while-building)
+
+3. [**Resolving Metadata**](#resolving-metadata)
+
+4. [**Trust Marks**](#trust-marks)
+
+    4.1. [Which issuers are accepted](#which-issuers-are-accepted)
+
+    4.2. [When the status is checked](#when-the-status-is-checked)
+
+    4.3. [Trust marks from their issuers](#trust-marks-from-their-issuers)
+
+5. [**Resolving an Entity**](#resolving-an-entity)
+
+6. [**Metadata Policy**](#metadata-policy)
+
+    6.1. [Why the Nimbus operators are replaced](#why-the-nimbus-operators-are-replaced)
+
+    6.2. [Parsing, combining and applying a policy](#parsing-combining-and-applying-a-policy)
+
+<a name="building-trust-chains"></a>
+## 1. Building Trust Chains
 
 To trust an entity, a trust chain is built from the entity to a Trust Anchor (OpenID Federation 1.0, [Section 10](https://openid.net/specs/openid-federation-1_0.html#section-10)). A chain starts with the subject's Entity Configuration, continues with a Subordinate Statement from each superior up to the Trust Anchor, and ends with the Trust Anchor's Entity Configuration.
 
@@ -22,9 +67,10 @@ TrustChain chain = result.getChains().getFirst();
 
 The options are immutable, and each `with` method gives a changed copy, so an application can keep one options object and reuse it.
 
-A build returns all chains it finds, shortest first, since a shorter chain is a natural choice when several are valid (Section 10.3). The chains are not validated unless the options have a validator (see [Validating while building](#validating-while-building)): signatures and time claims must be checked before the contents of a chain are used.
+A build returns all chains it finds, shortest first, since a shorter chain is a natural choice when several are valid (Section 10.3). The chains are not validated unless the options have a validator (see [Section 2.4](#validating-while-building), [Validating while building](#validating-while-building)): signatures and time claims must be checked before the contents of a chain are used.
 
-### Bottom-up or top-down
+<a name="bottom-up-or-top-down"></a>
+### 1.1. Bottom-up or top-down
 
 A chain can be built in two directions, chosen with `withDirection`:
 
@@ -37,7 +83,8 @@ The Intermediates are found with the `intermediate` filter of the listing endpoi
 
 Top-down relies on the caching of the federation client: a second search in the same part of the federation is answered from the cache until the entries expire. The time to live of the subordinate listings therefore decides how soon a change in the federation is seen. See [Caching](caching.html).
 
-### Hints and the subject's Entity Configuration
+<a name="hints-and-the-subjects-entity-configuration"></a>
+### 1.2. Hints and the subject's Entity Configuration
 
 The options can tell where the subject is:
 
@@ -48,19 +95,22 @@ The hints are followed first, whatever the direction. If they give at least one 
 
 A caller that already has the subject's Entity Configuration, for example because the entity sent it, gives it with `withSubjectConfiguration` (Section 10.1). It is then used instead of fetching it, in both directions. It must be the subject's Entity Configuration, and like the other statements of a chain it is not trusted until the chain has been validated.
 
-### Excluded entities
+<a name="excluded-entities"></a>
+### 1.3. Excluded entities
 
 `withExcludedEntities` gives entities that no chain may go through. They are not followed in `authority_hints`, not descended into, and a hint that names one is not used. Unlike the hints, this changes which chains are found.
 
-### Limits and constraints
+<a name="limits-and-constraints"></a>
+### 1.4. Limits and constraints
 
-`withMaxPathLength` sets the maximum number of Intermediates between the subject and the Trust Anchor, 5 by default. It is counted as `max_path_length` in Section 6.2.1.
+`withMaxPathLength` sets the maximum number of Intermediates between the subject and the Trust Anchor. There is no limit by default, since the maximum number of requests already bounds the work of a build and an entity already in a path is never followed again. It is counted as `max_path_length` in Section 6.2.1.
 
 `withMaxRequests` sets the maximum number of calls to the federation client in one build, 1000 by default. Calls answered from the cache count too. When the limit is reached, the build stops and returns the chains found so far, with `isRequestLimitReached()` set.
 
 The `max_path_length` and `naming_constraints` constraints of the Subordinate Statements (Section 6.2), and the `registration_policy` constraint described below, are checked while building. A path that breaks them cannot give a valid chain, and is given up. Top-down, this means that a branch whose constraints exclude the subject is not searched.
 
-### Registration policies
+<a name="registration-policies"></a>
+### 1.5. Registration policies
 
 [OpenID Federation Registration Policy 1.0](https://www.oidc.se/specifications/openid-federation-registration-policy-1_0.html) lets a Trust Anchor or Intermediate require that its subordinates were registered under certain registration policies. The issuer of a Subordinate Statement lists the policies it applied in the statement's `registration_policy` claim, and a superior sets rules in the `registration_policy` constraint:
 
@@ -77,15 +127,18 @@ A rule applies to the Subordinate Statement that holds the constraint and to all
 
 While building, a statement about an Intermediate is checked as soon as it is fetched, and the statement about the subject once the subject's Entity Configuration is known. The constraint is also checked when metadata is resolved, and by `ConstraintsValidationStep`. A `registration_policy` claim in an Entity Configuration, where it is not allowed, is ignored and logged.
 
-### Failed paths
+<a name="failed-paths"></a>
+### 1.6. Failed paths
 
 Paths that break are given up, and the build goes on with the others. Each is described by a [PathFailure](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/PathFailure.java): the entities of the path, the entity where it broke, the reason, and the `FetchError` when a fetch failed. When at least one chain is found, the failures are in the result. When no chain is found, the build throws a `TrustChainException` with the failures. A failure caused by a fetch may be temporary (Section 10.5), and a later build may succeed.
 
-## Validating Trust Chains
+<a name="validating-trust-chains"></a>
+## 2. Validating Trust Chains
 
 A trust chain must be validated before its contents are used (Section 10.2). The validation starts from an entity that is trusted directly, with keys from configuration, and follows the chain down to the subject.
 
-### Trusted entities
+<a name="trusted-entities"></a>
+### 2.1. Trusted entities
 
 The trusted entities of one context, for example one federation, are given by an [EntityTrust](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/EntityTrust.java). It has a name, which appears in errors and logs, and holds one or more [TrustedEntity](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/TrustedEntity.java) objects, each an entity identifier with the entity's public keys. A trusted entity is typically a Trust Anchor, but can be any entity that is trusted on its own, such as an Intermediate Entity.
 
@@ -101,7 +154,8 @@ EntityTrust federation = EntityTrust.of("example-federation",
 
 An entity that takes part in several federations has one `EntityTrust` for each. `EntityTrust` is an interface, and an implementation may give new keys over time, for example after a key rollover of a Trust Anchor.
 
-### The validator
+<a name="the-validator"></a>
+### 2.2. The validator
 
 [TrustChainValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidator.java) validates a chain against an `EntityTrust`. The validator itself holds no trust, so one validator serves all contexts:
 
@@ -118,7 +172,8 @@ The chain must end at one of the trusted entities. The validation runs a list of
 
 The `constraints` of the Subordinate Statements (Section 6.2) are applied when the chain is resolved, not by the default steps. A caller that validates a chain without resolving it, for example a chain received from a resolver, can add `ConstraintsValidationStep`, which checks `max_path_length`, `naming_constraints` and `registration_policy`.
 
-### Steps of your own
+<a name="steps-of-your-own"></a>
+### 2.3. Steps of your own
 
 A federation profile may have rules of its own. They are added as steps, which implement [TrustChainValidationStep](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidationStep.java), typically after the default ones:
 
@@ -130,7 +185,8 @@ TrustChainValidator validator = new TrustChainValidator(steps, clockSettings);
 
 A step that processes a claim of its own declares it with `understoodClaims()`. The claim may then be listed in `crit`. A claim can only be accepted in `crit` by a step that processes it.
 
-### Validating while building
+<a name="validating-while-building"></a>
+### 2.4. Validating while building
 
 With `withValidation(validator, entityTrust)` in the build options, the builder validates each chain it finds, and only valid chains count as found. An invalid chain is reported as a failed path. This makes hints and the request limit safer: hints that give only invalid chains do not end the build, and the request limit only cuts a build short after a valid chain has been found.
 
@@ -139,7 +195,8 @@ TrustChainBuildOptions options = TrustChainBuildOptions.of(federation)
     .withValidation(validator, federation);
 ```
 
-## Resolving Metadata
+<a name="resolving-metadata"></a>
+## 3. Resolving Metadata
 
 The metadata of a trust chain's subject is its own metadata, adjusted by its superiors (Section 6.1). [MetadataResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/MetadataResolver.java) resolves it for a chain that has been validated:
 
@@ -165,7 +222,8 @@ Resolution goes through these steps:
 
 A constraint that is not satisfied, a policy that cannot be parsed or combined, or metadata that does not comply with the policy makes the chain invalid, and gives a `MetadataResolutionException`.
 
-## Trust Marks
+<a name="trust-marks"></a>
+## 4. Trust Marks
 
 The trust marks of a resolved entity are those in its Entity Configuration that pass the checks of [TrustMarkCollector](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkCollector.java). For each trust mark:
 
@@ -174,9 +232,10 @@ The trust marks of a resolved entity are those in its Entity Configuration that 
 3. The trust mark is checked as in Section 7.3: its subject, type, time claims and signature with the issuer's keys. If the Trust Anchor of the issuer's chain lists an owner for the type in `trust_mark_owners`, the trust mark must have a valid delegation.
 4. A `TrustMarkStatusPolicy` decides whether the status is checked at the issuer's status endpoint (Section 8.4), which must answer `active`.
 
-A trust mark that fails a check is left out, and the reason is logged at INFO. Trust marks can also be fetched from their issuers instead, see [Trust marks from their issuers](#trust-marks-from-their-issuers).
+A trust mark that fails a check is left out, and the reason is logged at INFO. Trust marks can also be fetched from their issuers instead, see [Section 4.3](#trust-marks-from-their-issuers), [Trust marks from their issuers](#trust-marks-from-their-issuers).
 
-### Which issuers are accepted
+<a name="which-issuers-are-accepted"></a>
+### 4.1. Which issuers are accepted
 
 A Trust Anchor can tell which issuers the federation trusts for each trust mark type with `trust_mark_issuers`, but which issuers an application accepts is its own decision. [FederationTrustMarkIssuerPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/FederationTrustMarkIssuerPolicy.java), the default, accepts:
 
@@ -186,7 +245,8 @@ A Trust Anchor can tell which issuers the federation trusts for each trust mark 
 
 A policy of your own implements `TrustMarkIssuerPolicy`. It gets the Entity Configurations of both the subject's and the issuer's Trust Anchor.
 
-### When the status is checked
+<a name="when-the-status-is-checked"></a>
+### 4.2. When the status is checked
 
 The status policy gives, per trust mark, how old a known status may be, judged by the `iat` of the status response, or that the status is not checked. A cached status response is used while it is young enough; otherwise the issuer is asked again. `Duration.ZERO` asks the issuer every time.
 
@@ -201,7 +261,8 @@ TrustMarkStatusPolicy statusPolicy = TypeTrustMarkStatusPolicy.builder()
 
 An issuer that publishes no status endpoint is not asked.
 
-### Trust marks from their issuers
+<a name="trust-marks-from-their-issuers"></a>
+### 4.3. Trust marks from their issuers
 
 The trust marks that the subject presents are always used. In some federations the subject is not expected to present a trust mark; instead the party that relies on it asks the issuer. [TrustMarkFetchPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkFetchPolicy.java) lists the trust mark types that are also fetched from their issuers, each optionally with the issuer to ask. A type is fetched when the subject presents no valid trust mark of it. When the subject does present one, the entry tells whether it is kept (the default), or renewed by asking the issuer for a newer one; a renewal that fails keeps the presented trust mark.
 
@@ -211,11 +272,12 @@ TrustMarkFetchPolicy fetchPolicy = new TrustMarkFetchPolicy(List.of(
     new TrustMarkFetchPolicy.Entry("https://example.com/tm/open", issuer, null)));
 ```
 
-An entry without an issuer asks the issuers that the subject's Trust Anchor lists for the type in `trust_mark_issuers`. An entry that names an issuer asks only that one, and accepts it for the type without the issuer policy, for example for a type that anyone may issue. An entry that has no one to ask is a configuration error, which is logged at WARN. Each issuer is asked at its trust mark endpoint (Section 8.6), and the status at its status endpoint, both as published in the issuer's Entity Configuration, like all federation endpoints. The federation client authenticates to them when they require it, see [Client Authentication](fetching-federation-data.html#client-authentication).
+An entry without an issuer asks the issuers that the subject's Trust Anchor lists for the type in `trust_mark_issuers`. An entry that names an issuer asks only that one, and accepts it for the type without the issuer policy, for example for a type that anyone may issue. An entry that has no one to ask is a configuration error, which is logged at WARN. Each issuer is asked at its trust mark endpoint (Section 8.6), and the status at its status endpoint, both as published in the issuer's Entity Configuration, like all federation endpoints. The federation client authenticates to them when they require it, see [Section 6](fetching-federation-data.html#client-authentication), [Client Authentication](fetching-federation-data.html#client-authentication), of [Fetching Federation Data](fetching-federation-data.html).
 
 A fetched trust mark is checked like one presented by the subject, except for its status, since it was just issued. An issuer that has no trust mark for the subject answers `not_found`, which is logged at DEBUG; an issuer that cannot be reached is logged at WARN. In both cases the trust mark is simply absent.
 
-## Resolving an Entity
+<a name="resolving-an-entity"></a>
+## 5. Resolving an Entity
 
 [EntityResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/EntityResolver.java) resolves an entity without a resolver service: it builds and validates the trust chains itself, resolves the metadata and collects the trust marks:
 
@@ -228,23 +290,27 @@ EntityResolver resolver = EntityResolver.builder(client)
 ResolvedEntity entity = resolver.resolve(entityId, federation);
 ```
 
-`new EntityResolver(client)` gives a resolver with all defaults, and a constructor takes the validator, the two trust mark policies and the clock settings, where `null` gives the default.
+`new EntityResolver(client)` gives a resolver with all defaults, and the full constructor takes all the settings, where `null` gives the default.
 
 The result, a [ResolvedEntity](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolvedEntity.java), holds the trust chain, the resolved metadata and the valid trust marks. It expires at the earliest expiration time of the chain and the trust marks, the same as a resolve response (Section 8.3.2), and must be resolved again by then. The chains are tried shortest first: a chain whose metadata cannot be resolved is not valid, and the next one is tried. When no chain gives a result, a `EntityResolutionException` tells why, with the failed paths and the metadata problems.
 
 Build options, for example to build top-down or with hints, are given as a third argument. The chains are always validated with the resolver's validator and the given `EntityTrust`.
 
+The maximum path length and the maximum number of requests can be set on the resolver with `maxPathLength` and `maxRequests`. `buildOptions(entityTrust)` gives build options with them, which `resolve(entityId, federation)` uses and which a caller with options of its own can start from. The peer registry resolves its peers with these options too.
+
 Everything is fetched through the federation client. With a caching client, a repeated resolution is made from the cached statements and status responses, without network calls, as long as they are valid.
 
 Rejected trust chains and trust marks, failed calls to trust mark issuers and builds without a valid chain are published as events to the listeners given with `listeners(...)`, see [Events](events.html).
 
-## Metadata Policy
+<a name="metadata-policy"></a>
+## 6. Metadata Policy
 
 A Subordinate Statement may hold a metadata policy that its superior applies to the metadata of the subordinate (OpenID Federation 1.0, [Section 6.1](https://openid.net/specs/openid-federation-1_0.html#section-6.1)). The policies of all Subordinate Statements in a trust chain are combined, and the combined policy is applied to the metadata in the subject's Entity Configuration.
 
 The `nimbus-addons` module holds metadata policy operators for the Nimbus OAuth 2.0 SDK, in the package [se.swedenconnect.oidf.base.nimbus.policy](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy). They replace the standard operators of the SDK, except `essential`, and are used with the SDK's `MetadataPolicy` class.
 
-### Why the Nimbus operators are replaced
+<a name="why-the-nimbus-operators-are-replaced"></a>
+### 6.1. Why the Nimbus operators are replaced
 
 The operators of the Nimbus SDK differ from the specification in several ways:
 
@@ -262,7 +328,8 @@ The SDK fails on every operator it does not understand. The specification says t
 
 Finally, the SDK does not handle the `scope` parameter, a string of space-separated values, as an array of strings, which the specification requires (Section 6.1.3.1.8). A policy such as `"scope": { "subset_of": ["openid", "profile"] }` therefore gives a policy error with the SDK.
 
-### Parsing, combining and applying a policy
+<a name="parsing-combining-and-applying-a-policy"></a>
+### 6.2. Parsing, combining and applying a policy
 
 Parse the policy for one entity type with `MetadataPolicy` from `nimbus-addons`, passing the `metadata_policy_crit` claim of the statement. Operators that are not understood are ignored, unless they are listed there.
 

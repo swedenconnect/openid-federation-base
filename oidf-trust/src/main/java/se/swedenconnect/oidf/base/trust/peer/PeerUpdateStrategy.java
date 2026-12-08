@@ -39,7 +39,7 @@ public interface PeerUpdateStrategy {
    * @param now the current time
    * @return whether the peer is resolved again
    */
-  boolean isDue(final @NonNull PeerRecord<?> peer, final @NonNull Instant now);
+  boolean isDue(final @NonNull PeerRecord peer, final @NonNull Instant now);
 
   /**
    * Gives the default strategy, {@code lifetimeFactor(0.5)}.

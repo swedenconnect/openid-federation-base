@@ -43,14 +43,13 @@ import java.util.Set;
  * </p>
  * <p>
  * Records are created by the registry and its sources. An application's own source creates them with
- * {@link #valid(EntityID, String, ResolvedMetadata, Set, Object)} and
- * {@link #invalid(EntityID, String, ResolvedMetadata, Set, String, Object)}.
+ * {@link #valid(EntityID, String, ResolvedMetadata, Set, PeerData)} and
+ * {@link #invalid(EntityID, String, ResolvedMetadata, Set, String, PeerData)}.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public final class PeerRecord<D> {
+public final class PeerRecord {
 
   /** The name of the source of federation peers. */
   public static final String FEDERATION_SOURCE = "federation";
@@ -101,7 +100,7 @@ public final class PeerRecord<D> {
   private final @Nullable Instant retainedSince;
 
   /** The application's data, or {@code null}. */
-  private final @Nullable D data;
+  private final @Nullable PeerData data;
 
   /**
    * Constructor.
@@ -131,7 +130,7 @@ public final class PeerRecord<D> {
       final @NonNull List<HeldTrustMark> trustMarks,
       final @NonNull Map<String, Instant> missingTrustMarkTypes, final @Nullable Instant resolvedAt,
       final @Nullable Instant expirationTime, final @Nullable Instant removalTime, final @Nullable String reason,
-      final @Nullable Instant recheckTime, final @Nullable Instant retainedSince, final @Nullable D data) {
+      final @Nullable Instant recheckTime, final @Nullable Instant retainedSince, final @Nullable PeerData data) {
     this.entityId = Objects.requireNonNull(entityId, "entityId must not be null");
     this.state = Objects.requireNonNull(state, "state must not be null");
     this.source = Objects.requireNonNull(source, "source must not be null");
@@ -164,12 +163,12 @@ public final class PeerRecord<D> {
    * @param metadata the metadata
    * @param trustMarkTypes the trust mark types assigned to the peer
    * @param data the application's data, or {@code null}
-   * @param <D> the type of the application's data
    * @return the record
    */
-  public static <D> @NonNull PeerRecord<D> valid(final @NonNull EntityID entityId, final @NonNull String source,
-      final @NonNull ResolvedMetadata metadata, final @NonNull Set<String> trustMarkTypes, final @Nullable D data) {
-    return new PeerRecord<>(entityId, PeerState.VALID, source,
+  public static @NonNull PeerRecord valid(final @NonNull EntityID entityId, final @NonNull String source,
+      final @NonNull ResolvedMetadata metadata, final @NonNull Set<String> trustMarkTypes,
+      final @Nullable PeerData data) {
+    return new PeerRecord(entityId, PeerState.VALID, source,
         Objects.requireNonNull(metadata, "metadata must not be null"), null, trustMarkTypes, null, List.of(),
         Map.of(), null, null, null, null, null, null, data);
   }
@@ -183,13 +182,12 @@ public final class PeerRecord<D> {
    * @param trustMarkTypes the trust mark types assigned to the peer
    * @param reason why the peer is invalid
    * @param data the application's data, or {@code null}
-   * @param <D> the type of the application's data
    * @return the record
    */
-  public static <D> @NonNull PeerRecord<D> invalid(final @NonNull EntityID entityId, final @NonNull String source,
+  public static @NonNull PeerRecord invalid(final @NonNull EntityID entityId, final @NonNull String source,
       final @NonNull ResolvedMetadata metadata, final @NonNull Set<String> trustMarkTypes,
-      final @NonNull String reason, final @Nullable D data) {
-    return new PeerRecord<>(entityId, PeerState.INVALID, source,
+      final @NonNull String reason, final @Nullable PeerData data) {
+    return new PeerRecord(entityId, PeerState.INVALID, source,
         Objects.requireNonNull(metadata, "metadata must not be null"), null, trustMarkTypes, null, List.of(),
         Map.of(), null, null, null, Objects.requireNonNull(reason, "reason must not be null"), null, null, data);
   }
@@ -377,8 +375,28 @@ public final class PeerRecord<D> {
    *
    * @return the data, or {@code null}
    */
-  public @Nullable D getData() {
+  public @Nullable PeerData getData() {
     return this.data;
+  }
+
+  /**
+   * Gets the application's data as the application's own class.
+   *
+   * @param <T> the application's class
+   * @param type the application's class
+   * @return the data, or {@code null} if there is none
+   * @throws IllegalStateException if the data is of another class
+   */
+  public <T extends PeerData> @Nullable T getData(final @NonNull Class<T> type) throws IllegalStateException {
+    Objects.requireNonNull(type, "type must not be null");
+    if (this.data == null) {
+      return null;
+    }
+    if (!type.isInstance(this.data)) {
+      throw new IllegalStateException("The data of %s is a %s, not a %s"
+          .formatted(this.entityId, this.data.getClass().getName(), type.getName()));
+    }
+    return type.cast(this.data);
   }
 
   /**
@@ -387,8 +405,8 @@ public final class PeerRecord<D> {
    * @param newData the data, or {@code null}
    * @return the copy
    */
-  @NonNull PeerRecord<D> withData(final @Nullable D newData) {
-    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.keys,
+  @NonNull PeerRecord withData(final @Nullable PeerData newData) {
+    return new PeerRecord(this.entityId, this.state, this.source, this.metadata, this.keys,
         this.assignedTrustMarkTypes, this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt,
         this.expirationTime, this.removalTime, this.reason, this.recheckTime, this.retainedSince, newData);
   }
@@ -399,7 +417,7 @@ public final class PeerRecord<D> {
    * @param now the current time
    * @return the record itself if no trust mark has expired, or a copy without the expired ones
    */
-  @NonNull PeerRecord<D> withoutExpiredTrustMarks(final @NonNull Instant now) {
+  @NonNull PeerRecord withoutExpiredTrustMarks(final @NonNull Instant now) {
     if (this.trustMarks.stream().noneMatch(t -> t.isExpired(now))) {
       return this;
     }
@@ -414,9 +432,9 @@ public final class PeerRecord<D> {
    * @param newMissing the missing trust mark types
    * @return the copy
    */
-  @NonNull PeerRecord<D> withTrustMarks(final @NonNull List<HeldTrustMark> newTrustMarks,
+  @NonNull PeerRecord withTrustMarks(final @NonNull List<HeldTrustMark> newTrustMarks,
       final @NonNull Map<String, Instant> newMissing) {
-    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.keys,
+    return new PeerRecord(this.entityId, this.state, this.source, this.metadata, this.keys,
         this.assignedTrustMarkTypes, this.resolvedEntity, newTrustMarks, newMissing, this.resolvedAt,
         this.expirationTime, this.removalTime, this.reason, this.recheckTime, this.retainedSince, this.data);
   }
@@ -427,8 +445,8 @@ public final class PeerRecord<D> {
    * @param since when the federation stopped knowing the peer
    * @return the copy
    */
-  @NonNull PeerRecord<D> retained(final @NonNull Instant since) {
-    return new PeerRecord<>(this.entityId, this.state, this.source, this.metadata, this.keys,
+  @NonNull PeerRecord retained(final @NonNull Instant since) {
+    return new PeerRecord(this.entityId, this.state, this.source, this.metadata, this.keys,
         this.assignedTrustMarkTypes, this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt,
         this.expirationTime, this.expirationTime, this.reason, this.recheckTime, since, this.data);
   }
@@ -440,8 +458,8 @@ public final class PeerRecord<D> {
    * @param rejection why the peer is rejected
    * @return the copy
    */
-  @NonNull PeerRecord<D> rejected(final @NonNull String rejection) {
-    return new PeerRecord<>(this.entityId, PeerState.REJECTED, this.source, null, null, Set.of(), null, List.of(),
+  @NonNull PeerRecord rejected(final @NonNull String rejection) {
+    return new PeerRecord(this.entityId, PeerState.REJECTED, this.source, null, null, Set.of(), null, List.of(),
         Map.of(), this.resolvedAt, null, this.removalTime, rejection, null, null, null);
   }
 

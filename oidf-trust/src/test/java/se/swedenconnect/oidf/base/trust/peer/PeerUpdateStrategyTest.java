@@ -35,7 +35,7 @@ class PeerUpdateStrategyTest {
 
   @Test
   void updateStrategies() throws Exception {
-    final PeerRecord<Void> peer = TestPeers.valid(TestPeers.resolveLocally(TestPeers.federation()), null);
+    final PeerRecord peer = TestPeers.valid(TestPeers.resolveLocally(TestPeers.federation()), null);
     final PeerUpdateStrategy half = PeerUpdateStrategy.defaultStrategy();
     assertThat(half.isDue(peer, NOW.plus(Duration.ofHours(83)))).isFalse();
     assertThat(half.isDue(peer, NOW.plus(Duration.ofHours(84)))).isTrue();
@@ -43,7 +43,7 @@ class PeerUpdateStrategyTest {
     assertThat(PeerUpdateStrategy.interval(Duration.ofHours(1)).isDue(peer, NOW.plusSeconds(3599))).isFalse();
     assertThat(PeerUpdateStrategy.interval(Duration.ofHours(1)).isDue(peer, NOW.plusSeconds(3600))).isTrue();
 
-    final PeerRecord<Void> configured =
+    final PeerRecord configured =
         PeerRecord.valid(id(LEAF), "static", TestPeers.metadata("Leaf"), Set.of(), null);
     assertThat(half.isDue(configured, NOW)).isFalse();
     assertThat(PeerUpdateStrategy.interval(Duration.ofHours(1)).isDue(configured, NOW)).isTrue();

@@ -32,10 +32,9 @@ import java.util.function.UnaryOperator;
  * out, and may be removed by the store.
  * </p>
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public interface PeerStore<D> {
+public interface PeerStore {
 
   /**
    * Gets a record.
@@ -43,7 +42,7 @@ public interface PeerStore<D> {
    * @param entityId the entity identifier
    * @return the record, or {@code null} if there is none or its removal time has passed
    */
-  @Nullable PeerRecord<D> get(final @NonNull EntityID entityId);
+  @Nullable PeerRecord get(final @NonNull EntityID entityId);
 
   /**
    * Changes a record atomically. The function gets the current record, or {@code null} if there is none or its
@@ -56,8 +55,8 @@ public interface PeerStore<D> {
    *     removed
    * @throws IllegalArgumentException if the function gives a record for another entity
    */
-  @NonNull PeerUpdate<D> update(final @NonNull EntityID entityId,
-      final @NonNull UnaryOperator<@Nullable PeerRecord<D>> change);
+  @NonNull PeerUpdate update(final @NonNull EntityID entityId,
+      final @NonNull UnaryOperator<@Nullable PeerRecord> change);
 
   /**
    * Removes a record. Does nothing if there is none.

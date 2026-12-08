@@ -36,7 +36,7 @@ public abstract class PeerEvent extends FederationEvent {
   private final EntityType entityType;
 
   /** The record. */
-  private final PeerRecord<?> record;
+  private final PeerRecord record;
 
   /**
    * Constructor.
@@ -46,7 +46,7 @@ public abstract class PeerEvent extends FederationEvent {
    * @param record the record: the new one, or the removed one for a removed peer
    */
   protected PeerEvent(final @NonNull Instant time, final @NonNull EntityType entityType,
-      final @NonNull PeerRecord<?> record) {
+      final @NonNull PeerRecord record) {
     super(time);
     this.entityType = Objects.requireNonNull(entityType, "entityType must not be null");
     this.record = Objects.requireNonNull(record, "record must not be null");
@@ -75,7 +75,7 @@ public abstract class PeerEvent extends FederationEvent {
    *
    * @return the record
    */
-  public @NonNull PeerRecord<?> getRecord() {
+  public @NonNull PeerRecord getRecord() {
     return this.record;
   }
 

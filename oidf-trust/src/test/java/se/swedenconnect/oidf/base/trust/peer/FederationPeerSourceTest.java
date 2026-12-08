@@ -32,6 +32,7 @@ import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.EventRecorder;
 import se.swedenconnect.oidf.base.trust.TestFederation;
 import se.swedenconnect.oidf.base.trust.event.PeerUpdatedEvent;
+import se.swedenconnect.oidf.base.trust.peer.TestPeers.TestData;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolutionException;
 import se.swedenconnect.oidf.base.trust.peer.resolve.PeerResolver;
 import se.swedenconnect.oidf.base.trust.peer.store.InMemoryPeerStore;
@@ -108,8 +109,8 @@ class FederationPeerSourceTest {
 
   @Test
   void resolvedOnMiss() throws Exception {
-    final PeerRegistry<String> registry = this.registry(this.builder().build(), null);
-    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRegistry registry = this.registry(this.builder().build(), null);
+    final PeerRecord peer = TestPeers.nonNull(registry.get(id(LEAF)));
 
     assertThat(peer).isNotNull();
     assertThat(peer.getState()).isEqualTo(PeerState.VALID);
@@ -126,7 +127,7 @@ class FederationPeerSourceTest {
 
   @Test
   void noResolveOnMiss() throws Exception {
-    final PeerRegistry<String> registry = this.registry(this.builder()
+    final PeerRegistry registry = this.registry(this.builder()
         .settings(FederationPeerSettings.builder().resolveOnMiss(false).build()).build(), null);
     assertThat(registry.get(id(LEAF))).isNull();
     assertThat(this.resolver.calls).isEmpty();
@@ -138,9 +139,9 @@ class FederationPeerSourceTest {
   @Test
   void notFound() throws Exception {
     this.resolver.answer(TA, null);
-    final PeerRegistry<String> registry = this.registry(this.builder().build(), null);
+    final PeerRegistry registry = this.registry(this.builder().build(), null);
 
-    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(peer.getState()).isEqualTo(PeerState.NOT_FOUND);
     assertThat(peer.getRemovalTime()).isEqualTo(NOW.plus(FederationPeerSettings.DEFAULT_NOT_FOUND_TIME));
     assertThat(registry.getValid(id(LEAF))).isNull();
@@ -155,7 +156,7 @@ class FederationPeerSourceTest {
   @Test
   void failure() {
     this.resolver.fail();
-    final PeerRegistry<String> registry = this.registry(this.builder().build(), null);
+    final PeerRegistry registry = this.registry(this.builder().build(), null);
     assertThatThrownBy(() -> registry.get(id(LEAF))).isInstanceOf(PeerRegistryException.class);
     assertThat(this.resolver.calls).containsExactly(TA);
     assertThat(registry.getAll()).isEmpty();
@@ -164,7 +165,7 @@ class FederationPeerSourceTest {
   @Test
   void trustAnchorOrder() throws Exception {
     this.resolver.answer(TA2, this.resolved);
-    final PeerRegistry<String> registry = this.registry(this.builder().trustAnchors(List.of(id(TA2), id(TA)))
+    final PeerRegistry registry = this.registry(this.builder().trustAnchors(List.of(id(TA2), id(TA)))
         .build(), null);
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getState()).isEqualTo(PeerState.VALID);
     assertThat(this.resolver.calls).containsExactly(TA2);
@@ -175,9 +176,9 @@ class FederationPeerSourceTest {
 
   @Test
   void expiredPeerIsResolvedAgain() throws Exception {
-    final PeerRegistry<String> registry = this.registry(this.builder()
+    final PeerRegistry registry = this.registry(this.builder()
         .settings(FederationPeerSettings.builder().expiryThreshold(Duration.ofDays(1)).build()).build(), null);
-    final PeerRecord<String> first = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord first = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(first.getRemovalTime()).isEqualTo(this.exp.plus(Duration.ofDays(1)));
 
     this.clock.advance(Duration.between(NOW, this.exp));
@@ -188,14 +189,14 @@ class FederationPeerSourceTest {
 
     this.clock.advance(FederationPeerSettings.DEFAULT_RETRY_DELAY);
     this.resolver.answer(TA, this.resolved);
-    final PeerRecord<String> renewed = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord renewed = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(renewed.getResolvedAt()).isEqualTo(this.exp.plus(FederationPeerSettings.DEFAULT_RETRY_DELAY));
     assertThat(this.resolver.calls).hasSize(3);
   }
 
   @Test
   void expiredPastThresholdIsGone() throws Exception {
-    final PeerRegistry<String> registry = this.registry(this.builder().build(), null);
+    final PeerRegistry registry = this.registry(this.builder().build(), null);
     registry.get(id(LEAF));
     this.clock.advance(Duration.between(NOW, this.exp));
     this.resolver.fail();
@@ -204,12 +205,12 @@ class FederationPeerSourceTest {
 
   @Test
   void retainedUntilExpiry() throws Exception {
-    final PeerRegistry<String> registry = this.registry(this.builder().build(), null);
+    final PeerRegistry registry = this.registry(this.builder().build(), null);
     registry.get(id(LEAF));
     this.clock.advance(Duration.ofHours(1));
     this.resolver.answer(TA, null);
 
-    final PeerRecord<String> retained = registry.resolve(id(LEAF), null);
+    final PeerRecord retained = registry.resolve(id(LEAF), null);
     assertThat(retained.getState()).isEqualTo(PeerState.VALID);
     assertThat(retained.isRetained()).isTrue();
     assertThat(retained.getRetainedSince()).isEqualTo(NOW.plus(Duration.ofHours(1)));
@@ -222,7 +223,7 @@ class FederationPeerSourceTest {
 
   @Test
   void notKeptUntilExpiry() throws Exception {
-    final PeerRegistry<String> registry = this.registry(this.builder()
+    final PeerRegistry registry = this.registry(this.builder()
         .settings(FederationPeerSettings.builder().keepUntilExpiry(false).build()).build(), null);
     registry.get(id(LEAF));
     this.resolver.answer(TA, null);
@@ -235,18 +236,18 @@ class FederationPeerSourceTest {
         ResolvedMetadata.of(Map.of(RP.getValue(), Map.of("client_name", "Renamed"))), current.trustMarkTypes());
     final PeerPlugin assign = (entityId, resolvedEntity, current) -> new PeerChanges(current.metadata(),
         Set.of("https://example.com/approved"));
-    final FederationPeerSource<String> source = this.builder().plugin(rename).plugin(assign).build();
+    final FederationPeerSource source = this.builder().plugin(rename).plugin(assign).build();
 
-    final PeerRegistry<String> registry =
+    final PeerRegistry registry =
         this.registry(source, PeerFilter.trustMark("https://example.com/approved"));
-    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(peer.getState()).isEqualTo(PeerState.VALID);
     assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(RP)).containsEntry("client_name", "Renamed");
     assertThat(peer.getAssignedTrustMarkTypes()).containsExactly("https://example.com/approved");
 
-    final PeerRegistry<String> rejecting = this.registry(this.builder().build(),
+    final PeerRegistry rejecting = this.registry(this.builder().build(),
         PeerFilter.blockList(List.of(id(LEAF))));
-    final PeerRecord<String> rejected = TestPeers.nonNull(rejecting.get(id(LEAF)));
+    final PeerRecord rejected = TestPeers.nonNull(rejecting.get(id(LEAF)));
     assertThat(rejected.getState()).isEqualTo(PeerState.REJECTED);
     assertThat(rejected.getReason()).isEqualTo("On the block list");
     assertThat(rejected.getRemovalTime()).isEqualTo(this.exp);
@@ -255,8 +256,8 @@ class FederationPeerSourceTest {
 
   @Test
   void missingMetadataIsRejected() throws Exception {
-    final PeerRegistry<String> registry = this.registry(new FederationPeerSource<>(EntityType.OPENID_PROVIDER,
-        this.trust, null, this.resolver, TestJwksFetcher.noKeys(), new InMemoryPeerStore<>(this.clockSettings), null,
+    final PeerRegistry registry = this.registry(new FederationPeerSource(EntityType.OPENID_PROVIDER,
+        this.trust, null, this.resolver, TestJwksFetcher.noKeys(), new InMemoryPeerStore(this.clockSettings), null,
         null, null, null, null, this.clockSettings), null);
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getState()).isEqualTo(PeerState.REJECTED);
   }
@@ -264,55 +265,55 @@ class FederationPeerSourceTest {
   @Test
   void validator() throws Exception {
     final List<String> previousData = new ArrayList<>();
-    final PeerValidator<String> validator = (candidate, previous) -> {
-      previousData.add(String.valueOf(previous != null ? previous.getData() : null));
+    final PeerValidator validator = (candidate, previous) -> {
+      previousData.add(String.valueOf(previous != null ? TestData.value(previous.getData()) : null));
       return previous == null
-          ? PeerValidation.invalid("Keys not available", "first", NOW.plus(Duration.ofMinutes(10)))
-          : PeerValidation.valid(previous.getData() + "+second");
+          ? PeerValidation.invalid("Keys not available", new TestData("first"), NOW.plus(Duration.ofMinutes(10)))
+          : PeerValidation.valid(new TestData(TestData.value(previous.getData()) + "+second"));
     };
-    final PeerRegistry<String> registry = this.registry(this.builder().validator(validator).build(), null);
+    final PeerRegistry registry = this.registry(this.builder().validator(validator).build(), null);
 
-    final PeerRecord<String> invalid = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord invalid = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(invalid.getState()).isEqualTo(PeerState.INVALID);
     assertThat(invalid.getReason()).isEqualTo("Keys not available");
     assertThat(invalid.getRecheckTime()).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
     assertThat(TestPeers.nonNull(registry.get(id(LEAF))).getState()).isEqualTo(PeerState.INVALID);
 
     this.clock.advance(Duration.ofMinutes(10));
-    final PeerRecord<String> valid = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord valid = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(valid.getState()).isEqualTo(PeerState.VALID);
-    assertThat(valid.getData()).isEqualTo("first+second");
+    assertThat(valid.getData()).isEqualTo(new TestData("first+second"));
     assertThat(previousData).containsExactly("null", "first");
 
-    assertThat(TestPeers.nonNull(registry.updateData(id(LEAF), d -> d + "+third")).getData())
-        .isEqualTo("first+second+third");
-    assertThat(registry.updateData(id("https://unknown.example.com"), d -> "x")).isNull();
+    assertThat(TestPeers.nonNull(registry.updateData(id(LEAF), d -> new TestData(TestData.value(d) + "+third")))
+        .getData(TestData.class)).isEqualTo(new TestData("first+second+third"));
+    assertThat(registry.updateData(id("https://unknown.example.com"), d -> new TestData("x"))).isNull();
   }
 
   @Test
   void requestTrustMark() throws Exception {
     final TrustMarkCollector collector = new TrustMarkCollector(this.federation, new TrustChainValidator(CLOCK), null,
         null, null, CLOCK);
-    final PeerRegistry<String> registry = this.registry(this.builder().trustMarkCollector(collector).build(), null);
+    final PeerRegistry registry = this.registry(this.builder().trustMarkCollector(collector).build(), null);
 
-    final PeerRecord<String> missing = TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE));
+    final PeerRecord missing = TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE));
     assertThat(missing.getMissingTrustMarkTypes()).containsEntry(OTHER_TYPE, NOW);
     registry.requestTrustMark(id(LEAF), OTHER_TYPE);
     assertThat(this.federation.calls()).filteredOn(c -> c.startsWith("trust-mark")).hasSize(1);
 
     this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(1));
     this.clock.advance(FederationPeerSettings.DEFAULT_MISSING_TRUST_MARK_TIME);
-    final PeerRecord<String> obtained = TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE));
+    final PeerRecord obtained = TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE));
     assertThat(obtained.getTrustMarkTypes()).contains(OTHER_TYPE);
     assertThat(obtained.getMissingTrustMarkTypes()).isEmpty();
     assertThat(obtained.getTrustMarks()).filteredOn(HeldTrustMark::isFetched).hasSize(1);
     registry.requestTrustMark(id(LEAF), OTHER_TYPE);
     assertThat(this.federation.calls()).filteredOn(c -> c.startsWith("trust-mark")).hasSize(2);
 
-    final PeerRecord<String> renewed = registry.resolve(id(LEAF), null);
+    final PeerRecord renewed = registry.resolve(id(LEAF), null);
     assertThat(renewed.getTrustMarks()).filteredOn(HeldTrustMark::isFetched).hasSize(1);
 
-    final PeerRegistry<String> other = this.registry(this.builder().trustMarkCollector(collector).build(), null);
+    final PeerRegistry other = this.registry(this.builder().trustMarkCollector(collector).build(), null);
     other.get(id(LEAF));
     this.federation.unavailable(TA);
     assertThatThrownBy(() -> other.requestTrustMark(id(LEAF), OTHER_TYPE)).isInstanceOf(PeerRegistryException.class);
@@ -325,28 +326,28 @@ class FederationPeerSourceTest {
   void expiredTrustMarkIsNotGiven() throws Exception {
     final TrustMarkCollector collector = new TrustMarkCollector(this.federation, new TrustChainValidator(CLOCK), null,
         null, null, CLOCK);
-    final PeerRegistry<String> registry = this.registry(this.builder().trustMarkCollector(collector).build(), null);
+    final PeerRegistry registry = this.registry(this.builder().trustMarkCollector(collector).build(), null);
     this.federation.issueTrustMarkAtIssuer(TA, LEAF, OTHER_TYPE, Duration.ofDays(1));
     assertThat(TestPeers.nonNull(registry.requestTrustMark(id(LEAF), OTHER_TYPE)).getTrustMarkTypes())
         .contains(OTHER_TYPE);
 
     this.clock.advance(Duration.ofDays(1));
-    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(peer.getTrustMarkTypes()).doesNotContain(OTHER_TYPE);
     assertThat(peer.getTrustMarks()).noneMatch(HeldTrustMark::isFetched);
     assertThat(registry.getAll().getFirst().getTrustMarkTypes()).doesNotContain(OTHER_TYPE);
   }
 
-  private FederationPeerSource.Builder<String> builder() {
-    return FederationPeerSource.<String>builder(RP, this.trust, this.resolver,
-        this.fetcher.resolver(this.clockSettings), new InMemoryPeerStore<>(this.clockSettings))
+  private FederationPeerSource.Builder builder() {
+    return FederationPeerSource.builder(RP, this.trust, this.resolver,
+        this.fetcher.resolver(this.clockSettings), new InMemoryPeerStore(this.clockSettings))
         .clockSettings(this.clockSettings);
   }
 
   /**
    * A builder whose plugin adds the key parameters of {@link #keyParameters} to the metadata.
    */
-  private FederationPeerSource.Builder<String> keysBuilder() {
+  private FederationPeerSource.Builder keysBuilder() {
     return this.builder().plugin((entityId, resolved, current) -> {
       final Map<String, Object> rp = new LinkedHashMap<>(Objects.requireNonNull(current.metadata().getMetadata(RP)));
       rp.putAll(this.keyParameters.get());
@@ -354,13 +355,13 @@ class FederationPeerSourceTest {
     });
   }
 
-  private PeerRegistry<String> registry(final FederationPeerSource<String> source, final @Nullable PeerFilter filter) {
-    return new PeerRegistry<>(List.of(source), filter, this.clockSettings);
+  private PeerRegistry registry(final FederationPeerSource source, final @Nullable PeerFilter filter) {
+    return new PeerRegistry(List.of(source), filter, this.clockSettings);
   }
 
   @Test
   void noKeysPublished() throws Exception {
-    final PeerRecord<String> peer = TestPeers.nonNull(this.registry(this.builder().build(), null).get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(this.registry(this.builder().build(), null).get(id(LEAF)));
     assertThat(peer.getKeys()).isNull();
     assertThat(Objects.requireNonNull(peer.getMetadata()).getMetadata(RP)).doesNotContainKey("jwks");
     assertThat(this.fetcher.calls).isEmpty();
@@ -371,14 +372,14 @@ class FederationPeerSourceTest {
     this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
     this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
     final List<String> seen = new ArrayList<>();
-    final PeerRegistry<String> registry = this.registry(this.keysBuilder()
+    final PeerRegistry registry = this.registry(this.keysBuilder()
         .validator((candidate, previous) -> {
           seen.add(String.valueOf(Objects.requireNonNull(candidate.getMetadata()).getMetadata(RP)));
-          return PeerValidation.valid("checked");
+          return PeerValidation.valid(new TestData("checked"));
         })
         .build(), null);
 
-    final PeerRecord<String> peer = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(peer.getState()).isEqualTo(PeerState.VALID);
     final EntityJwks keys = Objects.requireNonNull(peer.getKeys());
     assertThat(keys.getRepresentation()).isEqualTo(JwksRepresentation.JWKS_URI);
@@ -403,7 +404,7 @@ class FederationPeerSourceTest {
         this.federation.signJwt(LEAF, SignedJwksJwt.TYPE, claims, Map.of(), null)));
     this.keyParameters.set(Map.of("signed_jwks_uri", SIGNED_JWKS_URI.toString()));
 
-    final PeerRecord<String> peer = TestPeers.nonNull(this.registry(this.keysBuilder().build(), null).get(id(LEAF)));
+    final PeerRecord peer = TestPeers.nonNull(this.registry(this.keysBuilder().build(), null).get(id(LEAF)));
     assertThat(Objects.requireNonNull(peer.getKeys()).getRepresentation())
         .isEqualTo(JwksRepresentation.SIGNED_JWKS_URI);
     assertThat(peer.getKeys().hasKey("signed-1")).isTrue();
@@ -413,9 +414,9 @@ class FederationPeerSourceTest {
   @Test
   void keysNotObtained() throws Exception {
     this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
-    final PeerRegistry<String> registry = this.registry(this.keysBuilder().build(), null);
+    final PeerRegistry registry = this.registry(this.keysBuilder().build(), null);
 
-    final PeerRecord<String> invalid = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord invalid = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(invalid.getState()).isEqualTo(PeerState.INVALID);
     assertThat(invalid.getReason()).contains("keys could not be obtained");
     assertThat(invalid.getKeys()).isNull();
@@ -430,16 +431,16 @@ class FederationPeerSourceTest {
   void keysKeptOnlyForTheSameUrl() throws Exception {
     this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
     this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
-    final PeerRegistry<String> registry = this.registry(this.keysBuilder().build(), null);
+    final PeerRegistry registry = this.registry(this.keysBuilder().build(), null);
     final EntityJwks first = Objects.requireNonNull(TestPeers.nonNull(registry.get(id(LEAF))).getKeys());
 
     this.fetcher.plain.clear();
-    final PeerRecord<String> kept = registry.resolve(id(LEAF), null);
+    final PeerRecord kept = registry.resolve(id(LEAF), null);
     assertThat(kept.getState()).isEqualTo(PeerState.VALID);
     assertThat(kept.getKeys()).isSameAs(first);
 
     this.keyParameters.set(Map.of("jwks_uri", JWKS_URI + "2"));
-    final PeerRecord<String> moved = registry.resolve(id(LEAF), null);
+    final PeerRecord moved = registry.resolve(id(LEAF), null);
     assertThat(moved.getState()).isEqualTo(PeerState.INVALID);
     assertThat(moved.getKeys()).isNull();
   }
@@ -449,9 +450,9 @@ class FederationPeerSourceTest {
     this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-1")));
     this.keyParameters.set(Map.of("jwks_uri", JWKS_URI.toString()));
     final EventRecorder recorder = new EventRecorder();
-    final PeerRegistry<String> registry =
+    final PeerRegistry registry =
         this.registry(this.keysBuilder().listeners(recorder.listeners()).build(), null);
-    final PeerRecord<String> first = TestPeers.nonNull(registry.get(id(LEAF)));
+    final PeerRecord first = TestPeers.nonNull(registry.get(id(LEAF)));
     this.fetcher.plain.put(JWKS_URI, new JWKSet(TestJwksFetcher.key("rp-2")));
 
     assertThat(TestPeers.nonNull(registry.refreshKeys(id(LEAF), "rp-1")).getKeys()).isSameAs(first.getKeys());
@@ -459,7 +460,7 @@ class FederationPeerSourceTest {
     assertThat(this.fetcher.calls).hasSize(1);
 
     this.clock.advance(JwksResolver.DEFAULT_MIN_REFRESH_INTERVAL);
-    final PeerRecord<String> refreshed = TestPeers.nonNull(registry.refreshKeys(id(LEAF), "rp-2"));
+    final PeerRecord refreshed = TestPeers.nonNull(registry.refreshKeys(id(LEAF), "rp-2"));
     assertThat(Objects.requireNonNull(refreshed.getKeys()).hasKey("rp-2")).isTrue();
     assertThat(String.valueOf(Objects.requireNonNull(refreshed.getMetadata()).getMetadata(RP))).contains("rp-2");
     assertThat(this.fetcher.calls).last().isEqualTo(JWKS_URI + " REFRESH");

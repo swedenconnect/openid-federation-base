@@ -24,11 +24,10 @@ import org.jspecify.annotations.Nullable;
  * metadata with the keys resolved. It runs after the filters, each time a federation peer is resolved or its keys
  * change, and when a configured peer is read for the first time or its keys change.
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
 @FunctionalInterface
-public interface PeerValidator<D> {
+public interface PeerValidator {
 
   /**
    * Checks a peer.
@@ -39,6 +38,6 @@ public interface PeerValidator<D> {
    *     be fetched again
    * @return the result
    */
-  @NonNull PeerValidation<D> validate(final @NonNull PeerRecord<D> candidate, final @Nullable PeerRecord<D> previous);
+  @NonNull PeerValidation validate(final @NonNull PeerRecord candidate, final @Nullable PeerRecord previous);
 
 }

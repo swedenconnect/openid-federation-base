@@ -43,9 +43,9 @@ import java.util.Set;
  * <li>Excluded entities. No returned chain goes through one of them, and they are never followed.</li>
  * <li>The subject's Entity Configuration, if the caller already has it (OpenID Federation 1.0, Section 10.1). It is
  * then used instead of fetching it.</li>
- * <li>The maximum path length, as the number of Intermediates between the subject and the Trust Anchor (default
- * {@value #DEFAULT_MAX_PATH_LENGTH}), and the maximum number of calls to the federation client in one build
- * (default {@value #DEFAULT_MAX_REQUESTS}).</li>
+ * <li>The maximum path length, as the number of Intermediates between the subject and the Trust Anchor (no limit by
+ * default), and the maximum number of calls to the federation client in one build (default
+ * {@value #DEFAULT_MAX_REQUESTS}), which bounds the work of a build.</li>
  * <li>Optionally a validator and the context to validate in, so that only valid chains count as found.</li>
  * </ul>
  *
@@ -53,8 +53,11 @@ import java.util.Set;
  */
 public final class TrustChainBuildOptions {
 
-  /** The default maximum number of Intermediates between the subject and the Trust Anchor. */
-  public static final int DEFAULT_MAX_PATH_LENGTH = 5;
+  /**
+   * The default maximum number of Intermediates between the subject and the Trust Anchor: no limit. The work of a
+   * build is bounded by the maximum number of requests, and an entity already in a path is never followed again.
+   */
+  public static final int DEFAULT_MAX_PATH_LENGTH = Integer.MAX_VALUE;
 
   /** The default maximum number of calls to the federation client in one build. */
   public static final int DEFAULT_MAX_REQUESTS = 1000;
@@ -370,7 +373,7 @@ public final class TrustChainBuildOptions {
   /**
    * Gets the maximum number of Intermediates between the subject and the Trust Anchor.
    *
-   * @return the maximum path length
+   * @return the maximum path length, {@link #DEFAULT_MAX_PATH_LENGTH} for no limit
    */
   public int getMaxPathLength() {
     return this.maxPathLength;

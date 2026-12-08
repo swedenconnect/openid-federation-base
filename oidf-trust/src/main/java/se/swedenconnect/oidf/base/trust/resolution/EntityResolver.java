@@ -69,35 +69,19 @@ public class EntityResolver {
   /** Collects the trust marks. */
   private final TrustMarkCollector trustMarkCollector;
 
+  /** The maximum path length of the build options this resolver gives. */
+  private final int maxPathLength;
+
+  /** The maximum number of requests of the build options this resolver gives. */
+  private final int maxRequests;
+
   /**
    * Constructor for a resolver with the default validator and policies and {@link ClockSettings#defaults()}.
    *
    * @param client the federation client
    */
   public EntityResolver(final @NonNull FederationClient client) {
-    this(client, null, null, null, null, null);
-  }
-
-  /**
-   * Constructor.
-   *
-   * @param client the federation client
-   * @param validator the validator for the trust chains, or {@code null} for a validator with the default steps
-   * @param issuerPolicy decides which trust mark issuers are accepted, or {@code null} for a
-   *     {@link FederationTrustMarkIssuerPolicy} without additional issuers
-   * @param statusPolicy decides when the status of a trust mark is checked, or {@code null} for
-   *     {@link TrustMarkStatusPolicy#defaultPolicy()}
-   * @param fetchPolicy decides which trust marks are fetched from their issuers, or {@code null} for
-   *     {@link TrustMarkFetchPolicy#none()}. This feature should be used when the resolution phase needs to fetch
-   *     additional trust marks, or when the trust marks presented in the subject's Entity Configuration should be
-   *     renewed.
-   * @param clockSettings the clock settings for the time checks, or {@code null} for
-   *     {@link ClockSettings#defaults()}
-   */
-  public EntityResolver(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
-      final @Nullable TrustMarkIssuerPolicy issuerPolicy, final @Nullable TrustMarkStatusPolicy statusPolicy,
-      final @Nullable TrustMarkFetchPolicy fetchPolicy, final @Nullable ClockSettings clockSettings) {
-    this(client, validator, issuerPolicy, statusPolicy, fetchPolicy, null, clockSettings);
+    this(client, null, null, null, null, null, null, null, null);
   }
 
   /**
@@ -113,14 +97,31 @@ public class EntityResolver {
    *     {@link TrustMarkFetchPolicy#none()}
    * @param listeners the listeners, given to the trust chain builder and the trust mark collector, and to the
    *     validator if none is given, or {@code null} for none
+   * @param maxPathLength the maximum number of Intermediates in the build options that
+   *     {@link #buildOptions(EntityTrust)} gives, or {@code null} for
+   *     {@link TrustChainBuildOptions#DEFAULT_MAX_PATH_LENGTH}
+   * @param maxRequests the maximum number of calls to the federation client in one build in the build options that
+   *     {@link #buildOptions(EntityTrust)} gives, or {@code null} for
+   *     {@link TrustChainBuildOptions#DEFAULT_MAX_REQUESTS}
    * @param clockSettings the clock settings for the time checks, or {@code null} for
    *     {@link ClockSettings#defaults()}
+   * @throws IllegalArgumentException if the maximum path length is negative, or the maximum number of requests is
+   *     less than 1
    */
   public EntityResolver(final @NonNull FederationClient client, final @Nullable TrustChainValidator validator,
       final @Nullable TrustMarkIssuerPolicy issuerPolicy, final @Nullable TrustMarkStatusPolicy statusPolicy,
       final @Nullable TrustMarkFetchPolicy fetchPolicy, final @Nullable FederationListeners listeners,
+      final @Nullable Integer maxPathLength, final @Nullable Integer maxRequests,
       final @Nullable ClockSettings clockSettings) {
     Objects.requireNonNull(client, "client must not be null");
+    this.maxPathLength = maxPathLength != null ? maxPathLength : TrustChainBuildOptions.DEFAULT_MAX_PATH_LENGTH;
+    if (this.maxPathLength < 0) {
+      throw new IllegalArgumentException("maxPathLength must not be negative");
+    }
+    this.maxRequests = maxRequests != null ? maxRequests : TrustChainBuildOptions.DEFAULT_MAX_REQUESTS;
+    if (this.maxRequests < 1) {
+      throw new IllegalArgumentException("maxRequests must be at least 1");
+    }
     this.builder = new TrustChainBuilder(client, listeners, clockSettings);
     this.validator = validator != null
         ? validator
@@ -141,7 +142,22 @@ public class EntityResolver {
   }
 
   /**
-   * Resolves an entity, building its trust chains bottom-up to the trusted entities of the context.
+   * Gives the build options for resolving in a context: bottom-up to the trusted entities of the context, with the
+   * maximum path length and number of requests of this resolver. A caller that needs other options, for example a
+   * known path, starts from these.
+   *
+   * @param entityTrust the trusted entities of the context
+   * @return the build options
+   */
+  public @NonNull TrustChainBuildOptions buildOptions(final @NonNull EntityTrust entityTrust) {
+    return TrustChainBuildOptions.of(entityTrust)
+        .withMaxPathLength(this.maxPathLength)
+        .withMaxRequests(this.maxRequests);
+  }
+
+  /**
+   * Resolves an entity, building its trust chains bottom-up to the trusted entities of the context, with the build
+   * options of {@link #buildOptions(EntityTrust)}.
    *
    * @param subject the entity to resolve
    * @param entityTrust the trusted entities of the context
@@ -150,7 +166,7 @@ public class EntityResolver {
    */
   public @NonNull ResolvedEntity resolve(final @NonNull EntityID subject, final @NonNull EntityTrust entityTrust)
       throws EntityResolutionException {
-    return this.resolve(subject, entityTrust, TrustChainBuildOptions.of(entityTrust));
+    return this.resolve(subject, entityTrust, this.buildOptions(entityTrust));
   }
 
   /**
@@ -222,6 +238,12 @@ public class EntityResolver {
 
     /** The listeners, or {@code null}. */
     private @Nullable FederationListeners listeners;
+
+    /** The maximum path length, or {@code null} for the default. */
+    private @Nullable Integer maxPathLength;
+
+    /** The maximum number of requests, or {@code null} for the default. */
+    private @Nullable Integer maxRequests;
 
     /**
      * Constructor.
@@ -303,13 +325,39 @@ public class EntityResolver {
     }
 
     /**
+     * Sets the maximum number of Intermediates between the subject and the Trust Anchor in the build options of the
+     * resolver. The default is no limit.
+     *
+     * @param maxPathLength the maximum number of Intermediates, zero or more
+     * @return this builder
+     */
+    public @NonNull Builder maxPathLength(final int maxPathLength) {
+      this.maxPathLength = maxPathLength;
+      return this;
+    }
+
+    /**
+     * Sets the maximum number of calls to the federation client in one build in the build options of the resolver.
+     * The default is {@value TrustChainBuildOptions#DEFAULT_MAX_REQUESTS}.
+     *
+     * @param maxRequests the maximum number of calls, at least 1
+     * @return this builder
+     */
+    public @NonNull Builder maxRequests(final int maxRequests) {
+      this.maxRequests = maxRequests;
+      return this;
+    }
+
+    /**
      * Builds the resolver.
      *
      * @return the resolver
+     * @throws IllegalArgumentException if the maximum path length is negative, or the maximum number of requests is
+     *     less than 1
      */
     public @NonNull EntityResolver build() {
       return new EntityResolver(this.client, this.validator, this.issuerPolicy, this.statusPolicy, this.fetchPolicy,
-          this.listeners, this.clockSettings);
+          this.listeners, this.maxPathLength, this.maxRequests, this.clockSettings);
     }
   }
 

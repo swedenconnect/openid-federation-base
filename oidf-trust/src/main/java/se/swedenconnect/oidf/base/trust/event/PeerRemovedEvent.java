@@ -45,7 +45,7 @@ public class PeerRemovedEvent extends PeerEvent {
    * @param reason why the peer was removed
    */
   public PeerRemovedEvent(final @NonNull Instant time, final @NonNull EntityType entityType,
-      final @NonNull PeerRecord<?> record, final @NonNull String reason) {
+      final @NonNull PeerRecord record, final @NonNull String reason) {
     super(time, entityType, record);
     this.reason = Objects.requireNonNull(reason, "reason must not be null");
   }

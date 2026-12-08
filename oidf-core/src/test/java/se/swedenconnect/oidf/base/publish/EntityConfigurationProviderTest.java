@@ -28,7 +28,6 @@ import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
-import se.swedenconnect.oidf.base.publish.EntityConfigurationTemplate;
 import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.TrustMarkBuilder;
 import se.swedenconnect.oidf.base.cache.MutableClock;
@@ -50,6 +49,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -158,25 +158,25 @@ class EntityConfigurationProviderTest {
     final EntityConfigurationJwt second = provider.get();
     assertThat(second).isNotSameAs(first);
     assertThat(second.getExpirationTime()).isEqualTo(NOW.plus(Duration.ofHours(36)));
-    assertThat(this.signedEvents().getLast().getReasons()).containsExactly(Reason.TIME_TO_SIGN_AGAIN);
+    assertThat(this.signedEvents().getLast().getReasons()).containsExactly(Reason.RENEWAL_DUE);
   }
 
   @Test
-  void signAgainEarlierOfIntervalAndFactor() throws Exception {
+  void renewalAtEarlierOfIntervalAndFactor() throws Exception {
     final EntityConfigurationProvider provider = this.builder(this.keys(ec("rp-1"))).lifetime(DAY)
-        .signAgainInterval(Duration.ofHours(2)).signAgainFactor(0.75).build();
+        .renewalInterval(Duration.ofHours(2)).renewalFactor(0.75).build();
     final EntityConfigurationJwt first = provider.get();
     this.clock.advance(Duration.ofHours(2));
     assertThat(provider.get()).isNotSameAs(first);
 
     final EntityConfigurationProvider byFactor = this.builder(this.keys(ec("rp-1"))).lifetime(DAY)
-        .signAgainInterval(Duration.ofHours(20)).signAgainFactor(0.25).build();
+        .renewalInterval(Duration.ofHours(20)).renewalFactor(0.25).build();
     final EntityConfigurationJwt other = byFactor.get();
     this.clock.advance(Duration.ofHours(6));
     assertThat(byFactor.get()).isNotSameAs(other);
 
     final EntityConfigurationProvider byInterval = this.builder(this.keys(ec("rp-1"))).lifetime(DAY)
-        .signAgainInterval(Duration.ofHours(20)).build();
+        .renewalInterval(Duration.ofHours(20)).build();
     final EntityConfigurationJwt third = byInterval.get();
     this.clock.advance(Duration.ofHours(19));
     assertThat(byInterval.get()).isSameAs(third);
@@ -378,6 +378,78 @@ class EntityConfigurationProviderTest {
   }
 
   @Test
+  void renewSignsAndFetchesAgain() throws Exception {
+    final EntityConfigurationProvider provider = this.builder(this.keys(ec("rp-1")))
+        .trustMark(new EntityConfigurationTrustMark(TMI, TYPE, null, null))
+        .federationClient(this.client)
+        .build();
+    final EntityConfigurationJwt first = provider.get();
+    verify(this.client, times(1)).trustMark(any(EntityConfigurationJwt.class), eq(TYPE), eq(RP));
+
+    this.clock.advance(Duration.ofMinutes(1));
+    provider.renew();
+    verify(this.client, times(2)).trustMark(any(EntityConfigurationJwt.class), eq(TYPE), eq(RP));
+    final EntityConfigurationJwt renewed = provider.get();
+    assertThat(renewed).isNotSameAs(first);
+    assertThat(renewed.getIssueTime()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
+    assertThat(this.signedEvents().getLast().getReasons()).contains(Reason.RENEWAL_REQUESTED);
+  }
+
+  @Test
+  void renewKeepsValidTrustMarkWhenFetchFails() throws Exception {
+    final EntityConfigurationProvider provider = this.builder(this.keys(ec("rp-1")))
+        .trustMark(new EntityConfigurationTrustMark(TMI, TYPE, null, null))
+        .federationClient(this.client)
+        .build();
+    final TrustMarkJwt trustMark = Objects.requireNonNull(provider.get().getTrustMarks()).getFirst();
+    when(this.client.trustMark(any(EntityConfigurationJwt.class), eq(TYPE), eq(RP)))
+        .thenThrow(new FederationFetchException(FetchError.connectionError("down")));
+    provider.renew();
+    assertThat(Objects.requireNonNull(provider.get().getTrustMarks()).getFirst().serialize())
+        .isEqualTo(trustMark.serialize());
+  }
+
+  @Test
+  void status() throws Exception {
+    final EntityConfigurationProvider provider = this.builder(this.keys(ec("rp-1")))
+        .trustMark(new EntityConfigurationTrustMark(TMI, TYPE, null, null))
+        .federationClient(this.client)
+        .build();
+    final EntityConfigurationProvider.Status before = provider.getStatus();
+    assertThat(before.entityConfiguration()).isNull();
+    assertThat(before.signingFailure()).isNull();
+    assertThat(before.trustMarks()).singleElement().satisfies(t -> {
+      assertThat(t.issuer()).isEqualTo(TMI);
+      assertThat(t.trustMarkType()).isEqualTo(TYPE);
+      assertThat(t.trustMark()).isNull();
+      assertThat(t.lastFetched()).isNull();
+    });
+
+    final EntityConfigurationJwt ec = provider.get();
+    final EntityConfigurationProvider.Status after = provider.getStatus();
+    assertThat(after.entityConfiguration()).isSameAs(ec);
+    assertThat(after.trustMarks()).singleElement().satisfies(t -> {
+      assertThat(t.trustMark()).isNotNull();
+      assertThat(t.lastFetched()).isEqualTo(NOW);
+      assertThat(t.lastFailure()).isNull();
+    });
+
+    when(this.client.trustMark(any(EntityConfigurationJwt.class), eq(TYPE), eq(RP)))
+        .thenThrow(new FederationFetchException(FetchError.connectionError("down")));
+    provider.renew();
+    assertThat(provider.getStatus().trustMarks()).singleElement().satisfies(t -> {
+      assertThat(t.lastFailure()).isNotNull();
+      assertThat(t.lastFailureTime()).isEqualTo(NOW);
+      assertThat(t.trustMark()).isNotNull();
+    });
+
+    provider.update(this.keys(ec("old", NOW.minus(Duration.ofDays(2)), NOW.minus(DAY))));
+    provider.refresh();
+    assertThat(provider.getStatus().signingFailure()).isNotNull();
+    assertThat(provider.getStatus().signingFailureTime()).isEqualTo(NOW);
+  }
+
+  @Test
   void callersDoNotWaitWhileThereIsAValidEntityConfiguration() throws Exception {
     final EntityConfigurationProvider provider = this.builder(this.keys(ec("rp-1")))
         .trustMark(new EntityConfigurationTrustMark(TMI, TYPE, Duration.ofHours(1), null))
@@ -425,9 +497,9 @@ class EntityConfigurationProviderTest {
         .federationClient(this.client).build()).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> this.builder(keys).lifetime(Duration.ZERO).build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> this.builder(keys).signAgainFactor(1.0).build())
+    assertThatThrownBy(() -> this.builder(keys).renewalFactor(1.0).build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> this.builder(keys).signAgainInterval(Duration.ofSeconds(-1)).build())
+    assertThatThrownBy(() -> this.builder(keys).renewalInterval(Duration.ofSeconds(-1)).build())
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> this.builder(keys).trustMarkRetryInterval(Duration.ZERO).build())
         .isInstanceOf(IllegalArgumentException.class);

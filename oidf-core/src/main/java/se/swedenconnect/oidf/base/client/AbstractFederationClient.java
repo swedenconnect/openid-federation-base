@@ -65,6 +65,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -109,7 +110,7 @@ import java.util.stream.Collectors;
  *
  * @author Martin Lindström
  */
-public abstract class AbstractFederationClient implements FederationClient, JwksFetcher {
+public abstract class AbstractFederationClient implements FederationClient, JwksFetcher, MetadataFetcher {
 
   /** The logger. */
   private static final Logger log = LoggerFactory.getLogger(AbstractFederationClient.class);
@@ -194,6 +195,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @param resolveResponses the cache for resolve responses
    * @param entityIdLists the cache for listings
    * @param historicalKeys the cache for historical keys responses
+   * @param jwkSets the cache for JWK Sets
+   * @param signedJwkSets the cache for signed JWK Sets
+   * @param metadata the cache for metadata fetched as a JSON document
    */
   private record Caches(@NonNull FederationFetchCache<EntityConfigurationJwt> entityConfigurations,
       @NonNull FederationFetchCache<SubordinateStatementJwt> subordinateStatements,
@@ -203,7 +207,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       @NonNull FederationFetchCache<List<EntityID>> entityIdLists,
       @NonNull FederationFetchCache<HistoricalKeysJwt> historicalKeys,
       @NonNull FederationFetchCache<JWKSet> jwkSets,
-      @NonNull FederationFetchCache<SignedJwksJwt> signedJwkSets) {
+      @NonNull FederationFetchCache<SignedJwksJwt> signedJwkSets,
+      @NonNull FederationFetchCache<Map<String, Object>> metadata) {
 
     /**
      * Creates the caches.
@@ -220,7 +225,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
           FederationFetchCache.entityIdLists(store, clockSettings),
           FederationFetchCache.historicalKeys(store, clockSettings),
           FederationFetchCache.jwkSets(store, clockSettings),
-          FederationFetchCache.signedJwkSets(store, clockSettings));
+          FederationFetchCache.signedJwkSets(store, clockSettings),
+          FederationFetchCache.metadata(store, clockSettings));
     }
   }
 
@@ -231,7 +237,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   private final @Nullable Caches caches;
 
   /** The fetches in progress, by cache key. */
-  private final ConcurrentMap<String, CompletableFuture<Object>> fetches = new ConcurrentHashMap<>();
+  private final ConcurrentMap<String, CompletableFuture<Object>> fetches;
 
   /** The listeners. */
   private final FederationListeners listeners;
@@ -284,6 +290,23 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         ? new Caches(cacheSettings.store(), cacheSettings.clockSettings())
         : null;
     this.listeners = listeners != null ? listeners : new FederationListeners();
+    this.fetches = new ConcurrentHashMap<>();
+  }
+
+  /**
+   * Constructor for a client that shares the cache, the listeners and the fetches in progress of another client, but
+   * authenticates with another callback.
+   *
+   * @param source the client to share with
+   * @param authentication the callback
+   */
+  private AbstractFederationClient(final @NonNull AbstractFederationClient source,
+      final @NonNull ClientAuthenticationCallback authentication) {
+    this.authentication = Objects.requireNonNull(authentication, "authentication must not be null");
+    this.cacheSettings = source.cacheSettings;
+    this.caches = source.caches;
+    this.listeners = source.listeners;
+    this.fetches = source.fetches;
   }
 
   /**
@@ -548,6 +571,24 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
 
   /**
    * {@inheritDoc}
+   * <p>
+   * The response must be a JSON object. It is cached for {@link CacheSettings#metadataTimeToLive()}.
+   * </p>
+   */
+  @Override
+  public @NonNull Map<String, Object> metadata(final @NonNull URI uri, final @Nullable CacheMode cacheMode)
+      throws FederationFetchException {
+    final URI checked = checkEndpoint(uri);
+    return this.cached(new Service(FederationEndpoint.METADATA_URI, checked, null), cacheMode, checked.toString(),
+        Caches::metadata,
+        () -> this.parse(checked, this.call(checked, () -> this.get(checked), JSON_CONTENT_TYPE),
+            AbstractFederationClient::parseJsonObject),
+        value -> this.cacheSettings.clockSettings().now().plus(this.cacheSettings.metadataTimeToLive()),
+        cached -> true, null);
+  }
+
+  /**
+   * {@inheritDoc}
    *
    * @throws IllegalStateException if the mode uses the cache and the client has no cache store
    */
@@ -558,6 +599,31 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       throw new IllegalStateException("Cache mode %s requires a cache store".formatted(cacheMode));
     }
     return new CacheModeClient(cacheMode);
+  }
+
+  /**
+   * {@inheritDoc}
+   * <p>
+   * The new client sends its requests through this client's HTTP methods.
+   * </p>
+   */
+  @Override
+  public @NonNull FederationClient withClientAuthentication(
+      final @NonNull ClientAuthenticationCallback authentication) {
+    final AbstractFederationClient http = this;
+    return new AbstractFederationClient(this, authentication) {
+
+      @Override
+      protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+        return http.get(uri);
+      }
+
+      @Override
+      protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
+          final @NonNull Map<String, String> headers) throws IOException {
+        return http.postForm(uri, encodedForm, headers);
+      }
+    };
   }
 
   /**
@@ -958,6 +1024,36 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
   }
 
   /**
+   * Gives the cache key of a request. For an endpoint that accepts authentication, when the callback names the entity
+   * it authenticates as, the entity is added, so that responses are not shared between entities.
+   *
+   * @param service the service
+   * @param requestKey the cache key of the request
+   * @return the cache key
+   */
+  private @NonNull String cacheKey(final @NonNull Service service, final @NonNull String requestKey) {
+    final EntityID authenticatingEntity = this.authentication.getEntityId();
+    if (authenticatingEntity == null || authenticationMethods(service).stream().allMatch(NONE::equals)) {
+      return requestKey;
+    }
+    return requestKey + " as " + authenticatingEntity.getValue();
+  }
+
+  /**
+   * Gives the authentication methods that an endpoint lists in its {@code *_auth_methods} metadata.
+   *
+   * @param service the service
+   * @return the methods, empty if the endpoint lists none or is not known
+   */
+  private static @NonNull List<String> authenticationMethods(final @NonNull Service service) {
+    final Map<String, Object> metadata = service.metadata();
+    if (metadata == null || service.entityId() == null || service.target() == null) {
+      return List.of();
+    }
+    return stringList(metadata.get(service.endpoint().getMetadataParameter() + AUTH_METHODS));
+  }
+
+  /**
    * Gives the client authentication of a request: asks the callback when the endpoint's {@code *_auth_methods}
    * metadata lists methods other than {@code none}.
    *
@@ -1041,7 +1137,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @param <T> the type of the value
    * @param service the service that is called
    * @param cacheMode the cache mode, or {@code null} for the default of the endpoint
-   * @param key the cache key
+   * @param requestKey the cache key of the request, before it is made specific to the authenticating entity
    * @param cache gives the cache for the type of value
    * @param fetch fetches the value
    * @param expirationTime gives the expiration time of a fetched value, {@code null} if it does not expire
@@ -1051,10 +1147,11 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * @throws FederationFetchException if the value cannot be obtained
    */
   private <T> @NonNull T cached(final @NonNull Service service, final @Nullable CacheMode cacheMode,
-      final @NonNull String key, final @NonNull Function<Caches, FederationFetchCache<T>> cache,
+      final @NonNull String requestKey, final @NonNull Function<Caches, FederationFetchCache<T>> cache,
       final @NonNull Fetch<T> fetch, final @NonNull Function<T, @Nullable Instant> expirationTime,
       final @NonNull Predicate<T> usable, final @Nullable Replaced<T> replaced) throws FederationFetchException {
     final Fetch<T> observed = () -> this.observe(service, fetch);
+    final String key = this.cacheKey(service, requestKey);
     final CacheMode mode = cacheMode != null ? cacheMode : this.cacheSettings.mode(service.endpoint());
     if (mode == CacheMode.NO_CACHE || this.caches == null) {
       log.debug("Fetching {} ({}) without the cache", key, service.endpoint());
@@ -1368,6 +1465,23 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       }
     }
     return jwkSet;
+  }
+
+  /**
+   * Parses a JSON object.
+   *
+   * @param body the response
+   * @return the object, which cannot be modified at the top level
+   * @throws FederationValidationException if the response is not a JSON object
+   */
+  private static @NonNull Map<String, Object> parseJsonObject(final @NonNull String body)
+      throws FederationValidationException {
+    try {
+      return Collections.unmodifiableMap(com.nimbusds.oauth2.sdk.util.JSONObjectUtils.parse(body));
+    }
+    catch (final com.nimbusds.oauth2.sdk.ParseException e) {
+      throw new FederationValidationException("Not a JSON object: " + e.getMessage(), e);
+    }
   }
 
   /**
@@ -1729,7 +1843,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
    * A view of the client where all calls use one cache mode. The shortcut methods look up Entity Configurations as
    * the client does, and use the cache mode of the view for the last request.
    */
-  private final class CacheModeClient implements FederationClient, JwksFetcher {
+  private final class CacheModeClient implements FederationClient, JwksFetcher, MetadataFetcher {
 
     /** The cache mode. */
     private final CacheMode cacheMode;
@@ -1927,10 +2041,28 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       return AbstractFederationClient.this.signedJwks(signedJwksUri, cacheMode != null ? cacheMode : this.cacheMode);
     }
 
+    /**
+     * Fetches metadata with the cache mode of this client, unless another is given.
+     */
+    @Override
+    public @NonNull Map<String, Object> metadata(final @NonNull URI uri, final @Nullable CacheMode cacheMode)
+        throws FederationFetchException {
+      return AbstractFederationClient.this.metadata(uri, cacheMode != null ? cacheMode : this.cacheMode);
+    }
+
     /** {@inheritDoc} */
     @Override
     public @NonNull FederationClient withCacheMode(final @NonNull CacheMode cacheMode) {
       return AbstractFederationClient.this.withCacheMode(cacheMode);
+    }
+
+    /**
+     * Gives a client that authenticates with the callback and uses the cache mode of this client.
+     */
+    @Override
+    public @NonNull FederationClient withClientAuthentication(
+        final @NonNull ClientAuthenticationCallback authentication) {
+      return AbstractFederationClient.this.withClientAuthentication(authentication).withCacheMode(this.cacheMode);
     }
   }
 

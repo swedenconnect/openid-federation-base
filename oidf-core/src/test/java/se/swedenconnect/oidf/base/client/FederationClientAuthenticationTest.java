@@ -21,6 +21,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.oidf.base.FetchError;
@@ -28,6 +29,7 @@ import se.swedenconnect.oidf.base.client.auth.ClientAuthentication;
 import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationRequest;
 import se.swedenconnect.oidf.base.client.auth.PrivateKeyJwtAuthentication;
+import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
 import se.swedenconnect.oidf.base.event.FederationClientListener;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.event.FederationServiceCallEvent;
@@ -38,7 +40,10 @@ import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -187,6 +192,56 @@ class FederationClientAuthenticationTest {
     final SignedJWT assertion = SignedJWT.parse(form.get("client_assertion"));
     assertThat(assertion.getJWTClaimsSet().getAudience()).containsExactly(IM);
     assertThat(assertion.getJWTClaimsSet().getIssuer()).isEqualTo(LEAF);
+  }
+
+  @Test
+  void viewAuthenticatesAndCachesPerEntity() throws Exception {
+    final ClockSettings clock = ClockSettings.defaults().withClock(Clock.fixed(NOW, ZoneOffset.UTC));
+    final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
+    for (final FederationEndpoint endpoint : FederationEndpoint.values()) {
+      modes.put(endpoint, CacheMode.USE_CACHE);
+    }
+    final StubFederationClient client = new StubFederationClient(new CacheSettings(new InMemoryCacheStore(clock),
+        modes, CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
+        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, clock));
+    client.respond(IM_EC, this.entityConfiguration(Map.of("federation_fetch_endpoint_auth_methods",
+        List.of("private_key_jwt", "none"))));
+    client.respond(FETCH, this.subordinateStatement());
+    client.respond(FETCH_WITH_QUERY, this.subordinateStatement());
+    final EntityID op = new EntityID("https://op.example.com");
+    final FederationClient asRp = client.withClientAuthentication(new PrivateKeyJwtAuthentication(LEAF_ID,
+        TestCredentials.keys(NOW, TestCredentials.ec("rp-1")), null, null));
+    final FederationClient asOp = client.withClientAuthentication(new PrivateKeyJwtAuthentication(op,
+        TestCredentials.keys(NOW, TestCredentials.ec("op-1")), null, null));
+
+    asRp.fetch(IM_ID, LEAF_ID);
+    assertThat(SignedJWT.parse(form(client.form(FETCH)).get("client_assertion")).getJWTClaimsSet().getIssuer())
+        .isEqualTo(LEAF);
+    asRp.fetch(IM_ID, LEAF_ID);
+    assertThat(client.calls(FETCH)).isEqualTo(1);
+
+    asOp.fetch(IM_ID, LEAF_ID);
+    assertThat(client.calls(FETCH)).isEqualTo(2);
+    assertThat(SignedJWT.parse(form(client.form(FETCH)).get("client_assertion")).getJWTClaimsSet().getIssuer())
+        .isEqualTo(op.getValue());
+
+    client.fetch(IM_ID, LEAF_ID);
+    client.fetch(IM_ID, LEAF_ID);
+    assertThat(client.calls(FETCH_WITH_QUERY)).isEqualTo(1);
+    assertThat(client.calls(FETCH)).isEqualTo(2);
+    assertThat(client.calls(IM_EC)).isEqualTo(1);
+
+    asRp.withCacheMode(CacheMode.REFRESH).fetch(IM_ID, LEAF_ID);
+    assertThat(client.calls(FETCH)).isEqualTo(3);
+    client.withCacheMode(CacheMode.USE_CACHE).withClientAuthentication(new PrivateKeyJwtAuthentication(LEAF_ID,
+        TestCredentials.keys(NOW, TestCredentials.ec("rp-1")), null, null)).fetch(IM_ID, LEAF_ID);
+    assertThat(client.calls(FETCH)).isEqualTo(3);
+  }
+
+  @Test
+  void callbackWithoutEntity() {
+    assertThat(ClientAuthenticationCallback.none().getEntityId()).isNull();
   }
 
   private static Map<String, String> form(final String encoded) {

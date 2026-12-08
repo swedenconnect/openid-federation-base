@@ -195,7 +195,10 @@ public class TrustChainBuilder {
      */
     @NonNull TrustChainBuildResult run() throws TrustChainException {
       log.debug("Building trust chains for '{}' to {} ({}, maximum path length {}, request limit {})", this.subject,
-          this.options.getTrustAnchors(), this.options.getDirection(), this.options.getMaxPathLength(),
+          this.options.getTrustAnchors(), this.options.getDirection(),
+          this.options.getMaxPathLength() == TrustChainBuildOptions.DEFAULT_MAX_PATH_LENGTH
+              ? "no"
+              : this.options.getMaxPathLength(),
           this.options.getMaxRequests());
       boolean fromHints = false;
       boolean limitReached = false;

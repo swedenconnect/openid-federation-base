@@ -39,7 +39,7 @@ public class PeerAddedEvent extends PeerEvent {
    * @param record the new record
    */
   public PeerAddedEvent(final @NonNull Instant time, final @NonNull EntityType entityType,
-      final @NonNull PeerRecord<?> record) {
+      final @NonNull PeerRecord record) {
     super(time, entityType, record);
   }
 

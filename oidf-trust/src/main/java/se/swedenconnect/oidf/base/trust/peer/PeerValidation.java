@@ -30,10 +30,9 @@ import java.util.Objects;
  * @param reason why the peer is invalid, or {@code null} if it is valid
  * @param data the application's data, or {@code null}
  * @param recheckTime when an invalid peer is checked again, or {@code null} for its next renewal
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public record PeerValidation<D>(boolean valid, @Nullable String reason, @Nullable D data,
+public record PeerValidation(boolean valid, @Nullable String reason, @Nullable PeerData data,
     @Nullable Instant recheckTime) {
 
   /**
@@ -58,11 +57,10 @@ public record PeerValidation<D>(boolean valid, @Nullable String reason, @Nullabl
    * Gives a valid result.
    *
    * @param data the application's data, or {@code null}
-   * @param <D> the type of the application's data
    * @return the result
    */
-  public static <D> @NonNull PeerValidation<D> valid(final @Nullable D data) {
-    return new PeerValidation<>(true, null, data, null);
+  public static @NonNull PeerValidation valid(final @Nullable PeerData data) {
+    return new PeerValidation(true, null, data, null);
   }
 
   /**
@@ -71,12 +69,11 @@ public record PeerValidation<D>(boolean valid, @Nullable String reason, @Nullabl
    * @param reason why the peer is invalid
    * @param data the application's data, or {@code null}
    * @param recheckTime when the peer is checked again, or {@code null} for its next renewal
-   * @param <D> the type of the application's data
    * @return the result
    */
-  public static <D> @NonNull PeerValidation<D> invalid(final @NonNull String reason, final @Nullable D data,
+  public static @NonNull PeerValidation invalid(final @NonNull String reason, final @Nullable PeerData data,
       final @Nullable Instant recheckTime) {
-    return new PeerValidation<>(false, Objects.requireNonNull(reason, "reason must not be null"), data, recheckTime);
+    return new PeerValidation(false, Objects.requireNonNull(reason, "reason must not be null"), data, recheckTime);
   }
 
 }

@@ -18,8 +18,11 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, and the peer registry.
 
+- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, the events of the libraries as Spring events, a servlet filter that serves the Entity Configuration, and a scheduler for the background jobs.
 
-- `oidf-spring` - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, the events of the libraries as Spring events, and a servlet filter that serves the Entity Configuration.
+- `oidf-spring-boot-autoconfigure` - Spring Boot auto-configuration of the libraries, with settings under `oidf.`, health indicators, an info contributor and actuator endpoints.
+
+- `oidf-spring-boot-starter` - The Spring Boot starter, which brings in the auto-configuration and its dependencies.
 
 ## Documentation
 
@@ -38,6 +41,8 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 - [Building Statements](building-statements.html) - Federation Entity Keys and key rollover, the builders and the signer, Entity Configurations and templates, Subordinate Statements, trust marks and the metadata builders.
 
 - [Publishing the Entity Configuration](publishing-entity-configuration.html) - Publishing an entity's own Entity Configuration at `/.well-known/openid-federation`: signing it again before it expires, key rollover, trust marks, the endpoint, and the servlet filter and controller support in Spring.
+
+- [The Spring Boot Starter](spring-boot.html) - Setting up the libraries from configuration in a Spring Boot application: the settings, named items and primary beans, the client and its cache, trust contexts and resolvers, the application's own entity, peer registries and the application's data about a peer, background jobs, and actuator support.
 
 - [Events](events.html) - Listening to what happens in the federation: the listener interfaces, the events of each area, the federation service monitor and the Spring events.
 

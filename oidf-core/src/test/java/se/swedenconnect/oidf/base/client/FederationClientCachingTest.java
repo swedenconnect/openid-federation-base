@@ -220,8 +220,9 @@ class FederationClientCachingTest {
     final Map<FederationEndpoint, CacheMode> modes = new EnumMap<>(FederationEndpoint.class);
     modes.put(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.USE_CACHE);
     final StubFederationClient partly = new StubFederationClient(new CacheSettings(this.store,
-        modes, CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, 0.5,
-        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
+        modes, CacheSettings.DEFAULT_TIME_TO_LIVE, CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE, 0.5, CacheSettings.DEFAULT_REFRESH_PERIOD,
+        CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings));
     partly.respond(LEAF_EC, this.entityConfiguration(NOW));
     partly.respond(LIST, "[]");
     partly.entityConfiguration(LEAF_ID);
@@ -405,6 +406,7 @@ class FederationClientCachingTest {
         .cacheMode(FederationEndpoint.RESOLVE, CacheMode.NO_CACHE)
         .defaultTimeToLive(Duration.ofMinutes(5))
         .jwksTimeToLive(Duration.ofHours(6))
+        .metadataTimeToLive(Duration.ofHours(12))
         .refreshFactor(0.75)
         .refreshPeriod(Duration.ofHours(12))
         .retryDelay(Duration.ofSeconds(30))
@@ -436,6 +438,35 @@ class FederationClientCachingTest {
     this.client.respond(notJwks, "application/json", "{\"keys\": 1}");
     this.assertError(() -> this.client.jwks(notJwks), FetchError.Type.INVALID_RESPONSE);
     assertThatThrownBy(() -> this.client.jwks(URI.create("http://rp.example.com/jwks.json")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void metadataIsCachedForTheMetadataTimeToLive() throws Exception {
+    final URI uri = URI.create(LEAF + "/.well-known/openid-configuration");
+    this.client.respond(uri, "application/json", "{\"issuer\": \"" + LEAF + "\", \"scopes_supported\": [\"openid\"]}");
+    final Map<String, Object> metadata = this.client.metadata(uri);
+    assertThat(metadata).containsEntry("issuer", LEAF).containsKey("scopes_supported");
+    assertThatThrownBy(() -> metadata.put("issuer", "other")).isInstanceOf(UnsupportedOperationException.class);
+
+    this.clock.advance(Duration.ofHours(11));
+    assertThat(this.client.metadata(uri)).containsEntry("issuer", LEAF);
+    assertThat(this.client.calls(uri)).isEqualTo(1);
+    this.clock.advance(Duration.ofHours(1));
+    this.client.metadata(uri);
+    assertThat(this.client.calls(uri)).isEqualTo(2);
+
+    this.client.metadata(uri, CacheMode.REFRESH);
+    ((MetadataFetcher) this.client.withCacheMode(CacheMode.REFRESH)).metadata(uri);
+    assertThat(this.client.calls(uri)).isEqualTo(4);
+
+    final URI array = URI.create(LEAF + "/array.json");
+    this.client.respond(array, "application/json", "[]");
+    this.assertError(() -> this.client.metadata(array), FetchError.Type.INVALID_RESPONSE);
+    final URI empty = URI.create(LEAF + "/empty.json");
+    this.client.respond(empty, "application/json", " ");
+    this.assertError(() -> this.client.metadata(empty), FetchError.Type.INVALID_RESPONSE);
+    assertThatThrownBy(() -> this.client.metadata(URI.create("http://op.example.com/.well-known/openid-configuration")))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -481,8 +512,9 @@ class FederationClientCachingTest {
       modes.put(endpoint, CacheMode.USE_CACHE);
     }
     return new CacheSettings(this.store, modes, CacheSettings.DEFAULT_TIME_TO_LIVE,
-        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_REFRESH_FACTOR,
-        CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY, this.clockSettings);
+        CacheSettings.DEFAULT_JWKS_TIME_TO_LIVE, CacheSettings.DEFAULT_METADATA_TIME_TO_LIVE,
+        CacheSettings.DEFAULT_REFRESH_FACTOR, CacheSettings.DEFAULT_REFRESH_PERIOD, CacheSettings.DEFAULT_RETRY_DELAY,
+        this.clockSettings);
   }
 
   private void assertError(final org.junit.jupiter.api.function.Executable call, final FetchError.Type type) {

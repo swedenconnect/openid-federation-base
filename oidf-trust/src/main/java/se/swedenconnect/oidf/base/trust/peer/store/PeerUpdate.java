@@ -22,16 +22,15 @@ import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
  * The outcome of an atomic change of a peer record in a {@link PeerStore}: the record it replaced and the new record.
  * Only the change that is stored gives its outcome, so a change made on one node of a deployment is seen once.
  *
- * @param <D> the type of the application's data
  * @author Martin Lindström
  */
-public final class PeerUpdate<D> {
+public final class PeerUpdate {
 
   /** The record that was replaced, or {@code null}. */
-  private final @Nullable PeerRecord<D> previous;
+  private final @Nullable PeerRecord previous;
 
   /** The new record, or {@code null}. */
-  private final @Nullable PeerRecord<D> current;
+  private final @Nullable PeerRecord current;
 
   /**
    * Constructor.
@@ -40,7 +39,7 @@ public final class PeerUpdate<D> {
    *     {@code null} if there was none
    * @param current the new record, or {@code null} if the record was removed
    */
-  public PeerUpdate(final @Nullable PeerRecord<D> previous, final @Nullable PeerRecord<D> current) {
+  public PeerUpdate(final @Nullable PeerRecord previous, final @Nullable PeerRecord current) {
     this.previous = previous;
     this.current = current;
   }
@@ -50,7 +49,7 @@ public final class PeerUpdate<D> {
    *
    * @return the record, or {@code null} if there was none
    */
-  public @Nullable PeerRecord<D> getPrevious() {
+  public @Nullable PeerRecord getPrevious() {
     return this.previous;
   }
 
@@ -59,7 +58,7 @@ public final class PeerUpdate<D> {
    *
    * @return the record, or {@code null} if the record was removed
    */
-  public @Nullable PeerRecord<D> getCurrent() {
+  public @Nullable PeerRecord getCurrent() {
     return this.current;
   }
 

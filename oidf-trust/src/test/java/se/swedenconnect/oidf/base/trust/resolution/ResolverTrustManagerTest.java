@@ -22,6 +22,7 @@ import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
+import se.swedenconnect.oidf.base.trust.event.ResolverKeysChangedEvent;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -96,6 +97,9 @@ class ResolverTrustManagerTest {
     final int calls = this.federation.calls().size();
     assertThatNoException().isThrownBy(() -> manager.verify(response, id(RESOLVER), id(TA), this.trust()));
     assertThat(this.federation.calls()).hasSize(calls);
+    assertThat(manager.getFoundKeys()).containsOnlyKeys(id(RESOLVER));
+    assertThat(manager.getFoundKeys().get(id(RESOLVER)).source())
+        .isEqualTo(ResolverKeysChangedEvent.Source.HEADER_CHAIN);
   }
 
   @Test
@@ -113,6 +117,9 @@ class ResolverTrustManagerTest {
     final ResolverTrustManager manager = this.manager(CLOCK);
     manager.verify(this.response(RESOLVER, null, null), id(RESOLVER), id(TA), this.trust());
     assertThat(this.federation.calls()).contains("fetch " + TA + " " + RESOLVER);
+    assertThat(manager.getFoundKeys().get(id(RESOLVER)).source())
+        .isEqualTo(ResolverKeysChangedEvent.Source.TRUST_CHAIN);
+    assertThat(manager.getFoundKeys().get(id(RESOLVER)).keys().getKeys()).isNotEmpty();
 
     final ResolveResponseJwt second = this.response(RESOLVER, null, null);
     final int calls = this.federation.calls().size();

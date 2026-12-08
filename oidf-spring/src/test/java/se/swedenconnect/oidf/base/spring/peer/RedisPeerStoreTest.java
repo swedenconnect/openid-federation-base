@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.spring.peer;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.trust.peer.PeerData;
 import se.swedenconnect.oidf.base.trust.peer.PeerDataCodec;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecordSerializer;
@@ -70,18 +72,17 @@ class RedisPeerStoreTest {
 
   private static final EntityID OTHER = new EntityID("https://other.example.com");
 
-  private static final PeerDataCodec<String> CODEC = new PeerDataCodec<>() {
+  private static final PeerDataCodec CODEC = new PeerDataCodec() {
     @Override
-    public @NonNull String encode(final @NonNull String data) {
-      return data;
+    public @NonNull String encode(final @NonNull PeerData data) {
+      return ((TestData) data).value();
     }
 
     @Override
-    public @NonNull String decode(final @NonNull String text) {
-      return text;
+    public @NonNull PeerData decode(final @NonNull String text) {
+      return new TestData(text);
     }
   };
-
   private static GenericContainer<?> redis;
 
   private static LettuceConnectionFactory connectionFactory;
@@ -93,8 +94,8 @@ class RedisPeerStoreTest {
   private final ClockSettings clockSettings =
       ClockSettings.defaults().withClock(Clock.fixed(this.now, ZoneOffset.UTC));
 
-  private final RedisPeerStore<String> store =
-      new RedisPeerStore<>(template, null, CODEC, Duration.ofMinutes(10), this.clockSettings);
+  private final RedisPeerStore store =
+      new RedisPeerStore(template, null, CODEC, Duration.ofMinutes(10), this.clockSettings);
 
   @BeforeAll
   static void connect() {
@@ -125,21 +126,21 @@ class RedisPeerStoreTest {
   @Test
   void updateGetAndRemove() {
     assertThat(this.store.get(RP)).isNull();
-    final PeerUpdate<String> first = this.store.update(RP, current -> this.valid(RP, "data"));
+    final PeerUpdate first = this.store.update(RP, current -> this.valid(RP, "data"));
     assertThat(first.getPrevious()).isNull();
     assertThat(first.getCurrent()).isNotNull();
-    final PeerRecord<String> read = this.store.get(RP);
+    final PeerRecord read = this.store.get(RP);
     assertThat(read).isNotNull();
-    assertThat(read.getData()).isEqualTo("data");
+    assertThat(value(read.getData())).isEqualTo("data");
     assertThat(read.getState()).isEqualTo(PeerState.VALID);
     assertThat(template.getExpire("oidf:peers:record:" + RP.getValue())).isEqualTo(-1L);
 
-    final PeerUpdate<String> changed = this.store.update(RP, current -> this.valid(RP,
-        current != null ? current.getData() + "+more" : null));
-    assertThat(Objects.requireNonNull(changed.getPrevious()).getData()).isEqualTo("data");
-    assertThat(Objects.requireNonNull(changed.getCurrent()).getData()).isEqualTo("data+more");
+    final PeerUpdate changed = this.store.update(RP, current -> this.valid(RP,
+        current != null ? value(current.getData()) + "+more" : null));
+    assertThat(value(Objects.requireNonNull(changed.getPrevious()).getData())).isEqualTo("data");
+    assertThat(value(Objects.requireNonNull(changed.getCurrent()).getData())).isEqualTo("data+more");
 
-    final PeerUpdate<String> removed = this.store.update(RP, current -> null);
+    final PeerUpdate removed = this.store.update(RP, current -> null);
     assertThat(removed.getCurrent()).isNull();
     assertThat(removed.getPrevious()).isNotNull();
     assertThat(this.store.get(RP)).isNull();
@@ -159,10 +160,10 @@ class RedisPeerStoreTest {
     assertThat(this.store.update(OTHER, current -> this.notFound(OTHER, this.now)).getCurrent()).isNull();
     assertThat(template.hasKey("oidf:peers:record:" + OTHER.getValue())).isFalse();
 
-    final RedisPeerStore<String> later = new RedisPeerStore<>(template, null, CODEC, null,
+    final RedisPeerStore later = new RedisPeerStore(template, null, CODEC, null,
         ClockSettings.defaults().withClock(Clock.fixed(this.now.plusSeconds(300), ZoneOffset.UTC)));
     assertThat(later.get(RP)).isNull();
-    final PeerUpdate<String> removed = later.update(RP, current -> current);
+    final PeerUpdate removed = later.update(RP, current -> current);
     assertThat(removed.getCurrent()).isNull();
     assertThat(removed.getPrevious()).isNotNull();
   }
@@ -180,10 +181,10 @@ class RedisPeerStoreTest {
     assertThat(this.store.get(RP)).isNull();
     assertThat(template.hasKey("oidf:peers:record:" + RP.getValue())).isFalse();
 
-    final RedisPeerStore<String> prefixed = new RedisPeerStore<>(template, "x[1]:", CODEC, null, null);
+    final RedisPeerStore prefixed = new RedisPeerStore(template, "x[1]:", CODEC, null, null);
     prefixed.update(RP, current -> this.valid(RP, null));
     assertThat(prefixed.getEntityIds()).containsExactly(RP);
-    assertThatThrownBy(() -> new RedisPeerStore<>(template, null, CODEC, Duration.ofSeconds(-1), null))
+    assertThatThrownBy(() -> new RedisPeerStore(template, null, CODEC, Duration.ofSeconds(-1), null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -203,7 +204,8 @@ class RedisPeerStoreTest {
             this.store.update(RP, current -> {
               calls.incrementAndGet();
               return this.valid(RP,
-                  String.valueOf(Integer.parseInt(Objects.requireNonNull(Objects.requireNonNull(current).getData()))
+                  String.valueOf(
+                      Integer.parseInt(Objects.requireNonNull(value(Objects.requireNonNull(current).getData())))
                       + 1));
             });
           }
@@ -215,17 +217,18 @@ class RedisPeerStoreTest {
         future.get(30, TimeUnit.SECONDS);
       }
     }
-    assertThat(Objects.requireNonNull(this.store.get(RP)).getData()).isEqualTo(String.valueOf(threads * updates));
+    assertThat(value(Objects.requireNonNull(this.store.get(RP)).getData()))
+        .isEqualTo(String.valueOf(threads * updates));
     assertThat(calls.get()).isGreaterThanOrEqualTo(threads * updates);
   }
 
   @Test
   void aChangeIsSeenByOneNode() throws Exception {
-    final List<RedisPeerStore<String>> nodes = List.of(this.store,
-        new RedisPeerStore<>(template, null, CODEC, Duration.ofMinutes(10), this.clockSettings));
+    final List<RedisPeerStore> nodes = List.of(this.store,
+        new RedisPeerStore(template, null, CODEC, Duration.ofMinutes(10), this.clockSettings));
     final AtomicInteger added = new AtomicInteger();
     this.onAllNodes(nodes, node -> {
-      final PeerUpdate<String> update = node.update(RP, current -> current != null ? current : this.valid(RP, "x"));
+      final PeerUpdate update = node.update(RP, current -> current != null ? current : this.valid(RP, "x"));
       if (update.getPrevious() == null && update.getCurrent() != null) {
         added.incrementAndGet();
       }
@@ -243,14 +246,14 @@ class RedisPeerStoreTest {
   /**
    * Runs a change on 8 threads at once, spread over the nodes.
    */
-  private void onAllNodes(final List<RedisPeerStore<String>> nodes, final Consumer<RedisPeerStore<String>> change)
+  private void onAllNodes(final List<RedisPeerStore> nodes, final Consumer<RedisPeerStore> change)
       throws Exception {
     final int threads = 8;
     final CountDownLatch start = new CountDownLatch(1);
     try (final ExecutorService executor = Executors.newFixedThreadPool(threads)) {
       final List<Future<?>> futures = new ArrayList<>();
       for (int i = 0; i < threads; i++) {
-        final RedisPeerStore<String> node = nodes.get(i % nodes.size());
+        final RedisPeerStore node = nodes.get(i % nodes.size());
         futures.add(executor.submit(() -> {
           start.await();
           change.accept(node);
@@ -267,7 +270,7 @@ class RedisPeerStoreTest {
   @Test
   void jobLock() {
     final PeerJobLock lock = this.store.getJobLock();
-    final PeerJobLock other = new RedisPeerStore<String>(template, null, null, null, null).getJobLock();
+    final PeerJobLock other = new RedisPeerStore(template, null, null, null, null).getJobLock();
     final PeerJobLock.Lease lease = lock.tryAcquire("renewal", Duration.ofSeconds(30));
     assertThat(lease).isNotNull();
     assertThat(other.tryAcquire("renewal", Duration.ofSeconds(30))).isNull();
@@ -284,12 +287,25 @@ class RedisPeerStoreTest {
     assertThat(lock.tryAcquire("renewal", Duration.ofSeconds(30))).isNotNull();
   }
 
-  private PeerRecord<String> valid(final EntityID entityId, final String data) {
+  private PeerRecord valid(final EntityID entityId, final @Nullable String data) {
     return PeerRecord.valid(entityId, "federation",
-        ResolvedMetadata.of(Map.of("openid_relying_party", Map.of("client_name", "RP"))), Set.of(), data);
+        ResolvedMetadata.of(Map.of("openid_relying_party", Map.of("client_name", "RP"))), Set.of(),
+        data != null ? new TestData(data) : null);
   }
 
-  private PeerRecord<String> notFound(final EntityID entityId, final Instant removalTime) {
+  private static @Nullable String value(final @Nullable PeerData data) {
+    return data != null ? ((TestData) data).value() : null;
+  }
+
+  /**
+   * The application's data in the tests.
+   *
+   * @param value the value
+   */
+  private record TestData(String value) implements PeerData {
+  }
+
+  private PeerRecord notFound(final EntityID entityId, final Instant removalTime) {
     final Map<String, Object> json = new LinkedHashMap<>();
     json.put("entity_id", entityId.getValue());
     json.put("state", "NOT_FOUND");
@@ -297,7 +313,7 @@ class RedisPeerStoreTest {
     json.put("resolved_at", this.now.getEpochSecond());
     json.put("removal_time", removalTime.getEpochSecond());
     try {
-      return new PeerRecordSerializer<>(CODEC).fromJson(json);
+      return new PeerRecordSerializer(CODEC).fromJson(json);
     }
     catch (final ParseException e) {
       throw new IllegalStateException(e);

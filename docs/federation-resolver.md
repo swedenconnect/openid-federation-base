@@ -6,7 +6,14 @@
 
 -----
 
-## Resolving an Entity
+## Table of Contents
+
+1. [**Resolving an Entity**](#resolving-an-entity)
+
+2. [**Trusting the Resolver's Keys**](#trusting-the-resolvers-keys)
+
+<a name="resolving-an-entity"></a>
+## 1. Resolving an Entity
 
 A federation resolver resolves an entity for you: it builds and validates the trust chain, applies the metadata policies and checks the trust marks, and answers with a signed resolve response (OpenID Federation 1.0, [Section 8.3](https://openid.net/specs/openid-federation-1_0.html#section-8.3)). [FederationResolverClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/FederationResolverClient.java) calls the resolver through the federation client and gives the result as a `ResolvedEntity`, the same type as local resolution.
 
@@ -25,7 +32,8 @@ The federation client caches the response until its `exp`, so a second call for 
 
 There is no fallback to local resolution when the resolver fails. A resolver error, such as an invalid trust chain, would give the same result locally, and an unavailable resolver is covered by the cache until the response expires. An application that wants a fallback can resolve the entity with `EntityResolver`, see [Trust Chains and Local Resolution](trust-chains-and-resolution.html).
 
-## Trusting the Resolver's Keys
+<a name="trusting-the-resolvers-keys"></a>
+## 2. Trusting the Resolver's Keys
 
 A federation resolver signs its resolve responses with one of its Federation Entity Keys (OpenID Federation 1.0, [Section 8.3.2](https://openid.net/specs/openid-federation-1_0.html#section-8.3.2)). [ResolverTrustManager](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolverTrustManager.java) knows those keys, and handles a resolver changing them. One instance serves any number of resolvers; the resolver is given with each request.
 
@@ -41,9 +49,9 @@ The keys of a resolver are found in this order:
 
 Keys from a trust chain are trusted until the chain expires, after which a new chain is built, so that a key that the federation removes stops being trusted.
 
-When a response is signed with a key that is not known, the resolver may have new keys. For configured keys and trusted entities, the resolver's Entity Configuration is fetched, checked with the known keys, and the new keys are taken from it, as in a key rollover (Section 11.2). Otherwise a new trust chain is built. A key that is still not known is logged at WARN, and the response is rejected.
+When a response is signed with a key that is not known, the resolver may have new keys. For configured keys and trusted entities, the resolver's Entity Configuration is fetched, checked with the known keys, and the new keys are taken from it, as in a key rollover (Section 11.2). Otherwise a new trust chain is built. A key that is still not known makes the response rejected, which is logged at WARN.
 
-`loadKeys` obtains the keys of a resolver right away, instead of at its first response, for example when the application starts.
+`loadKeys` obtains the keys of a resolver right away, instead of at its first response, for example when the application starts. `getFoundKeys()` gives the keys found for each resolver, beyond its configured or trusted keys, with where they came from, for monitoring.
 
 Changed keys, rejected responses and failed calls to the resolver are published as events to the listeners given to the `ResolverTrustManager`, see [Events](events.html).
 

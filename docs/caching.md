@@ -10,7 +10,36 @@ The libraries cache federation data as it was fetched: Entity Configurations, Su
 
 The cached statements are not verified. Verify a statement with `FederationJwtVerifier` when you use it, see [Reading and Verifying Statements](reading-and-verifying-statements.html).
 
-## Caching in the Federation Client
+## Table of Contents
+
+1. [**Caching in the Federation Client**](#caching-in-the-federation-client)
+
+    1.1. [Cache Modes](#cache-modes)
+
+    1.2. [How Long a Value Is Used](#how-long-a-value-is-used)
+
+    1.3. [Refresh](#refresh)
+
+    1.4. [Failed Fetches](#failed-fetches)
+
+    1.5. [Simultaneous Calls](#simultaneous-calls)
+
+    1.6. [Cache Keys](#cache-keys)
+
+    1.7. [Settings](#settings)
+
+2. [**Cache Stores**](#cache-stores)
+
+    2.1. [The Spring Cache Store](#the-spring-cache-store)
+
+    2.2. [The Redis Store](#the-redis-store)
+
+3. [**Writing Your Own Store**](#writing-your-own-store)
+
+4. [**Reading Cached Values Yourself**](#reading-cached-values-yourself)
+
+<a name="caching-in-the-federation-client"></a>
+## 1. Caching in the Federation Client
 
 The [federation client](fetching-federation-data.html) caches its responses when it is given a cache store. Without a store, nothing is cached and every call fetches.
 
@@ -20,7 +49,8 @@ FederationClient client = HttpClientFederationClient.builder()
     .build();
 ```
 
-### Cache Modes
+<a name="cache-modes"></a>
+### 1.1. Cache Modes
 
 The cache mode decides how a call uses the cache:
 
@@ -46,7 +76,8 @@ To use another mode for some calls, `withCacheMode` gives a client with the same
 EntityConfigurationJwt fresh = client.withCacheMode(CacheMode.REFRESH).entityConfiguration(entityId);
 ```
 
-### How Long a Value Is Used
+<a name="how-long-a-value-is-used"></a>
+### 1.2. How Long a Value Is Used
 
 A value is never used after it has expired. The expiration time depends on what was fetched:
 
@@ -58,10 +89,12 @@ A value is never used after it has expired. The expiration time depends on what 
 | Subordinate listing, trust marked entities listing, historical keys | the time of the fetch plus `defaultTimeToLive`, by default 10 minutes |
 | JWK Set from a `jwks_uri` | the time of the fetch plus `jwksTimeToLive`, by default 1 day |
 | Signed JWK Set from a `signed_jwks_uri` | the earlier of its `exp` and the time of the fetch plus `jwksTimeToLive` |
+| Metadata fetched as a JSON document, for example a discovery document | the time of the fetch plus `metadataTimeToLive`, by default 1 day |
 
 Expiry is checked with the clock of the `ClockSettings` given to the builder, without clock skew. A statement that has already expired when it is fetched is returned to the caller but not cached.
 
-### Refresh
+<a name="refresh"></a>
+### 1.3. Refresh
 
 With `USE_CACHE`, a value is fetched again before it expires, so that a new value is in place when the old one runs out. A value is due for refresh when a share of its lifetime, `refreshFactor`, has passed. The default is 0.5, half the lifetime.
 
@@ -73,7 +106,8 @@ A value is never refreshed sooner than `retryDelay` after it was fetched, by def
 
 The refresh is made in the call that finds the value due; there is no background thread. If the refresh succeeds, the new value is stored and returned. If it fails, the cached value is returned, since it is still valid, and the error is recorded.
 
-### Failed Fetches
+<a name="failed-fetches"></a>
+### 1.4. Failed Fetches
 
 When a fetch fails, the error is recorded in the cache entry with a retry time, `retryDelay` after the failure. Until the retry time has passed, `USE_CACHE` makes no new fetch for that entry:
 
@@ -84,17 +118,20 @@ After the retry time, the next call fetches again. An endpoint that does not ans
 
 Example, with the defaults: an Entity Configuration with `iat` 12:00 and `exp` 14:00 is fetched at 12:00. At 13:05 a call finds it due for refresh, but the entity does not answer. The call returns the cached value, and the error is recorded with the retry time 13:06. Calls before 13:06 return the cached value without fetching. At 13:06 a call fetches again. If the entity is still down at 14:00, the value has expired, and calls fail with the recorded error until the entity answers.
 
-### Simultaneous Calls
+<a name="simultaneous-calls"></a>
+### 1.5. Simultaneous Calls
 
 Calls on the same client that need the same entry at the same time share one fetch. Calls on different nodes, sharing a store such as Redis, each fetch on their own.
 
-### Cache Keys
+<a name="cache-keys"></a>
+### 1.6. Cache Keys
 
-A response is cached under the URL of its request, with its query parameters. A data URL `ec_location` is read without the cache. A request with client authentication is sent as a POST, but is cached under the same key as without authentication, so clients that authenticate as different entities must not share a cache store.
+A response is cached under the URL of its request, with its query parameters. An `ec_location` that is a data URL holds the Entity Configuration itself, so it is read from the URL and neither looked up in nor stored in the cache. A request to an endpoint that accepts client authentication is cached under a key that also holds the entity the client authenticates as, when its callback names it (see [Section 6](fetching-federation-data.html#client-authentication), [Client Authentication](fetching-federation-data.html#client-authentication), of [Fetching Federation Data](fetching-federation-data.html)). Otherwise the key is the same as without authentication.
 
 A trust mark status request is a POST with the trust mark in the body, so its URL is the same for all trust marks. Its response is cached under the endpoint, the subject and the trust mark type, for example `https://tmi.example.com/status?sub=https%3A%2F%2Frp.example.com&trust_mark_type=...`. A new trust mark of the same type replaces the entry, so old trust marks leave nothing behind. A cached response is only used if it is about the trust mark that is asked about; otherwise the status is fetched again.
 
-### Settings
+<a name="settings"></a>
+### 1.7. Settings
 
 | Builder method | Default | Meaning |
 |---|---|---|
@@ -103,13 +140,15 @@ A trust mark status request is a POST with the trust mark in the body, so its UR
 | `cacheMode` | `USE_CACHE` with a store | The mode of all endpoints, or of one endpoint. |
 | `defaultTimeToLive` | 10 minutes | How long a response without `exp` is kept: listings, historical keys, and trust mark status responses without `exp`. |
 | `jwksTimeToLive` | 1 day | How long a JWK Set from a `jwks_uri` or `signed_jwks_uri` is kept, at most. |
+| `metadataTimeToLive` | 1 day | How long metadata fetched as a JSON document is kept. |
 | `refreshFactor` | 0.5 | The share of the lifetime after which a value is refreshed. |
 | `refreshPeriod` | 1 day | When a trust mark without `exp` is refreshed. |
 | `retryDelay` | 60 seconds | How long after a failed fetch a new fetch is made, and the shortest time between two fetches of a value. |
 
 The settings are described in [CacheSettings](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/CacheSettings.java).
 
-## Cache Stores
+<a name="cache-stores"></a>
+## 2. Cache Stores
 
 Fetched federation data is kept in a cache store, an implementation of the interface [CacheStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/cache/CacheStore.java). The key is a string, the URL of the request that gave the value. An entry, `CacheEntry`, holds a value, which is a compact JWT or JSON for listings, and its metadata:
 
@@ -125,7 +164,8 @@ When a fetch fails, the error is recorded in the entry, so the endpoint is not a
 CacheStore store = new InMemoryCacheStore(50_000, ClockSettings.defaults());
 ```
 
-### The Spring Cache Store
+<a name="the-spring-cache-store"></a>
+### 2.1. The Spring Cache Store
 
 `oidf-spring` has [SpringCacheStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/cache/SpringCacheStore.java), which keeps the entries in a cache of Spring's cache support, typically one from the application's `CacheManager`:
 
@@ -139,7 +179,8 @@ The entries are put in the cache as they are. A cache that keeps objects in memo
 
 The store's writes are atomic within one store, also when it records a failed fetch. When the cache is shared by several nodes, an entry written by another node at the same moment may be replaced.
 
-### The Redis Store
+<a name="the-redis-store"></a>
+### 2.2. The Redis Store
 
 For an application that runs several instances, `oidf-spring` has [RedisCacheStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/cache/RedisCacheStore.java), which keeps the entries in Redis through Spring Data Redis. Spring Data Redis is an optional dependency of `oidf-spring`, so add it, and a Redis driver such as Lettuce, to your application. The store takes a `StringRedisTemplate`, which Spring Boot provides:
 
@@ -147,11 +188,12 @@ For an application that runs several instances, `oidf-spring` has [RedisCacheSto
 CacheStore store = new RedisCacheStore(stringRedisTemplate, null, ClockSettings.defaults());
 ```
 
-An entry is stored as the JSON object shown in [Writing Your Own Store](#writing-your-own-store), under its cache key with a prefix, `oidf:` by default. Another prefix can be given to the constructor, or an empty one for none. The time to live of the key is the time until the entry expires, so Redis removes it by itself. An entry that does not expire is stored without a time to live.
+An entry is stored as the JSON object shown in [Section 3](#writing-your-own-store), [Writing Your Own Store](#writing-your-own-store), under its cache key with a prefix, `oidf:` by default. Another prefix can be given to the constructor, or an empty one for none. The time to live of the key is the time until the entry expires, so Redis removes it by itself. An entry that does not expire is stored without a time to live.
 
 When a fetch fails, the error is recorded in a Redis transaction, so that a value that another instance writes at the same moment is not replaced. If the entry changes during the transaction, the update is tried again, at most three times.
 
-## Writing Your Own Store
+<a name="writing-your-own-store"></a>
+## 3. Writing Your Own Store
 
 To use another cache, implement `get`, `put` and `remove` of `CacheStore`. The store should remove entries when they expire. `put` is given the entry with its metadata, so a store on a cache with time to live can use `metadata().expirationTime()` as the time to live of the key. When it is `null`, the entry is kept without a time to live.
 
@@ -174,7 +216,8 @@ A store that only holds strings writes the entry with `CacheEntry.serialize()` a
 }
 ```
 
-## Reading Cached Values Yourself
+<a name="reading-cached-values-yourself"></a>
+## 4. Reading Cached Values Yourself
 
 The federation client reads and writes the cache itself. To read cached values outside the client, [FederationFetchCache](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/cache/FederationFetchCache.java) caches fetched values of one type in a store and parses them into the statement types when they are read. It has a factory method for each type: Entity Configurations, Subordinate Statements, Trust Marks, Trust Mark Status Responses, resolve responses, historical keys and lists of entity identifiers (the responses of the listing endpoints). All of them can share one store.
 
