@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
+import se.swedenconnect.oidf.base.spring.autoconfigure.actuate.HealthProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClockProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
@@ -101,6 +102,12 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   @NestedConfigurationProperty
   private final @NonNull MonitorProperties monitor = new MonitorProperties();
+
+  /**
+   * The health settings.
+   */
+  @NestedConfigurationProperty
+  private final @NonNull HealthProperties health = new HealthProperties();
 
   /**
    * Checks the settings of each group, that entity and entities are not both given, that the trust contexts that the
@@ -227,6 +234,15 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   public @NonNull MonitorProperties getMonitor() {
     return this.monitor;
+  }
+
+  /**
+   * Gets the health settings.
+   *
+   * @return the settings
+   */
+  public @NonNull HealthProperties getHealth() {
+    return this.health;
   }
 
   /**

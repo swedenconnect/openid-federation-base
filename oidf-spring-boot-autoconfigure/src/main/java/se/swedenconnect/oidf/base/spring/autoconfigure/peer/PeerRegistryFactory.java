@@ -107,7 +107,8 @@ final class PeerRegistryFactory {
     final EntityType entityType = new EntityType(Objects.requireNonNull(properties.getEntityType()));
     final EntityTrust entityTrust = beanFactory.getBean(
         OidfTrustAutoConfiguration.CONTEXT_BEAN_PREFIX + properties.getTrustContext(), EntityTrust.class);
-    final List<EntityID> trustAnchors = TrustedEntities.entityIds(properties.getTrustAnchors(), property + ".trust-anchors");
+    final List<EntityID> trustAnchors =
+        TrustedEntities.entityIds(properties.getTrustAnchors(), property + ".trust-anchors");
 
     final PeerResolver resolver = properties.getResolver() != null
         ? new ResolverPeerResolver(beanFactory.getBean(FederationResolverClient.class),

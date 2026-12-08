@@ -27,7 +27,9 @@ import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustedEntities;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.resolution.ResolverTrustManager;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Obtains the keys of each configured resolver in each of its trust contexts when the beans have been created, if
@@ -48,6 +50,9 @@ public class ResolverKeyLoader implements SmartInitializingSingleton {
 
   /** The bean factory, for the trust contexts. */
   private final BeanFactory beanFactory;
+
+  /** The failures to obtain keys at startup, by resolver and trust context. */
+  private final Map<String, String> startupFailures = new ConcurrentHashMap<>();
 
   /**
    * Constructor.
@@ -105,7 +110,18 @@ public class ResolverKeyLoader implements SmartInitializingSingleton {
       }
       log.warn("The keys of the resolver {} in '{}' could not be obtained at startup, they are obtained again at its "
           + "first response: {}", resolver, entityTrust.getName(), e.getMessage());
+      this.startupFailures.put("%s in '%s'".formatted(resolver, entityTrust.getName()),
+          String.valueOf(e.getMessage()));
     }
+  }
+
+  /**
+   * Gets the failures to obtain the keys of the resolvers at startup.
+   *
+   * @return the messages, by resolver and trust context, for example {@code "https://resolver.example.com in 'sc'"}
+   */
+  public @NonNull Map<String, String> getStartupFailures() {
+    return Map.copyOf(this.startupFailures);
   }
 
 }

@@ -32,7 +32,7 @@ import java.util.List;
  *
  * @author Martin Lindström
  */
-class OnPublishingCondition extends SpringBootCondition {
+public class OnPublishingCondition extends SpringBootCondition {
 
   /** {@inheritDoc} */
   @Override

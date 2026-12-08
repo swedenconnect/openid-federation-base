@@ -237,7 +237,8 @@ final class FederationEntityFactory {
   private static @NonNull Supplier<EntityConfigurationTemplate> templateSource(final @NonNull EntityID entityId,
       final EntityProperties.@NonNull EntityConfiguration configuration, final @NonNull String property,
       final @NonNull ListableBeanFactory beanFactory) {
-    final List<EntityID> authorityHints = TrustedEntities.entityIds(configuration.getAuthorityHints(), property + ".authority-hints");
+    final List<EntityID> authorityHints =
+        TrustedEntities.entityIds(configuration.getAuthorityHints(), property + ".authority-hints");
     final List<EntityID> trustAnchorHints =
         TrustedEntities.entityIds(configuration.getTrustAnchorHints(), property + ".trust-anchor-hints");
 
@@ -274,7 +275,8 @@ final class FederationEntityFactory {
     for (int i = 0; i < configuration.getTrustMarkIssuers().size(); i++) {
       final TrustProperties.TrustMarkIssuers issuers = configuration.getTrustMarkIssuers().get(i);
       trustMarkIssuers.computeIfAbsent(Objects.requireNonNull(issuers.getType()), t -> new ArrayList<>())
-          .addAll(TrustedEntities.entityIds(issuers.getIssuers(), "%s.trust-mark-issuers[%d].issuers".formatted(property, i)));
+          .addAll(TrustedEntities.entityIds(issuers.getIssuers(),
+              "%s.trust-mark-issuers[%d].issuers".formatted(property, i)));
     }
     final Map<String, TrustMarkOwner> trustMarkOwners = new LinkedHashMap<>();
     for (int i = 0; i < configuration.getTrustMarkOwners().size(); i++) {

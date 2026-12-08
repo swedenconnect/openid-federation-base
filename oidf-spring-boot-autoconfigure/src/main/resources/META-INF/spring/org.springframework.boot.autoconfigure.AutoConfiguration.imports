@@ -22,3 +22,4 @@ se.swedenconnect.oidf.base.spring.autoconfigure.peer.OidfPeerAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.OidfContextAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.monitor.OidfMonitorAutoConfiguration
 se.swedenconnect.oidf.base.spring.autoconfigure.scheduling.OidfSchedulingAutoConfiguration
+se.swedenconnect.oidf.base.spring.autoconfigure.actuate.OidfActuatorAutoConfiguration
