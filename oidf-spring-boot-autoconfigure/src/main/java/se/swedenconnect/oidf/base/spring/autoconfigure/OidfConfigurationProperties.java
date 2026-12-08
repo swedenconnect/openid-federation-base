@@ -24,6 +24,7 @@ import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClockProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.PublishingProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.monitor.MonitorProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.peer.PeersProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.resolver.ResolverProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustProperties;
@@ -94,6 +95,12 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   @NestedConfigurationProperty
   private final @NonNull PeersProperties peers = new PeersProperties();
+
+  /**
+   * The monitor of the federation services that the application calls.
+   */
+  @NestedConfigurationProperty
+  private final @NonNull MonitorProperties monitor = new MonitorProperties();
 
   /**
    * Checks the settings of each group, that entity and entities are not both given, that the trust contexts that the
@@ -211,6 +218,15 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   public @NonNull PeersProperties getPeers() {
     return this.peers;
+  }
+
+  /**
+   * Gets the monitor of the federation services.
+   *
+   * @return the settings
+   */
+  public @NonNull MonitorProperties getMonitor() {
+    return this.monitor;
   }
 
   /**

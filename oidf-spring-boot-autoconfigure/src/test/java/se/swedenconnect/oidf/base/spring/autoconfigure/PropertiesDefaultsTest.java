@@ -26,6 +26,7 @@ import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.peer.PeersProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustProperties;
 import se.swedenconnect.oidf.base.spring.cache.RedisCacheStore;
+import se.swedenconnect.oidf.base.spring.monitor.RedisFederationServiceStateStore;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
 import se.swedenconnect.oidf.base.trust.peer.FederationPeerJobs;
 import se.swedenconnect.oidf.base.trust.peer.FederationPeerSettings;
@@ -81,6 +82,11 @@ class PropertiesDefaultsTest {
     final PeersProperties.Listing listing = new PeersProperties.Listing();
     assertThat(listing.getMaxEntities()).isEqualTo(ListingPeerDiscovery.DEFAULT_MAX_ENTITIES);
     assertThat(listing.getMaxRequests()).isEqualTo(ListingPeerDiscovery.DEFAULT_MAX_REQUESTS);
+
+    assertThat(properties.getMonitor().getRedisKeyPrefix())
+        .isEqualTo(RedisFederationServiceStateStore.DEFAULT_KEY_PREFIX);
+    assertThat(properties.getMonitor().getTimeToLive())
+        .isEqualTo(RedisFederationServiceStateStore.DEFAULT_TIME_TO_LIVE);
 
     final EntityProperties.EntityConfiguration entityConfiguration = new EntityProperties().getEntityConfiguration();
     assertThat(entityConfiguration.getLifetime()).isEqualTo(EntityConfigurationProvider.DEFAULT_LIFETIME);
