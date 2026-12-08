@@ -28,6 +28,7 @@ import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.client.FederationEndpoint;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
 import se.swedenconnect.oidf.base.spring.cache.SpringCacheStore;
 import se.swedenconnect.oidf.base.spring.client.RestClientFederationClient;
 
@@ -68,7 +69,8 @@ class OidfCoreAutoConfigurationTest {
         .run(context -> {
           assertThat(context).hasNotFailed();
           assertThat(context.getBean(ClockSettings.class).clockSkew()).isEqualTo(Duration.ofSeconds(30));
-          final OidfClientProperties.Cache cache = context.getBean(OidfClientProperties.class).getCache();
+          final ClientProperties.Cache cache =
+              context.getBean(OidfConfigurationProperties.class).getClient().getCache();
           assertThat(cache.getMode()).isEqualTo(CacheMode.REFRESH);
           assertThat(cache.getModes()).containsEntry(FederationEndpoint.TRUST_MARK_STATUS, CacheMode.NO_CACHE)
               .containsEntry(FederationEndpoint.ENTITY_CONFIGURATION, CacheMode.REFRESH_WITH_FALLBACK);

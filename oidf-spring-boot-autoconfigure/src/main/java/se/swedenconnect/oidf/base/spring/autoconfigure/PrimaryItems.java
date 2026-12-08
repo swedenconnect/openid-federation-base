@@ -19,7 +19,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.core.env.Environment;
 
 import java.util.LinkedHashMap;
@@ -40,9 +39,35 @@ public final class PrimaryItems {
   }
 
   /**
-   * Reads the names of the items under a property, in the order of the configuration, and whether each has
-   * {@code primary: true}, read with the same conversion as the properties are bound with. It is read from the
+   * Reads the names of the items under a property, in the order of the configuration. It is read from the
    * environment, so that it can be used before the properties are bound, for example to register bean definitions.
+   *
+   * @param environment the environment
+   * @param property the property that holds the items as a map by name
+   * @return the names
+   */
+  public static @NonNull List<String> names(final @NonNull Environment environment, final @NonNull String property) {
+    return Binder.get(environment)
+        .bind(property, Bindable.mapOf(String.class, Object.class))
+        .map(items -> List.copyOf(items.keySet()))
+        .orElse(List.of());
+  }
+
+  /**
+   * Reads a boolean setting from the environment, bound as the properties are, so that the same spellings and values
+   * are accepted.
+   *
+   * @param environment the environment
+   * @param property the property
+   * @return the value, {@code false} if it is not set
+   */
+  public static boolean flag(final @NonNull Environment environment, final @NonNull String property) {
+    return Binder.get(environment).bind(property, Boolean.class).orElse(false);
+  }
+
+  /**
+   * Reads the names of the items under a property, in the order of the configuration, and whether each has
+   * {@code primary: true}.
    *
    * @param environment the environment
    * @param property the property that holds the items as a map by name
@@ -51,12 +76,8 @@ public final class PrimaryItems {
   public static @NonNull Map<String, Boolean> primaryFlags(final @NonNull Environment environment,
       final @NonNull String property) {
     final Map<String, Boolean> flags = new LinkedHashMap<>();
-    Binder.get(environment)
-        .bind(property, Bindable.mapOf(String.class, Object.class))
-        .ifBound(items -> items.forEach((name, item) -> flags.put(name, item instanceof final Map<?, ?> settings
-            && settings.get("primary") != null
-            && Boolean.TRUE.equals(ApplicationConversionService.getSharedInstance()
-                .convert(settings.get("primary"), Boolean.class)))));
+    names(environment, property)
+        .forEach(name -> flags.put(name, flag(environment, property + "." + name + ".primary")));
     return flags;
   }
 

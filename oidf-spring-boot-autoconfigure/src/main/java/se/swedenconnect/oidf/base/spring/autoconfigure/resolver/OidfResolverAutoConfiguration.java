@@ -24,6 +24,7 @@ import org.springframework.context.annotation.Conditional;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.event.FederationListeners;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.OidfTrustAutoConfiguration;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustedEntities;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
@@ -41,14 +42,14 @@ import java.util.List;
  * @author Martin Lindström
  */
 @AutoConfiguration(after = OidfTrustAutoConfiguration.class)
-@EnableConfigurationProperties(OidfResolverProperties.class)
+@EnableConfigurationProperties(OidfConfigurationProperties.class)
 @Conditional(OnResolversCondition.class)
 public class OidfResolverAutoConfiguration {
 
   /**
    * Creates the trust manager of the resolvers' keys, with the resolvers whose keys are configured.
    *
-   * @param properties the resolver properties
+   * @param properties the properties
    * @param client the federation client
    * @param validator the trust chain validator
    * @param listeners the listeners
@@ -58,13 +59,13 @@ public class OidfResolverAutoConfiguration {
    */
   @Bean
   @ConditionalOnMissingBean
-  ResolverTrustManager oidfResolverTrustManager(final OidfResolverProperties properties,
+  ResolverTrustManager oidfResolverTrustManager(final OidfConfigurationProperties properties,
       final FederationClient client, final TrustChainValidator validator, final FederationListeners listeners,
       final ClockSettings clockSettings) {
     final List<TrustedEntity> configured = new ArrayList<>();
-    for (int i = 0; i < properties.getResolvers().size(); i++) {
-      final OidfResolverProperties.Resolver resolver = properties.getResolvers().get(i);
-      final String property = "%s.resolvers[%d]".formatted(OidfResolverProperties.PREFIX, i);
+    for (int i = 0; i < properties.getResolver().getResolvers().size(); i++) {
+      final ResolverProperties.Resolver resolver = properties.getResolver().getResolvers().get(i);
+      final String property = "%s.resolvers[%d]".formatted(ResolverProperties.PROPERTY, i);
       if (resolver.hasKeys()) {
         configured.add(TrustedEntities.create(resolver, property));
       }
@@ -73,7 +74,7 @@ public class OidfResolverAutoConfiguration {
       return new ResolverTrustManager(client, configured, validator, listeners, clockSettings);
     }
     catch (final IllegalArgumentException e) {
-      throw new IllegalStateException("%s.resolvers: %s".formatted(OidfResolverProperties.PREFIX, e.getMessage()), e);
+      throw new IllegalStateException("%s.resolvers: %s".formatted(ResolverProperties.PROPERTY, e.getMessage()), e);
     }
   }
 
@@ -94,16 +95,16 @@ public class OidfResolverAutoConfiguration {
   /**
    * Creates the loader that checks the resolvers' trust contexts and obtains their keys at startup.
    *
-   * @param properties the resolver properties
+   * @param properties the properties
    * @param trustManager the trust manager of the resolvers' keys
    * @param beanFactory the bean factory
    * @return the loader
    */
   @Bean
   @ConditionalOnMissingBean
-  ResolverKeyLoader oidfResolverKeyLoader(final OidfResolverProperties properties,
+  ResolverKeyLoader oidfResolverKeyLoader(final OidfConfigurationProperties properties,
       final ResolverTrustManager trustManager, final BeanFactory beanFactory) {
-    return new ResolverKeyLoader(properties, trustManager, beanFactory);
+    return new ResolverKeyLoader(properties.getResolver(), trustManager, beanFactory);
   }
 
 }

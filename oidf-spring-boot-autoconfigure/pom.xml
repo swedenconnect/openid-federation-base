@@ -47,6 +47,13 @@
       <artifactId>credentials-support-spring-boot-starter</artifactId>
     </dependency>
 
+    <!-- The servlet API, for the filter that serves the Entity Configuration -->
+    <dependency>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
     <!-- Optional Redis support, for the cache store, the peer stores and the monitor store -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

@@ -22,6 +22,7 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.core.env.Environment;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.PrimaryItems;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
@@ -34,7 +35,7 @@ import java.util.Objects;
 /**
  * Registers an {@link EntityTrust} bean for each trust context in {@code oidf.trust.contexts}, named
  * {@value OidfTrustAutoConfiguration#CONTEXT_BEAN_PREFIX}{@code <name>}. The primary context is the only one, or the
- * one with {@code primary: true}. The beans are created from the bound {@link OidfTrustProperties}, so that the
+ * one with {@code primary: true}. The beans are created from the bound {@link OidfConfigurationProperties}, so that the
  * converters of the application, for example for certificates, are used.
  *
  * @author Martin Lindström
@@ -42,7 +43,7 @@ import java.util.Objects;
 class TrustContextRegistrar implements BeanDefinitionRegistryPostProcessor {
 
   /** The property that holds the trust contexts. */
-  static final String PROPERTY = OidfTrustProperties.PREFIX + ".contexts";
+  static final String PROPERTY = TrustProperties.PROPERTY + ".contexts";
 
   /** The environment. */
   private final Environment environment;
@@ -88,8 +89,8 @@ class TrustContextRegistrar implements BeanDefinitionRegistryPostProcessor {
    * @throws IllegalStateException if the settings cannot be used
    */
   private static @NonNull EntityTrust create(final @NonNull String name, final @NonNull BeanFactory beanFactory) {
-    final OidfTrustProperties.TrustContext context =
-        Objects.requireNonNull(beanFactory.getBean(OidfTrustProperties.class).getContexts().get(name));
+    final TrustProperties.TrustContext context = Objects.requireNonNull(
+        beanFactory.getBean(OidfConfigurationProperties.class).getTrust().getContexts().get(name));
     final String property = PROPERTY + "." + name + ".trusted-entities";
     final List<TrustedEntity> trustedEntities = new ArrayList<>();
     for (int i = 0; i < context.getTrustedEntities().size(); i++) {

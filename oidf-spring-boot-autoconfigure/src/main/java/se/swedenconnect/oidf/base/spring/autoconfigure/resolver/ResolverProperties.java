@@ -16,8 +16,8 @@
 package se.swedenconnect.oidf.base.spring.autoconfigure.resolver;
 
 import org.jspecify.annotations.NonNull;
-import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.ValidatableProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.TrustedEntityProperties;
 
 import java.util.ArrayList;
@@ -28,11 +28,11 @@ import java.util.List;
  *
  * @author Martin Lindström
  */
-@ConfigurationProperties(OidfResolverProperties.PREFIX)
-public class OidfResolverProperties implements InitializingBean {
+@SuppressWarnings("unused")
+public class ResolverProperties implements ValidatableProperties {
 
-  /** The prefix of the properties. */
-  public static final String PREFIX = "oidf.resolver";
+  /** The property that holds these settings. */
+  public static final String PROPERTY = OidfConfigurationProperties.PREFIX + ".resolver";
 
   /**
    * The federation resolvers.
@@ -54,19 +54,13 @@ public class OidfResolverProperties implements InitializingBean {
    * Checks the settings: each resolver has a valid entity identifier, valid keys if any are given, and names of
    * trust contexts that are not blank.
    *
+   * @param property the full property that holds these settings, {@value #PROPERTY}
    * @throws IllegalArgumentException if the settings are not valid
    */
   @Override
-  public void afterPropertiesSet() {
+  public void validate(final @NonNull String property) throws IllegalArgumentException {
     for (int i = 0; i < this.resolvers.size(); i++) {
-      final Resolver resolver = this.resolvers.get(i);
-      final String property = "%s.resolvers[%d]".formatted(PREFIX, i);
-      resolver.validate(property, false);
-      for (int j = 0; j < resolver.getTrustContexts().size(); j++) {
-        if (resolver.getTrustContexts().get(j) == null || resolver.getTrustContexts().get(j).isBlank()) {
-          throw new IllegalArgumentException("%s.trust-contexts[%d] must not be blank".formatted(property, j));
-        }
-      }
+      this.resolvers.get(i).validate("%s.resolvers[%d]".formatted(property, i));
     }
   }
 
@@ -134,6 +128,33 @@ public class OidfResolverProperties implements InitializingBean {
      * The names of the trust contexts that the resolver is used in.
      */
     private @NonNull List<String> trustContexts = new ArrayList<>();
+
+    /**
+     * Tells whether keys must be given. A resolver's keys may instead be found through its trust chains.
+     *
+     * @return {@code false}
+     */
+    @Override
+    protected boolean isKeysRequired() {
+      return false;
+    }
+
+    /**
+     * Checks the settings: those of a trusted entity, without required keys, and names of trust contexts that are not
+     * blank.
+     *
+     * @param property the full property that holds the resolver
+     * @throws IllegalArgumentException if the settings are not valid
+     */
+    @Override
+    public void validate(final @NonNull String property) throws IllegalArgumentException {
+      super.validate(property);
+      for (int j = 0; j < this.trustContexts.size(); j++) {
+        if (this.trustContexts.get(j) == null || this.trustContexts.get(j).isBlank()) {
+          throw new IllegalArgumentException("%s.trust-contexts[%d] must not be blank".formatted(property, j));
+        }
+      }
+    }
 
     /**
      * Gets the names of the trust contexts that the resolver is used in.

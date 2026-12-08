@@ -81,7 +81,8 @@ class OidfResolverAutoConfigurationTest {
             "oidf.resolver.resolvers[0].trust-contexts[0]=other",
             "oidf.resolver.resolvers[0].jwks=" + this.jwks)
         .run(context -> assertThat(context).getFailure()
-            .hasStackTraceContaining("oidf.resolver.resolvers[0].trust-contexts[0]: no trust context named 'other'"));
+            .hasStackTraceContaining(
+                "oidf.resolver.resolvers[0].trust-contexts[0] is 'other', which is not in oidf.trust.contexts"));
   }
 
   @Test

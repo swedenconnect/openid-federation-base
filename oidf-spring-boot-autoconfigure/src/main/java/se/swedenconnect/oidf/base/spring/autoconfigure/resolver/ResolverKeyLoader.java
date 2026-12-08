@@ -20,7 +20,6 @@ import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.BeanFactory;
-import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.spring.autoconfigure.trust.OidfTrustAutoConfiguration;
@@ -31,8 +30,8 @@ import se.swedenconnect.oidf.base.trust.resolution.ResolverTrustManager;
 import java.util.Objects;
 
 /**
- * Checks the trust contexts of the configured resolvers when the beans have been created, and, with
- * {@code oidf.resolver.load-keys-at-startup}, obtains the keys of each resolver in each of its contexts.
+ * Obtains the keys of each configured resolver in each of its trust contexts when the beans have been created, if
+ * {@code oidf.resolver.load-keys-at-startup} is true.
  *
  * @author Martin Lindström
  */
@@ -42,7 +41,7 @@ public class ResolverKeyLoader implements SmartInitializingSingleton {
   private static final Logger log = LoggerFactory.getLogger(ResolverKeyLoader.class);
 
   /** The resolver properties. */
-  private final OidfResolverProperties properties;
+  private final ResolverProperties properties;
 
   /** The trust manager of the resolvers. */
   private final ResolverTrustManager trustManager;
@@ -57,7 +56,7 @@ public class ResolverKeyLoader implements SmartInitializingSingleton {
    * @param trustManager the trust manager of the resolvers
    * @param beanFactory the bean factory, for the trust contexts
    */
-  public ResolverKeyLoader(final @NonNull OidfResolverProperties properties,
+  public ResolverKeyLoader(final @NonNull ResolverProperties properties,
       final @NonNull ResolverTrustManager trustManager, final @NonNull BeanFactory beanFactory) {
     this.properties = Objects.requireNonNull(properties, "properties must not be null");
     this.trustManager = Objects.requireNonNull(trustManager, "trustManager must not be null");
@@ -65,26 +64,27 @@ public class ResolverKeyLoader implements SmartInitializingSingleton {
   }
 
   /**
-   * Checks the trust contexts of the resolvers, and obtains their keys if they are to be loaded at startup.
+   * Obtains the keys of the resolvers, if they are to be loaded at startup.
    *
-   * @throws IllegalStateException if a trust context does not exist, or keys cannot be obtained and startup is to
-   *     fail then
+   * @throws IllegalStateException if keys cannot be obtained and startup is to fail then
    */
   @Override
   public void afterSingletonsInstantiated() {
+    if (!this.properties.isLoadKeysAtStartup()) {
+      return;
+    }
     for (int i = 0; i < this.properties.getResolvers().size(); i++) {
-      final OidfResolverProperties.Resolver resolver = this.properties.getResolvers().get(i);
-      final String property = "%s.resolvers[%d]".formatted(OidfResolverProperties.PREFIX, i);
-      final EntityID entityId = TrustedEntities.entityId(resolver.getEntityId(), property + ".entity-id");
-      for (int j = 0; j < resolver.getTrustContexts().size(); j++) {
-        final String name = resolver.getTrustContexts().get(j);
-        final EntityTrust entityTrust = this.trustContext(name, "%s.trust-contexts[%d]".formatted(property, j));
-        if (this.properties.isLoadKeysAtStartup()) {
-          this.load(entityId, entityTrust);
-        }
+      final ResolverProperties.Resolver resolver = this.properties.getResolvers().get(i);
+      final EntityID entityId = TrustedEntities.entityId(resolver.getEntityId(),
+          "%s.resolvers[%d].entity-id".formatted(ResolverProperties.PROPERTY, i));
+      for (final String name : resolver.getTrustContexts()) {
+        this.load(entityId,
+            this.beanFactory.getBean(OidfTrustAutoConfiguration.CONTEXT_BEAN_PREFIX + name, EntityTrust.class));
       }
     }
   }
+
+
 
   /**
    * Obtains the keys of a resolver in a trust context.
@@ -105,23 +105,6 @@ public class ResolverKeyLoader implements SmartInitializingSingleton {
       }
       log.warn("The keys of the resolver {} in '{}' could not be obtained at startup, they are obtained again at its "
           + "first response: {}", resolver, entityTrust.getName(), e.getMessage());
-    }
-  }
-
-  /**
-   * Gets a trust context by name.
-   *
-   * @param name the name
-   * @param property the property that names it, for the message
-   * @return the trust context
-   * @throws IllegalStateException if there is no trust context with the name
-   */
-  private @NonNull EntityTrust trustContext(final @NonNull String name, final @NonNull String property) {
-    try {
-      return this.beanFactory.getBean(OidfTrustAutoConfiguration.CONTEXT_BEAN_PREFIX + name, EntityTrust.class);
-    }
-    catch (final NoSuchBeanDefinitionException e) {
-      throw new IllegalStateException("%s: no trust context named '%s'".formatted(property, name), e);
     }
   }
 

@@ -17,11 +17,11 @@ package se.swedenconnect.oidf.base.spring.autoconfigure.core;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import se.swedenconnect.oidf.base.client.CacheMode;
 import se.swedenconnect.oidf.base.client.FederationEndpoint;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.ValidatableProperties;
 
 import java.time.Duration;
 import java.util.EnumMap;
@@ -32,21 +32,21 @@ import java.util.Map;
  *
  * @author Martin Lindström
  */
-@ConfigurationProperties(OidfClientProperties.PREFIX)
-public class OidfClientProperties implements InitializingBean {
+@SuppressWarnings("unused")
+public class ClientProperties implements ValidatableProperties {
 
-  /** The prefix of the properties. */
-  public static final String PREFIX = "oidf.client";
+  /** The property that holds these settings. */
+  public static final String PROPERTY = OidfConfigurationProperties.PREFIX + ".client";
 
   /**
    * The connect timeout. The default is 5 seconds.
    */
-  private @Nullable Duration connectTimeout;
+  private @NonNull Duration connectTimeout = Duration.ofSeconds(5);
 
   /**
    * The read timeout. The default is 10 seconds.
    */
-  private @Nullable Duration readTimeout;
+  private @NonNull Duration readTimeout = Duration.ofSeconds(10);
 
   /**
    * The name of a Spring SSL bundle with the TLS settings of the client, for example a trust store.
@@ -62,48 +62,49 @@ public class OidfClientProperties implements InitializingBean {
   /**
    * Checks the settings: the name of the Spring cache is not blank.
    *
+   * @param property the full property that holds these settings, {@value #PROPERTY}
    * @throws IllegalArgumentException if the settings are not valid
    */
   @Override
-  public void afterPropertiesSet() {
+  public void validate(final @NonNull String property) throws IllegalArgumentException {
     if (this.cache.getSpringCacheName().isBlank()) {
-      throw new IllegalArgumentException("%s.cache.spring-cache-name must not be blank".formatted(PREFIX));
+      throw new IllegalArgumentException("%s.cache.spring-cache-name must not be blank".formatted(property));
     }
   }
 
   /**
    * Gets the connect timeout.
    *
-   * @return the connect timeout, or {@code null} for the default
+   * @return the connect timeout
    */
-  public @Nullable Duration getConnectTimeout() {
+  public @NonNull Duration getConnectTimeout() {
     return this.connectTimeout;
   }
 
   /**
    * Sets the connect timeout.
    *
-   * @param connectTimeout the connect timeout, or {@code null} for the default
+   * @param connectTimeout the connect timeout
    */
-  public void setConnectTimeout(final @Nullable Duration connectTimeout) {
+  public void setConnectTimeout(final @NonNull Duration connectTimeout) {
     this.connectTimeout = connectTimeout;
   }
 
   /**
    * Gets the read timeout.
    *
-   * @return the read timeout, or {@code null} for the default
+   * @return the read timeout
    */
-  public @Nullable Duration getReadTimeout() {
+  public @NonNull Duration getReadTimeout() {
     return this.readTimeout;
   }
 
   /**
    * Sets the read timeout.
    *
-   * @param readTimeout the read timeout, or {@code null} for the default
+   * @param readTimeout the read timeout
    */
-  public void setReadTimeout(final @Nullable Duration readTimeout) {
+  public void setReadTimeout(final @NonNull Duration readTimeout) {
     this.readTimeout = readTimeout;
   }
 
@@ -177,7 +178,7 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * The most entries the store in memory holds. The default is 10000.
      */
-    private @Nullable Integer maxEntries;
+    private int maxEntries = 10000;
 
     /**
      * The name of the Spring cache, for the store spring-cache. The default is "oidf".
@@ -187,7 +188,7 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * The prefix of the Redis keys, for the store redis. The default is "oidf:".
      */
-    private @Nullable String redisKeyPrefix;
+    private @NonNull String redisKeyPrefix = "oidf:";
 
     /**
      * The cache mode of all endpoints. The default is use-cache with a store and no-cache without one.
@@ -202,32 +203,32 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * How long a response without exp is kept. The default is 10 minutes.
      */
-    private @Nullable Duration defaultTimeToLive;
+    private @NonNull Duration defaultTimeToLive = Duration.ofMinutes(10);
 
     /**
      * How long a JWK Set is kept, at most. The default is 1 day.
      */
-    private @Nullable Duration jwksTimeToLive;
+    private @NonNull Duration jwksTimeToLive = Duration.ofDays(1);
 
     /**
      * How long metadata fetched as a JSON document is kept. The default is 1 day.
      */
-    private @Nullable Duration metadataTimeToLive;
+    private @NonNull Duration metadataTimeToLive = Duration.ofDays(1);
 
     /**
      * The share of a value's lifetime after which it is refreshed. The default is 0.5.
      */
-    private @Nullable Double refreshFactor;
+    private double refreshFactor = 0.5;
 
     /**
      * How long after a fetch a trust mark without exp is refreshed. The default is 1 day.
      */
-    private @Nullable Duration refreshPeriod;
+    private @NonNull Duration refreshPeriod = Duration.ofDays(1);
 
     /**
      * How long after a failed fetch a new fetch is made. The default is 60 seconds.
      */
-    private @Nullable Duration retryDelay;
+    private @NonNull Duration retryDelay = Duration.ofSeconds(60);
 
     /**
      * Gets the cache store.
@@ -250,18 +251,18 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * Gets the most entries the store in memory holds.
      *
-     * @return the number, or {@code null} for the default
+     * @return the number
      */
-    public @Nullable Integer getMaxEntries() {
+    public int getMaxEntries() {
       return this.maxEntries;
     }
 
     /**
      * Sets the most entries the store in memory holds.
      *
-     * @param maxEntries the number, or {@code null} for the default
+     * @param maxEntries the number
      */
-    public void setMaxEntries(final @Nullable Integer maxEntries) {
+    public void setMaxEntries(final int maxEntries) {
       this.maxEntries = maxEntries;
     }
 
@@ -286,25 +287,25 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * Gets the prefix of the Redis keys.
      *
-     * @return the prefix, or {@code null} for the default
+     * @return the prefix
      */
-    public @Nullable String getRedisKeyPrefix() {
+    public @NonNull String getRedisKeyPrefix() {
       return this.redisKeyPrefix;
     }
 
     /**
      * Sets the prefix of the Redis keys.
      *
-     * @param redisKeyPrefix the prefix, or {@code null} for the default
+     * @param redisKeyPrefix the prefix
      */
-    public void setRedisKeyPrefix(final @Nullable String redisKeyPrefix) {
+    public void setRedisKeyPrefix(final @NonNull String redisKeyPrefix) {
       this.redisKeyPrefix = redisKeyPrefix;
     }
 
     /**
      * Gets the cache mode of all endpoints.
      *
-     * @return the cache mode, or {@code null} for the default
+     * @return the cache mode, or {@code null} for use-cache with a store and no-cache without one
      */
     public @Nullable CacheMode getMode() {
       return this.mode;
@@ -313,7 +314,7 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * Sets the cache mode of all endpoints.
      *
-     * @param mode the cache mode, or {@code null} for the default
+     * @param mode the cache mode, or {@code null} for use-cache with a store and no-cache without one
      */
     public void setMode(final @Nullable CacheMode mode) {
       this.mode = mode;
@@ -340,108 +341,108 @@ public class OidfClientProperties implements InitializingBean {
     /**
      * Gets how long a response without exp is kept.
      *
-     * @return the time, or {@code null} for the default
+     * @return the time
      */
-    public @Nullable Duration getDefaultTimeToLive() {
+    public @NonNull Duration getDefaultTimeToLive() {
       return this.defaultTimeToLive;
     }
 
     /**
      * Sets how long a response without exp is kept.
      *
-     * @param defaultTimeToLive the time, or {@code null} for the default
+     * @param defaultTimeToLive the time
      */
-    public void setDefaultTimeToLive(final @Nullable Duration defaultTimeToLive) {
+    public void setDefaultTimeToLive(final @NonNull Duration defaultTimeToLive) {
       this.defaultTimeToLive = defaultTimeToLive;
     }
 
     /**
      * Gets how long a JWK Set is kept, at most.
      *
-     * @return the time, or {@code null} for the default
+     * @return the time
      */
-    public @Nullable Duration getJwksTimeToLive() {
+    public @NonNull Duration getJwksTimeToLive() {
       return this.jwksTimeToLive;
     }
 
     /**
      * Sets how long a JWK Set is kept, at most.
      *
-     * @param jwksTimeToLive the time, or {@code null} for the default
+     * @param jwksTimeToLive the time
      */
-    public void setJwksTimeToLive(final @Nullable Duration jwksTimeToLive) {
+    public void setJwksTimeToLive(final @NonNull Duration jwksTimeToLive) {
       this.jwksTimeToLive = jwksTimeToLive;
     }
 
     /**
      * Gets how long metadata fetched as a JSON document is kept.
      *
-     * @return the time, or {@code null} for the default
+     * @return the time
      */
-    public @Nullable Duration getMetadataTimeToLive() {
+    public @NonNull Duration getMetadataTimeToLive() {
       return this.metadataTimeToLive;
     }
 
     /**
      * Sets how long metadata fetched as a JSON document is kept.
      *
-     * @param metadataTimeToLive the time, or {@code null} for the default
+     * @param metadataTimeToLive the time
      */
-    public void setMetadataTimeToLive(final @Nullable Duration metadataTimeToLive) {
+    public void setMetadataTimeToLive(final @NonNull Duration metadataTimeToLive) {
       this.metadataTimeToLive = metadataTimeToLive;
     }
 
     /**
      * Gets the share of a value's lifetime after which it is refreshed.
      *
-     * @return the share, or {@code null} for the default
+     * @return the share
      */
-    public @Nullable Double getRefreshFactor() {
+    public double getRefreshFactor() {
       return this.refreshFactor;
     }
 
     /**
      * Sets the share of a value's lifetime after which it is refreshed.
      *
-     * @param refreshFactor the share, or {@code null} for the default
+     * @param refreshFactor the share
      */
-    public void setRefreshFactor(final @Nullable Double refreshFactor) {
+    public void setRefreshFactor(final double refreshFactor) {
       this.refreshFactor = refreshFactor;
     }
 
     /**
      * Gets how long after a fetch a trust mark without exp is refreshed.
      *
-     * @return the time, or {@code null} for the default
+     * @return the time
      */
-    public @Nullable Duration getRefreshPeriod() {
+    public @NonNull Duration getRefreshPeriod() {
       return this.refreshPeriod;
     }
 
     /**
      * Sets how long after a fetch a trust mark without exp is refreshed.
      *
-     * @param refreshPeriod the time, or {@code null} for the default
+     * @param refreshPeriod the time
      */
-    public void setRefreshPeriod(final @Nullable Duration refreshPeriod) {
+    public void setRefreshPeriod(final @NonNull Duration refreshPeriod) {
       this.refreshPeriod = refreshPeriod;
     }
 
     /**
      * Gets how long after a failed fetch a new fetch is made.
      *
-     * @return the time, or {@code null} for the default
+     * @return the time
      */
-    public @Nullable Duration getRetryDelay() {
+    public @NonNull Duration getRetryDelay() {
       return this.retryDelay;
     }
 
     /**
      * Sets how long after a failed fetch a new fetch is made.
      *
-     * @param retryDelay the time, or {@code null} for the default
+     * @param retryDelay the time
      */
-    public void setRetryDelay(final @Nullable Duration retryDelay) {
+    public void setRetryDelay(final @NonNull Duration retryDelay) {
       this.retryDelay = retryDelay;
     }
   }

@@ -121,7 +121,7 @@ public final class TrustedEntities {
    * @return the text
    * @throws IllegalStateException if the resource cannot be read
    */
-  private static @NonNull String read(final @NonNull Resource resource, final @NonNull String property) {
+  public static @NonNull String read(final @NonNull Resource resource, final @NonNull String property) {
     try (final InputStream in = resource.getInputStream()) {
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }

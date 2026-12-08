@@ -16,7 +16,7 @@
 package se.swedenconnect.oidf.base.spring.autoconfigure.core;
 
 import org.springframework.context.annotation.Conditional;
-import se.swedenconnect.oidf.base.spring.autoconfigure.core.OidfClientProperties.StoreType;
+import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties.StoreType;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;

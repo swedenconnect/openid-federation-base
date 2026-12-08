@@ -37,13 +37,13 @@ import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.client.JwksFetcher;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
-import se.swedenconnect.oidf.base.spring.autoconfigure.core.OidfClientProperties.StoreType;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties.StoreType;
 import se.swedenconnect.oidf.base.spring.cache.RedisCacheStore;
 import se.swedenconnect.oidf.base.spring.cache.SpringCacheStore;
 import se.swedenconnect.oidf.base.spring.client.RestClientFederationClient;
 import se.swedenconnect.oidf.base.spring.event.SpringFederationListener;
 
-import java.time.Duration;
 
 /**
  * Auto-configuration of the clock settings, the event listeners, the cache store, the federation client and the
@@ -60,7 +60,7 @@ import java.time.Duration;
     "org.springframework.boot.http.client.autoconfigure.imperative.ImperativeHttpClientAutoConfiguration",
     "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
     "org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration" })
-@EnableConfigurationProperties({ OidfProperties.class, OidfClientProperties.class })
+@EnableConfigurationProperties(OidfConfigurationProperties.class)
 public class OidfCoreAutoConfiguration {
 
   /** The property that selects the cache store. */
@@ -74,14 +74,13 @@ public class OidfCoreAutoConfiguration {
    */
   @Bean
   @ConditionalOnMissingBean
-  ClockSettings oidfClockSettings(final OidfProperties properties) {
-    final ClockSettings defaults = ClockSettings.defaults();
-    final Duration allowedSkew = properties.getClock().getAllowedSkew();
+  ClockSettings oidfClockSettings(final OidfConfigurationProperties properties) {
     try {
-      return allowedSkew != null ? defaults.withClockSkew(allowedSkew) : defaults;
+      return ClockSettings.defaults().withClockSkew(properties.getClock().getAllowedSkew());
     }
     catch (final IllegalArgumentException e) {
-      throw new IllegalStateException("%s.clock.allowed-skew: %s".formatted(OidfProperties.PREFIX, e.getMessage()), e);
+      throw new IllegalStateException(
+          "%s.clock.allowed-skew: %s".formatted(OidfConfigurationProperties.PREFIX, e.getMessage()), e);
     }
   }
 
@@ -101,7 +100,7 @@ public class OidfCoreAutoConfiguration {
   /**
    * Creates the cache store in memory.
    *
-   * @param properties the client properties
+   * @param properties the properties
    * @param listeners the listeners
    * @param clockSettings the clock settings
    * @return the cache store
@@ -109,23 +108,21 @@ public class OidfCoreAutoConfiguration {
   @Bean
   @ConditionalOnMissingBean
   @ConditionalOnCacheStore(StoreType.MEMORY)
-  CacheStore oidfCacheStore(final OidfClientProperties properties, final FederationListeners listeners,
+  CacheStore oidfCacheStore(final OidfConfigurationProperties properties, final FederationListeners listeners,
       final ClockSettings clockSettings) {
-    final Integer maxEntries = properties.getCache().getMaxEntries();
     try {
-      return new InMemoryCacheStore(maxEntries != null ? maxEntries : InMemoryCacheStore.DEFAULT_MAX_ENTRIES,
-          listeners, clockSettings);
+      return new InMemoryCacheStore(properties.getClient().getCache().getMaxEntries(), listeners, clockSettings);
     }
     catch (final IllegalArgumentException e) {
       throw new IllegalStateException(
-          "%s.cache.max-entries: %s".formatted(OidfClientProperties.PREFIX, e.getMessage()), e);
+          "%s.cache.max-entries: %s".formatted(ClientProperties.PROPERTY, e.getMessage()), e);
     }
   }
 
   /**
    * Creates the cache store in a Spring cache.
    *
-   * @param properties the client properties
+   * @param properties the properties
    * @param cacheManager the application's cache manager
    * @param clockSettings the clock settings
    * @return the cache store
@@ -133,18 +130,18 @@ public class OidfCoreAutoConfiguration {
   @Bean
   @ConditionalOnMissingBean
   @ConditionalOnCacheStore(StoreType.SPRING_CACHE)
-  CacheStore oidfSpringCacheStore(final OidfClientProperties properties,
+  CacheStore oidfSpringCacheStore(final OidfConfigurationProperties properties,
       final ObjectProvider<CacheManager> cacheManager, final ClockSettings clockSettings) {
     final CacheManager manager = cacheManager.getIfUnique();
     if (manager == null) {
       throw new IllegalStateException("%s is spring-cache, but there is no single CacheManager bean"
           .formatted(STORE_PROPERTY));
     }
-    final String name = properties.getCache().getSpringCacheName();
+    final String name = properties.getClient().getCache().getSpringCacheName();
     final Cache cache = manager.getCache(name);
     if (cache == null) {
       throw new IllegalStateException("%s.spring-cache-name: the cache manager has no cache named '%s'"
-          .formatted(OidfClientProperties.PREFIX + ".cache", name));
+          .formatted(ClientProperties.PROPERTY + ".cache", name));
     }
     return new SpringCacheStore(cache, clockSettings);
   }
@@ -153,7 +150,7 @@ public class OidfCoreAutoConfiguration {
    * Creates the federation client, a {@link RestClientFederationClient} with the cache store, if any, and the
    * application's HTTP client settings and request factory builder, if it has them.
    *
-   * @param properties the client properties
+   * @param oidfProperties the properties
    * @param clockSettings the clock settings
    * @param listeners the listeners
    * @param cacheStore the cache store
@@ -165,13 +162,14 @@ public class OidfCoreAutoConfiguration {
    */
   @Bean
   @ConditionalOnMissingBean(FederationClient.class)
-  RestClientFederationClient oidfFederationClient(final OidfClientProperties properties,
+  RestClientFederationClient oidfFederationClient(final OidfConfigurationProperties oidfProperties,
       final ClockSettings clockSettings, final FederationListeners listeners,
       final ObjectProvider<CacheStore> cacheStore, final ObjectProvider<SslBundles> sslBundles,
       final ObjectProvider<ClientHttpRequestFactoryBuilder<?>> requestFactoryBuilder,
       final ObjectProvider<HttpClientSettings> httpClientSettings) {
 
-    final OidfClientProperties.Cache cache = properties.getCache();
+    final ClientProperties properties = oidfProperties.getClient();
+    final ClientProperties.Cache cache = properties.getCache();
     final RestClientFederationClient.Builder builder = RestClientFederationClient.builder()
         .clockSettings(clockSettings)
         .listeners(listeners);
@@ -182,17 +180,13 @@ public class OidfCoreAutoConfiguration {
       }
       builder.cacheStore(store);
     }
-    if (properties.getConnectTimeout() != null) {
-      builder.connectTimeout(properties.getConnectTimeout());
-    }
-    if (properties.getReadTimeout() != null) {
-      builder.readTimeout(properties.getReadTimeout());
-    }
+    builder.connectTimeout(properties.getConnectTimeout())
+        .readTimeout(properties.getReadTimeout());
     if (properties.getSslBundle() != null) {
       final SslBundles bundles = sslBundles.getIfAvailable();
       if (bundles == null) {
         throw new IllegalStateException("%s.ssl-bundle is set, but there are no SSL bundles"
-            .formatted(OidfClientProperties.PREFIX));
+            .formatted(ClientProperties.PROPERTY));
       }
       builder.sslBundle(bundles.getBundle(properties.getSslBundle()));
     }
@@ -202,29 +196,17 @@ public class OidfCoreAutoConfiguration {
       builder.cacheMode(cache.getMode());
     }
     cache.getModes().forEach(builder::cacheMode);
-    if (cache.getDefaultTimeToLive() != null) {
-      builder.defaultTimeToLive(cache.getDefaultTimeToLive());
-    }
-    if (cache.getJwksTimeToLive() != null) {
-      builder.jwksTimeToLive(cache.getJwksTimeToLive());
-    }
-    if (cache.getMetadataTimeToLive() != null) {
-      builder.metadataTimeToLive(cache.getMetadataTimeToLive());
-    }
-    if (cache.getRefreshFactor() != null) {
-      builder.refreshFactor(cache.getRefreshFactor());
-    }
-    if (cache.getRefreshPeriod() != null) {
-      builder.refreshPeriod(cache.getRefreshPeriod());
-    }
-    if (cache.getRetryDelay() != null) {
-      builder.retryDelay(cache.getRetryDelay());
-    }
+    builder.defaultTimeToLive(cache.getDefaultTimeToLive())
+        .jwksTimeToLive(cache.getJwksTimeToLive())
+        .metadataTimeToLive(cache.getMetadataTimeToLive())
+        .refreshFactor(cache.getRefreshFactor())
+        .refreshPeriod(cache.getRefreshPeriod())
+        .retryDelay(cache.getRetryDelay());
     try {
       return builder.build();
     }
     catch (final IllegalStateException | IllegalArgumentException e) {
-      throw new IllegalStateException("%s: %s".formatted(OidfClientProperties.PREFIX, e.getMessage()), e);
+      throw new IllegalStateException("%s: %s".formatted(ClientProperties.PROPERTY, e.getMessage()), e);
     }
   }
 
@@ -271,7 +253,7 @@ public class OidfCoreAutoConfiguration {
     /**
      * Creates the cache store in Redis.
      *
-     * @param properties the client properties
+     * @param properties the properties
      * @param redisTemplate the application's Redis template
      * @param listeners the listeners
      * @param clockSettings the clock settings
@@ -280,14 +262,15 @@ public class OidfCoreAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnCacheStore(StoreType.REDIS)
-    CacheStore oidfRedisCacheStore(final OidfClientProperties properties,
+    CacheStore oidfRedisCacheStore(final OidfConfigurationProperties properties,
         final ObjectProvider<StringRedisTemplate> redisTemplate, final FederationListeners listeners,
         final ClockSettings clockSettings) {
       final StringRedisTemplate template = redisTemplate.getIfUnique();
       if (template == null) {
         throw new IllegalStateException(missingStore(StoreType.REDIS));
       }
-      return new RedisCacheStore(template, properties.getCache().getRedisKeyPrefix(), listeners, clockSettings);
+      return new RedisCacheStore(template, properties.getClient().getCache().getRedisKeyPrefix(), listeners,
+          clockSettings);
     }
   }
 

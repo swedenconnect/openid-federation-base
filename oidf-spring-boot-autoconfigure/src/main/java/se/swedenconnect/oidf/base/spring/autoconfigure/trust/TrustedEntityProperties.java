@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
 import se.swedenconnect.oidf.base.InvalidEntityIdentifierException;
+import se.swedenconnect.oidf.base.spring.autoconfigure.ValidatableProperties;
 
 import java.security.PublicKey;
 import java.security.cert.X509Certificate;
@@ -33,7 +34,8 @@ import java.util.List;
  *
  * @author Martin Lindström
  */
-public class TrustedEntityProperties {
+@SuppressWarnings("unused")
+public class TrustedEntityProperties implements ValidatableProperties {
 
   /**
    * The entity identifier.
@@ -137,17 +139,25 @@ public class TrustedEntityProperties {
   }
 
   /**
-   * Checks the settings: a valid entity identifier, keys if they are required, and a key identifier and either a
-   * certificate or a public key for each key. Called by the properties class that holds this object, since Spring
-   * only checks the top-level class.
+   * Tells whether keys must be given. They are, unless a subclass says otherwise.
    *
-   * @param property the property that holds this object, for the messages
-   * @param keysRequired whether keys must be given
+   * @return whether keys must be given
+   */
+  protected boolean isKeysRequired() {
+    return true;
+  }
+
+  /**
+   * Checks the settings: a valid entity identifier, keys if they are required, and a key identifier and either a
+   * certificate or a public key for each key.
+   *
+   * @param property the full property that holds this object
    * @throws IllegalArgumentException if the settings are not valid
    */
-  public void validate(final @NonNull String property, final boolean keysRequired) {
+  @Override
+  public void validate(final @NonNull String property) throws IllegalArgumentException {
     validateEntityId(this.entityId, property + ".entity-id");
-    if (keysRequired && !this.hasKeys()) {
+    if (this.isKeysRequired() && !this.hasKeys()) {
       throw new IllegalArgumentException("%s has no keys, give jwks, jwks-resource or keys".formatted(property));
     }
     for (int i = 0; i < this.keys.size(); i++) {
@@ -162,7 +172,8 @@ public class TrustedEntityProperties {
    * @param property the property, for the message
    * @throws IllegalArgumentException if the value is not a valid entity identifier
    */
-  public static void validateEntityId(final @Nullable String value, final @NonNull String property) {
+  public static void validateEntityId(final @Nullable String value, final @NonNull String property)
+      throws IllegalArgumentException {
     if (value == null || value.isBlank()) {
       throw new IllegalArgumentException("%s is required".formatted(property));
     }
@@ -178,7 +189,7 @@ public class TrustedEntityProperties {
   /**
    * A key given as a certificate or a public key, with its key identifier.
    */
-  public static class KeyProperties {
+  public static class KeyProperties implements ValidatableProperties {
 
     /**
      * The key identifier, which statements signed with the key have in their kid header.
@@ -252,10 +263,11 @@ public class TrustedEntityProperties {
     /**
      * Checks that the key has a key identifier and either a certificate or a public key.
      *
-     * @param property the property that holds the key, for the messages
+     * @param property the full property that holds the key
      * @throws IllegalArgumentException if the settings are not valid
      */
-    public void validate(final @NonNull String property) {
+    @Override
+    public void validate(final @NonNull String property) throws IllegalArgumentException {
       if (this.kid == null || this.kid.isBlank()) {
         throw new IllegalArgumentException("%s.kid is required".formatted(property));
       }

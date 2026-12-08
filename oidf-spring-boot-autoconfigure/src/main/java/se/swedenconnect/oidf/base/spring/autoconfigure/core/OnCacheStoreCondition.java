@@ -22,7 +22,7 @@ import org.springframework.boot.autoconfigure.condition.SpringBootCondition;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.type.AnnotatedTypeMetadata;
-import se.swedenconnect.oidf.base.spring.autoconfigure.core.OidfClientProperties.StoreType;
+import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties.StoreType;
 
 import java.util.Map;
 import java.util.Objects;
@@ -35,7 +35,7 @@ import java.util.Objects;
 class OnCacheStoreCondition extends SpringBootCondition {
 
   /** The property that selects the cache store. */
-  static final String PROPERTY = OidfClientProperties.PREFIX + ".cache.store";
+  static final String PROPERTY = ClientProperties.PROPERTY + ".cache.store";
 
   /** {@inheritDoc} */
   @Override

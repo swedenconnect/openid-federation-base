@@ -26,6 +26,7 @@ import org.springframework.core.env.Environment;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.event.FederationListeners;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.OidfCoreAutoConfiguration;
 import se.swedenconnect.oidf.base.trust.resolution.EntityResolver;
 import se.swedenconnect.oidf.base.trust.trustmark.FederationTrustMarkIssuerPolicy;
@@ -46,14 +47,14 @@ import java.util.Objects;
  * @author Martin Lindström
  */
 @AutoConfiguration(after = OidfCoreAutoConfiguration.class)
-@EnableConfigurationProperties(OidfTrustProperties.class)
+@EnableConfigurationProperties(OidfConfigurationProperties.class)
 public class OidfTrustAutoConfiguration {
 
   /** The prefix of the names of the trust context beans, followed by the name of the context. */
   public static final String CONTEXT_BEAN_PREFIX = "oidf.trust.contexts.";
 
   /** The property that holds the resolution settings. */
-  private static final String RESOLUTION = OidfTrustProperties.PREFIX + ".resolution";
+  private static final String RESOLUTION = TrustProperties.PROPERTY + ".resolution";
 
   /**
    * Registers the trust context beans.
@@ -83,7 +84,7 @@ public class OidfTrustAutoConfiguration {
   /**
    * Creates the entity resolver with the settings in {@code oidf.trust.resolution}.
    *
-   * @param properties the trust properties
+   * @param properties the properties
    * @param client the federation client
    * @param validator the trust chain validator
    * @param listeners the listeners
@@ -93,9 +94,9 @@ public class OidfTrustAutoConfiguration {
    */
   @Bean
   @ConditionalOnMissingBean
-  EntityResolver oidfEntityResolver(final OidfTrustProperties properties, final FederationClient client,
+  EntityResolver oidfEntityResolver(final OidfConfigurationProperties properties, final FederationClient client,
       final TrustChainValidator validator, final FederationListeners listeners, final ClockSettings clockSettings) {
-    final OidfTrustProperties.Resolution resolution = properties.getResolution();
+    final TrustProperties.Resolution resolution = properties.getTrust().getResolution();
     try {
       return new EntityResolver(client, validator, issuerPolicy(resolution), statusPolicy(resolution),
           fetchPolicy(resolution), listeners, resolution.getMaxPathLength(), resolution.getMaxRequests(),
@@ -113,13 +114,13 @@ public class OidfTrustAutoConfiguration {
    * @return the policy, or {@code null} for the default
    */
   private static @Nullable FederationTrustMarkIssuerPolicy issuerPolicy(
-      final OidfTrustProperties.@NonNull Resolution resolution) {
+      final TrustProperties.@NonNull Resolution resolution) {
     if (resolution.getAdditionalTrustMarkIssuers().isEmpty()) {
       return null;
     }
     final Map<String, List<EntityID>> issuers = new LinkedHashMap<>();
     for (int i = 0; i < resolution.getAdditionalTrustMarkIssuers().size(); i++) {
-      final OidfTrustProperties.TrustMarkIssuers entry = resolution.getAdditionalTrustMarkIssuers().get(i);
+      final TrustProperties.TrustMarkIssuers entry = resolution.getAdditionalTrustMarkIssuers().get(i);
       final String property = "%s.additional-trust-mark-issuers[%d]".formatted(RESOLUTION, i);
       final List<EntityID> entityIds =
           issuers.computeIfAbsent(Objects.requireNonNull(entry.getType()), t -> new ArrayList<>());
@@ -131,18 +132,17 @@ public class OidfTrustAutoConfiguration {
   }
 
   /**
-   * Creates the trust mark status policy, if any of its settings are given.
+   * Creates the trust mark status policy.
    *
    * @param resolution the resolution settings
-   * @return the policy, or {@code null} for the default
+   * @return the policy
    */
-  private static @Nullable LifetimeTrustMarkStatusPolicy statusPolicy(
-      final OidfTrustProperties.@NonNull Resolution resolution) {
-    final OidfTrustProperties.TrustMarkStatus status = resolution.getTrustMarkStatus();
-    return status.getLifetimeLimit() != null || status.getMaxStatusAge() != null
-        ? new LifetimeTrustMarkStatusPolicy(status.getLifetimeLimit(), status.getMaxStatusAge())
-        : null;
+  private static @NonNull LifetimeTrustMarkStatusPolicy statusPolicy(
+      final TrustProperties.@NonNull Resolution resolution) {
+    final TrustProperties.TrustMarkStatus status = resolution.getTrustMarkStatus();
+    return new LifetimeTrustMarkStatusPolicy(status.getLifetimeLimit(), status.getMaxStatusAge());
   }
+
 
   /**
    * Creates the trust mark fetch policy, if trust marks to fetch are given.
@@ -151,13 +151,13 @@ public class OidfTrustAutoConfiguration {
    * @return the policy, or {@code null} for the default
    */
   private static @Nullable TrustMarkFetchPolicy fetchPolicy(
-      final OidfTrustProperties.@NonNull Resolution resolution) {
+      final TrustProperties.@NonNull Resolution resolution) {
     if (resolution.getTrustMarkFetch().isEmpty()) {
       return null;
     }
     final List<TrustMarkFetchPolicy.Entry> entries = new ArrayList<>();
     for (int i = 0; i < resolution.getTrustMarkFetch().size(); i++) {
-      final OidfTrustProperties.TrustMarkFetch fetch = resolution.getTrustMarkFetch().get(i);
+      final TrustProperties.TrustMarkFetch fetch = resolution.getTrustMarkFetch().get(i);
       final String property = "%s.trust-mark-fetch[%d]".formatted(RESOLUTION, i);
       final EntityID issuer = fetch.getIssuer() != null
           ? TrustedEntities.entityId(fetch.getIssuer(), property + ".issuer")

@@ -17,9 +17,9 @@ package se.swedenconnect.oidf.base.spring.autoconfigure.trust;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
+import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.ValidatableProperties;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkFetchPolicy;
 
 import java.time.Duration;
@@ -33,11 +33,11 @@ import java.util.Map;
  *
  * @author Martin Lindström
  */
-@ConfigurationProperties(OidfTrustProperties.PREFIX)
-public class OidfTrustProperties implements InitializingBean {
+@SuppressWarnings("unused")
+public class TrustProperties implements ValidatableProperties {
 
-  /** The prefix of the properties. */
-  public static final String PREFIX = "oidf.trust";
+  /** The property that holds these settings. */
+  public static final String PROPERTY = OidfConfigurationProperties.PREFIX + ".trust";
 
   /**
    * The trust contexts by name. Each context has the entities that are trusted directly, typically Trust Anchors.
@@ -54,35 +54,36 @@ public class OidfTrustProperties implements InitializingBean {
    * Checks the settings: each trust context has trusted entities with valid entity identifiers and keys, and each
    * trust mark entry has a type and valid issuers.
    *
+   * @param property the full property that holds these settings, {@value #PROPERTY}
    * @throws IllegalArgumentException if the settings are not valid
    */
   @Override
-  public void afterPropertiesSet() {
+  public void validate(final @NonNull String property) throws IllegalArgumentException {
     this.contexts.forEach((name, context) -> {
-      final String property = "%s.contexts.%s.trusted-entities".formatted(PREFIX, name);
+      final String entitiesProperty = "%s.contexts.%s.trusted-entities".formatted(property, name);
       if (context.getTrustedEntities().isEmpty()) {
-        throw new IllegalArgumentException("%s must not be empty".formatted(property));
+        throw new IllegalArgumentException("%s must not be empty".formatted(entitiesProperty));
       }
       for (int i = 0; i < context.getTrustedEntities().size(); i++) {
-        context.getTrustedEntities().get(i).validate("%s[%d]".formatted(property, i), true);
+        context.getTrustedEntities().get(i).validate("%s[%d]".formatted(entitiesProperty, i));
       }
     });
-    final String resolutionProperty = PREFIX + ".resolution";
+    final String resolutionProperty = property + ".resolution";
     for (int i = 0; i < this.resolution.getTrustMarkFetch().size(); i++) {
       final TrustMarkFetch fetch = this.resolution.getTrustMarkFetch().get(i);
-      final String property = "%s.trust-mark-fetch[%d]".formatted(resolutionProperty, i);
-      validateType(fetch.getType(), property);
+      final String fetchProperty = "%s.trust-mark-fetch[%d]".formatted(resolutionProperty, i);
+      validateType(fetch.getType(), fetchProperty);
       if (fetch.getIssuer() != null) {
-        TrustedEntityProperties.validateEntityId(fetch.getIssuer(), property + ".issuer");
+        TrustedEntityProperties.validateEntityId(fetch.getIssuer(), fetchProperty + ".issuer");
       }
     }
     for (int i = 0; i < this.resolution.getAdditionalTrustMarkIssuers().size(); i++) {
       final TrustMarkIssuers issuers = this.resolution.getAdditionalTrustMarkIssuers().get(i);
-      final String property = "%s.additional-trust-mark-issuers[%d]".formatted(resolutionProperty, i);
-      validateType(issuers.getType(), property);
+      final String issuersProperty = "%s.additional-trust-mark-issuers[%d]".formatted(resolutionProperty, i);
+      validateType(issuers.getType(), issuersProperty);
       for (int j = 0; j < issuers.getIssuers().size(); j++) {
         TrustedEntityProperties.validateEntityId(issuers.getIssuers().get(j),
-            "%s.issuers[%d]".formatted(property, j));
+            "%s.issuers[%d]".formatted(issuersProperty, j));
       }
     }
   }
@@ -94,7 +95,8 @@ public class OidfTrustProperties implements InitializingBean {
    * @param property the property that holds the type's entry, for the message
    * @throws IllegalArgumentException if the type is not given
    */
-  private static void validateType(final @Nullable String type, final @NonNull String property) {
+  private static void validateType(final @Nullable String type, final @NonNull String property)
+      throws IllegalArgumentException {
     if (type == null || type.isBlank()) {
       throw new IllegalArgumentException("%s.type is required".formatted(property));
     }
@@ -201,7 +203,7 @@ public class OidfTrustProperties implements InitializingBean {
     /**
      * The maximum number of calls to the federation client in one trust chain build. The default is 1000.
      */
-    private @Nullable Integer maxRequests;
+    private int maxRequests = 1000;
 
     /**
      * When the status of a trust mark is checked.
@@ -222,7 +224,7 @@ public class OidfTrustProperties implements InitializingBean {
     /**
      * Gets the maximum path length.
      *
-     * @return the maximum path length, or {@code null} for the default
+     * @return the maximum path length, or {@code null} for no limit
      */
     public @Nullable Integer getMaxPathLength() {
       return this.maxPathLength;
@@ -231,7 +233,7 @@ public class OidfTrustProperties implements InitializingBean {
     /**
      * Sets the maximum path length.
      *
-     * @param maxPathLength the maximum path length, or {@code null} for the default
+     * @param maxPathLength the maximum path length, or {@code null} for no limit
      */
     public void setMaxPathLength(final @Nullable Integer maxPathLength) {
       this.maxPathLength = maxPathLength;
@@ -240,18 +242,18 @@ public class OidfTrustProperties implements InitializingBean {
     /**
      * Gets the maximum number of calls in one trust chain build.
      *
-     * @return the maximum number, or {@code null} for the default
+     * @return the maximum number
      */
-    public @Nullable Integer getMaxRequests() {
+    public int getMaxRequests() {
       return this.maxRequests;
     }
 
     /**
      * Sets the maximum number of calls in one trust chain build.
      *
-     * @param maxRequests the maximum number, or {@code null} for the default
+     * @param maxRequests the maximum number
      */
-    public void setMaxRequests(final @Nullable Integer maxRequests) {
+    public void setMaxRequests(final int maxRequests) {
       this.maxRequests = maxRequests;
     }
 
@@ -318,46 +320,46 @@ public class OidfTrustProperties implements InitializingBean {
     /**
      * Trust marks that live at least this long, or have no exp, get their status checked. The default is 7 days.
      */
-    private @Nullable Duration lifetimeLimit;
+    private @NonNull Duration lifetimeLimit = Duration.ofDays(7);
 
     /**
      * How old a checked status may be. The default is 1 day.
      */
-    private @Nullable Duration maxStatusAge;
+    private @NonNull Duration maxStatusAge = Duration.ofDays(1);
 
     /**
      * Gets the lifetime from which the status is checked.
      *
-     * @return the lifetime, or {@code null} for the default
+     * @return the lifetime
      */
-    public @Nullable Duration getLifetimeLimit() {
+    public @NonNull Duration getLifetimeLimit() {
       return this.lifetimeLimit;
     }
 
     /**
      * Sets the lifetime from which the status is checked.
      *
-     * @param lifetimeLimit the lifetime, or {@code null} for the default
+     * @param lifetimeLimit the lifetime
      */
-    public void setLifetimeLimit(final @Nullable Duration lifetimeLimit) {
+    public void setLifetimeLimit(final @NonNull Duration lifetimeLimit) {
       this.lifetimeLimit = lifetimeLimit;
     }
 
     /**
      * Gets how old a checked status may be.
      *
-     * @return the age, or {@code null} for the default
+     * @return the age
      */
-    public @Nullable Duration getMaxStatusAge() {
+    public @NonNull Duration getMaxStatusAge() {
       return this.maxStatusAge;
     }
 
     /**
      * Sets how old a checked status may be.
      *
-     * @param maxStatusAge the age, or {@code null} for the default
+     * @param maxStatusAge the age
      */
-    public void setMaxStatusAge(final @Nullable Duration maxStatusAge) {
+    public void setMaxStatusAge(final @NonNull Duration maxStatusAge) {
       this.maxStatusAge = maxStatusAge;
     }
   }
@@ -381,7 +383,7 @@ public class OidfTrustProperties implements InitializingBean {
      * What is done when the entity presents a valid trust mark of the type: keep it, or renew it from the issuer. The
      * default is keep.
      */
-    private TrustMarkFetchPolicy.@Nullable WhenPresented whenPresented;
+    private TrustMarkFetchPolicy.@NonNull WhenPresented whenPresented = TrustMarkFetchPolicy.WhenPresented.KEEP;
 
     /**
      * Gets the trust mark type.
@@ -422,18 +424,18 @@ public class OidfTrustProperties implements InitializingBean {
     /**
      * Gets what is done when the entity presents a valid trust mark of the type.
      *
-     * @return what is done, or {@code null} for the default
+     * @return what is done
      */
-    public TrustMarkFetchPolicy.@Nullable WhenPresented getWhenPresented() {
+    public TrustMarkFetchPolicy.@NonNull WhenPresented getWhenPresented() {
       return this.whenPresented;
     }
 
     /**
      * Sets what is done when the entity presents a valid trust mark of the type.
      *
-     * @param whenPresented what is done, or {@code null} for the default
+     * @param whenPresented what is done
      */
-    public void setWhenPresented(final TrustMarkFetchPolicy.@Nullable WhenPresented whenPresented) {
+    public void setWhenPresented(final TrustMarkFetchPolicy.@NonNull WhenPresented whenPresented) {
       this.whenPresented = whenPresented;
     }
   }

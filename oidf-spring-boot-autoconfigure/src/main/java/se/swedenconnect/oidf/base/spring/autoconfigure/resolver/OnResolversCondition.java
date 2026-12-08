@@ -38,7 +38,7 @@ import java.util.Map;
 class OnResolversCondition extends SpringBootCondition {
 
   /** The property that holds the resolvers. */
-  private static final String PROPERTY = OidfResolverProperties.PREFIX + ".resolvers";
+  private static final String PROPERTY = ResolverProperties.PROPERTY + ".resolvers";
 
   /** {@inheritDoc} */
   @Override
