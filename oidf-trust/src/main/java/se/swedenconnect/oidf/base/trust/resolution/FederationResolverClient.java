@@ -26,6 +26,7 @@ import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.event.FederationResolverListener;
 import se.swedenconnect.oidf.base.trust.event.ResolveResponseRejectedEvent;
 import se.swedenconnect.oidf.base.trust.event.ResolverCallFailedEvent;
@@ -119,12 +120,14 @@ public class FederationResolverClient {
     }
     if (!resolver.equals(response.getIssuer())) {
       throw this.rejected(resolver, subject, trustAnchor, ResolveResponseRejectedEvent.Reason.ISSUER,
-          new FederationValidationException("The resolve response from %s has iss %s"
+          new FederationValidationException(TrustErrorCodes.INVALID_RESOLVE_RESPONSE,
+              "The resolve response from %s has iss %s"
               .formatted(resolver, response.getIssuer())));
     }
     if (!subject.equals(response.getSubject())) {
       throw this.rejected(resolver, subject, trustAnchor, ResolveResponseRejectedEvent.Reason.SUBJECT,
-          new FederationValidationException("The resolve response for %s from %s has sub %s"
+          new FederationValidationException(TrustErrorCodes.INVALID_RESOLVE_RESPONSE,
+              "The resolve response for %s from %s has sub %s"
               .formatted(subject, resolver, response.getSubject())));
     }
     try {
@@ -157,7 +160,7 @@ public class FederationResolverClient {
         failure.getMessage());
     this.trustManager.getListeners().publish(FederationResolverListener.class,
         () -> new ResolveResponseRejectedEvent(this.trustManager.getClockSettings().now(), resolver, subject,
-            trustAnchor, reason, Objects.requireNonNull(failure.getMessage())),
+            trustAnchor, reason, Objects.requireNonNull(failure.getMessage()), failure.getErrorCode()),
         FederationResolverListener::onResolveResponseRejected);
     return failure;
   }

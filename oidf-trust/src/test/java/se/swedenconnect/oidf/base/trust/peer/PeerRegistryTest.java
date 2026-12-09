@@ -20,6 +20,7 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.keys.JwksRepresentation;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
@@ -182,6 +183,7 @@ class PeerRegistryTest {
     final PeerRecord failed = TestPeers.nonNull(registry.get(id(STATIC)));
     assertThat(failed.getState()).isEqualTo(PeerState.INVALID);
     assertThat(failed.getReason()).contains("keys could not be obtained");
+    assertThat(failed.getErrorCode()).isEqualTo(ErrorCodes.FETCH_CONNECTION_ERROR);
     assertThat(validated).isEmpty();
 
     fetcher.plain.put(jwksUri, new JWKSet(TestJwksFetcher.key("s-1")));
@@ -237,6 +239,7 @@ class PeerRegistryTest {
     final PeerRecord unverifiable = TestPeers.nonNull(source.get(id(STATIC)));
     assertThat(unverifiable.getState()).isEqualTo(PeerState.INVALID);
     assertThat(unverifiable.getReason()).contains("signed_jwks_uri");
+    assertThat(unverifiable.getErrorCode()).isEqualTo(ErrorCodes.INVALID_JWKS);
     final PeerRecord inline = TestPeers.nonNull(source.get(id(LEAF)));
     assertThat(inline.getState()).isEqualTo(PeerState.VALID);
     assertThat(Objects.requireNonNull(inline.getKeys()).getRepresentation()).isEqualTo(JwksRepresentation.JWKS);

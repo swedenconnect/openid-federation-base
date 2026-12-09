@@ -133,7 +133,7 @@ public final class TestPeers {
     return new PeerRecord(resolved.getSubject(), PeerState.VALID, PeerRecord.FEDERATION_SOURCE,
         resolved.getMetadata(), null, Set.of("https://example.com/local"), resolved,
         resolved.getTrustMarks().stream().map(t -> new HeldTrustMark(t, false, null)).toList(),
-        Map.of(), NOW, exp, exp, null, null, null, data);
+        Map.of(), NOW, exp, exp, null, null, null, null, data);
   }
 
   /**
@@ -141,7 +141,7 @@ public final class TestPeers {
    */
   public static PeerRecord notFound(final EntityID entityId, final Instant removalTime) {
     return new PeerRecord(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
-        List.of(), Map.of(), NOW, null, removalTime, null, null, null, null);
+        List.of(), Map.of(), NOW, null, removalTime, null, null, null, null, null);
   }
 
   /**
@@ -149,7 +149,7 @@ public final class TestPeers {
    */
   public static PeerRecord rejected(final EntityID entityId, final Instant removalTime) {
     return new PeerRecord(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
-        List.of(), Map.of(), NOW, null, removalTime, "Not on the allow list", null, null, null);
+        List.of(), Map.of(), NOW, null, removalTime, "Not on the allow list", null, null, null, null);
   }
 
   /**

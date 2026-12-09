@@ -63,6 +63,9 @@ public class ResolveResponseRejectedEvent extends FederationEvent {
   /** The message of the failure. */
   private final String message;
 
+  /** The error code. */
+  private final String errorCode;
+
   /**
    * Constructor.
    *
@@ -72,16 +75,18 @@ public class ResolveResponseRejectedEvent extends FederationEvent {
    * @param trustAnchor the Trust Anchor asked for
    * @param reason why the response was rejected
    * @param message the message of the failure
+   * @param errorCode the error code of the failure, see {@link se.swedenconnect.oidf.base.trust.TrustErrorCodes}
    */
   public ResolveResponseRejectedEvent(final @NonNull Instant time, final @NonNull EntityID resolver,
       final @NonNull EntityID subject, final @NonNull EntityID trustAnchor, final @NonNull Reason reason,
-      final @NonNull String message) {
+      final @NonNull String message, final @NonNull String errorCode) {
     super(time);
     this.resolver = Objects.requireNonNull(resolver, "resolver must not be null");
     this.subject = Objects.requireNonNull(subject, "subject must not be null");
     this.trustAnchor = Objects.requireNonNull(trustAnchor, "trustAnchor must not be null");
     this.reason = Objects.requireNonNull(reason, "reason must not be null");
     this.message = Objects.requireNonNull(message, "message must not be null");
+    this.errorCode = Objects.requireNonNull(errorCode, "errorCode must not be null");
   }
 
   /** {@inheritDoc} */
@@ -133,6 +138,15 @@ public class ResolveResponseRejectedEvent extends FederationEvent {
    */
   public @NonNull String getMessage() {
     return this.message;
+  }
+
+  /**
+   * Gets the error code of the failure, see {@link se.swedenconnect.oidf.base.trust.TrustErrorCodes}.
+   *
+   * @return the error code
+   */
+  public @NonNull String getErrorCode() {
+    return this.errorCode;
   }
 
 }

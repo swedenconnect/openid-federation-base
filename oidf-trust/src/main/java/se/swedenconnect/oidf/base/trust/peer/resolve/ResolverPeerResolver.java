@@ -85,11 +85,12 @@ public class ResolverPeerResolver implements PeerResolver {
       if (status != null && status == 404 || error.errorCode() != null && NOT_FOUND_CODES.contains(error.errorCode())) {
         return null;
       }
-      throw new PeerResolutionException("The resolver %s could not resolve %s under %s: %s"
+      throw new PeerResolutionException(e.getErrorCode(), "The resolver %s could not resolve %s under %s: %s"
           .formatted(this.resolver, subject, trustAnchor, e.getMessage()), e);
     }
     catch (final FederationValidationException e) {
-      throw new PeerResolutionException("The response of the resolver %s about %s could not be trusted: %s"
+      throw new PeerResolutionException(e.getErrorCode(),
+          "The response of the resolver %s about %s could not be trusted: %s"
           .formatted(this.resolver, subject, e.getMessage()), e);
     }
   }

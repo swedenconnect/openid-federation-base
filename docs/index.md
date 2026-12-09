@@ -44,7 +44,9 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - [The Spring Boot Starter](spring-boot.html) - Setting up the libraries from configuration in a Spring Boot application: the settings, named items and primary beans, the client and its cache, trust contexts and resolvers, the application's own entity, peer registries and the application's data about a peer, background jobs, and actuator support.
 
-- [Events](events.html) - Listening to what happens in the federation: the listener interfaces, the events of each area, the federation service monitor and the Spring events.
+- [Events and Audit Logging](events.html) - Listening to what happens in the federation: the listener interfaces, the events of each area, the federation service monitor and the Spring events, and the audit events of the Spring Boot starter with spring-audit-support.
+
+- [Error Codes](error-codes.html) - The error codes of the exceptions and of the events that report a failure.
 
 - [Release Notes](release-notes.html)
 

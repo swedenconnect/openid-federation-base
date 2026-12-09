@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
@@ -194,7 +195,8 @@ public class JwksResolver {
     if (jwksUri != null) {
       return this.result(entityId, this.fetcher.jwks(jwksUri, cacheMode), JwksRepresentation.JWKS_URI, jwksUri);
     }
-    throw new FederationValidationException("The metadata of %s publishes no keys".formatted(entityId));
+    throw new FederationValidationException(ErrorCodes.INVALID_JWKS,
+        "The metadata of %s publishes no keys".formatted(entityId));
   }
 
   /**
@@ -231,7 +233,7 @@ public class JwksResolver {
       return null;
     }
     if (!(value instanceof final Map<?, ?> map)) {
-      throw new FederationValidationException("The jwks in the metadata is not a JSON object");
+      throw new FederationValidationException(ErrorCodes.INVALID_JWKS, "The jwks in the metadata is not a JSON object");
     }
     final JWKSet jwks;
     final Map<String, Object> object = new LinkedHashMap<>();
@@ -240,11 +242,13 @@ public class JwksResolver {
       jwks = JWKSet.parse(object);
     }
     catch (final ParseException e) {
-      throw new FederationValidationException("The jwks in the metadata is not a JWK Set: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JWKS,
+          "The jwks in the metadata is not a JWK Set: " + e.getMessage(), e);
     }
     for (final JWK key : jwks.getKeys()) {
       if (key.isPrivate()) {
-        throw new FederationValidationException("The jwks in the metadata holds a private key");
+        throw new FederationValidationException(ErrorCodes.INVALID_JWKS,
+            "The jwks in the metadata holds a private key");
       }
     }
     return jwks;
@@ -272,7 +276,7 @@ public class JwksResolver {
       return uri;
     }
     catch (final URISyntaxException e) {
-      throw new FederationValidationException("The %s in the metadata is not valid: %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_JWKS, "The %s in the metadata is not valid: %s"
           .formatted(representation.getParameterName(), e.getMessage()), e);
     }
   }

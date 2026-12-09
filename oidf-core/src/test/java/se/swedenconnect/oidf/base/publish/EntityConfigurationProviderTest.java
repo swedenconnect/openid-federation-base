@@ -23,18 +23,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationSigningException;
+import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
-import se.swedenconnect.oidf.base.FederationStatementSigner;
 import se.swedenconnect.oidf.base.builder.TrustMarkBuilder;
 import se.swedenconnect.oidf.base.cache.MutableClock;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.event.EntityConfigurationIssuedEvent;
+import se.swedenconnect.oidf.base.event.EntityConfigurationIssuedEvent.Reason;
 import se.swedenconnect.oidf.base.event.EntityConfigurationListener;
-import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent;
-import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent.Reason;
 import se.swedenconnect.oidf.base.event.EntityConfigurationSigningFailedEvent;
 import se.swedenconnect.oidf.base.event.EntityConfigurationTrustMarkFailedEvent;
 import se.swedenconnect.oidf.base.event.FederationEvent;
@@ -101,7 +102,7 @@ class EntityConfigurationProviderTest {
   void setUp() throws Exception {
     this.listeners.add(EntityConfigurationListener.class, new EntityConfigurationListener() {
       @Override
-      public void onEntityConfigurationSigned(final @NonNull EntityConfigurationSignedEvent event) {
+      public void onEntityConfigurationIssued(final @NonNull EntityConfigurationIssuedEvent event) {
         EntityConfigurationProviderTest.this.events.add(event);
       }
 
@@ -302,6 +303,7 @@ class EntityConfigurationProviderTest {
           assertThat(event.getIssuer()).isEqualTo(TMI);
           assertThat(event.getTrustMarkType()).isEqualTo(TYPE);
           assertThat(event.getError().type()).isEqualTo(FetchError.Type.CONNECTION_ERROR);
+          assertThat(event.getErrorCode()).isEqualTo(ErrorCodes.FETCH_CONNECTION_ERROR);
         });
 
     this.clock.advance(Duration.ofMinutes(9));
@@ -312,6 +314,9 @@ class EntityConfigurationProviderTest {
     final EntityConfigurationJwt second = provider.get();
     assertThat(second.getTrustMarks()).hasSize(1);
     assertThat(this.signedEvents().getLast().getReasons()).containsExactly(Reason.TRUST_MARKS_CHANGED);
+    assertThat(this.signedEvents().getLast().getEntityConfiguration()).isSameAs(second);
+    assertThat(this.signedEvents().getLast().getEntityId()).isEqualTo(RP);
+    assertThat(this.signedEvents().getLast().getExpirationTime()).isEqualTo(second.getExpirationTime());
   }
 
   @Test
@@ -332,6 +337,7 @@ class EntityConfigurationProviderTest {
           final EntityConfigurationTrustMarkFailedEvent event = (EntityConfigurationTrustMarkFailedEvent) e;
           assertThat(event.isKept()).isTrue();
           assertThat(event.getError().type()).isEqualTo(FetchError.Type.INVALID_RESPONSE);
+          assertThat(event.getErrorCode()).isEqualTo(ErrorCodes.INVALID_TRUST_MARK);
         });
 
     this.clock.advance(Duration.ofHours(9));
@@ -350,6 +356,7 @@ class EntityConfigurationProviderTest {
           assertThat(e.isLastServed()).isFalse();
           assertThat(e.getEntityId()).isEqualTo(RP);
           assertThat(e.getError()).isNotEmpty();
+          assertThat(e.getErrorCode()).isEqualTo(ErrorCodes.SIGNING_FAILED);
         });
     provider.refresh();
     assertThat(this.events).hasSize(2);
@@ -524,10 +531,10 @@ class EntityConfigurationProviderTest {
         Map.of(EntityType.FEDERATION_ENTITY, Map.of("organization_name", "RP")), null, null, null, null);
   }
 
-  private List<EntityConfigurationSignedEvent> signedEvents() {
+  private List<EntityConfigurationIssuedEvent> signedEvents() {
     return this.events.stream()
-        .filter(EntityConfigurationSignedEvent.class::isInstance)
-        .map(EntityConfigurationSignedEvent.class::cast)
+        .filter(EntityConfigurationIssuedEvent.class::isInstance)
+        .map(EntityConfigurationIssuedEvent.class::cast)
         .toList();
   }
 

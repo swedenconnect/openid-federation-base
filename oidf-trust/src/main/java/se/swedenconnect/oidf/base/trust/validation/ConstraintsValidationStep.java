@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.trust.validation;
 
 import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.trust.TrustChain;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 
 /**
  * Checks the {@code max_path_length}, {@code naming_constraints} and {@code registration_policy} constraints of the
@@ -39,7 +40,8 @@ public class ConstraintsValidationStep implements TrustChainValidationStep {
       throws TrustChainValidationException {
     final String broken = ConstraintsCheck.check(chain);
     if (broken != null) {
-      throw new TrustChainValidationException("Constraint not satisfied: " + broken);
+      throw new TrustChainValidationException(TrustErrorCodes.INVALID_TRUST_CHAIN,
+          "Constraint not satisfied: " + broken);
     }
   }
 

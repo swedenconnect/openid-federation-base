@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.oidf.base.FederationStatementSigner;
@@ -32,8 +33,8 @@ import se.swedenconnect.oidf.base.builder.EntityConfigurationBuilder;
 import se.swedenconnect.oidf.base.client.FederationClient;
 import se.swedenconnect.oidf.base.client.TrustMarkFetcher;
 import se.swedenconnect.oidf.base.event.EntityConfigurationListener;
-import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent.Reason;
-import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent;
+import se.swedenconnect.oidf.base.event.EntityConfigurationIssuedEvent.Reason;
+import se.swedenconnect.oidf.base.event.EntityConfigurationIssuedEvent;
 import se.swedenconnect.oidf.base.event.EntityConfigurationSigningFailedEvent;
 import se.swedenconnect.oidf.base.event.EntityConfigurationTrustMarkFailedEvent;
 import se.swedenconnect.oidf.base.event.FederationListeners;
@@ -406,7 +407,7 @@ public class EntityConfigurationProvider {
       }
       this.listeners.publish(EntityConfigurationListener.class,
           () -> new EntityConfigurationSigningFailedEvent(now, this.entityId, String.valueOf(e.getMessage()),
-              lastServed),
+              ErrorCodes.of(e), lastServed),
           EntityConfigurationListener::onEntityConfigurationSigningFailed);
       this.signingError = e instanceof final FederationSigningException fse
           ? fse
@@ -425,8 +426,8 @@ public class EntityConfigurationProvider {
     log.info("Signed the Entity Configuration of {}, valid until {} ({})", this.entityId, jwt.getExpirationTime(),
         reasons);
     this.listeners.publish(EntityConfigurationListener.class,
-        () -> new EntityConfigurationSignedEvent(now, this.entityId, iat, jwt.getExpirationTime(), reasons),
-        EntityConfigurationListener::onEntityConfigurationSigned);
+        () -> new EntityConfigurationIssuedEvent(now, jwt, reasons),
+        EntityConfigurationListener::onEntityConfigurationIssued);
   }
 
   /**
@@ -523,6 +524,7 @@ public class EntityConfigurationProvider {
     final EntityConfigurationTrustMark entry = state.entry;
     log.debug("Fetching the trust mark {} from {} for {}", entry.trustMarkType(), entry.issuer(), this.entityId);
     final FetchError error;
+    final String errorCode;
     try {
       final TrustMarkJwt trustMark = Objects.requireNonNull(this.trustMarkFetcher)
           .fetch(entry.issuer(), entry.trustMarkType(), this.entityId);
@@ -537,9 +539,11 @@ public class EntityConfigurationProvider {
     }
     catch (final FederationFetchException e) {
       error = e.getError();
+      errorCode = e.getErrorCode();
     }
     catch (final FederationValidationException e) {
       error = FetchError.invalidResponse(e.getMessage());
+      errorCode = e.getErrorCode();
     }
     state.nextFetch = now.plus(this.trustMarkRetryInterval);
     state.lastFailure = error;
@@ -555,7 +559,7 @@ public class EntityConfigurationProvider {
     }
     this.listeners.publish(EntityConfigurationListener.class,
         () -> new EntityConfigurationTrustMarkFailedEvent(now, this.entityId, entry.issuer(),
-            entry.trustMarkType(), error, kept),
+            entry.trustMarkType(), error, errorCode, kept),
         EntityConfigurationListener::onEntityConfigurationTrustMarkFailed);
   }
 

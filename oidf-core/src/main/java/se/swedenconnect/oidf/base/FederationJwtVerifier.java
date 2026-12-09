@@ -107,7 +107,8 @@ public class FederationJwtVerifier {
   public void verifySignedJwks(final @NonNull SignedJwksJwt signedJwks, final @NonNull EntityID entityId,
       final @NonNull JWKSet entityKeys) throws FederationValidationException {
     if (!entityId.equals(signedJwks.getSubject())) {
-      throw new FederationValidationException("Signed JWK Set sub %s is not the expected entity %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_JWKS,
+          "Signed JWK Set sub %s is not the expected entity %s"
           .formatted(signedJwks.getSubject(), entityId));
     }
     this.verify(signedJwks, entityKeys);
@@ -130,7 +131,7 @@ public class FederationJwtVerifier {
   public static void checkKeyUse(final @NonNull JWKSet keys) throws FederationValidationException {
     final boolean encryption = keys.getKeys().stream().anyMatch(k -> KeyUse.ENCRYPTION.equals(k.getKeyUse()));
     if (encryption && keys.getKeys().stream().anyMatch(k -> k.getKeyUse() == null)) {
-      throw new FederationValidationException(
+      throw new FederationValidationException(ErrorCodes.INVALID_JWKS,
           "The JWK Set has encryption keys and keys without use; every key must then have use");
     }
   }
@@ -158,11 +159,13 @@ public class FederationJwtVerifier {
       final @NonNull EntityID issuer, final @NonNull JWKSet issuerKeys, final @Nullable TrustMarkOwner owner)
       throws FederationValidationException {
     if (!issuer.equals(trustMark.getIssuer())) {
-      throw new FederationValidationException("Trust mark iss %s is not the expected issuer %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Trust mark iss %s is not the expected issuer %s"
           .formatted(trustMark.getIssuer(), issuer));
     }
     if (!subject.equals(trustMark.getSubject())) {
-      throw new FederationValidationException("Trust mark sub %s is not the expected subject %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Trust mark sub %s is not the expected subject %s"
           .formatted(trustMark.getSubject(), subject));
     }
     this.verify(trustMark, issuerKeys);
@@ -170,25 +173,28 @@ public class FederationJwtVerifier {
     final TrustMarkDelegationJwt delegation = trustMark.getDelegation();
     if (delegation == null) {
       if (owner != null) {
-        throw new FederationValidationException(
+        throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
             "Trust mark of type %s has an owner but no delegation".formatted(trustMark.getTrustMarkType()));
       }
       return;
     }
     if (owner == null) {
-      throw new FederationValidationException(
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
           "Trust mark of type %s has a delegation, but no owner is known".formatted(trustMark.getTrustMarkType()));
     }
     if (!owner.subject().equals(delegation.getIssuer())) {
-      throw new FederationValidationException("Delegation iss %s is not the trust mark owner %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Delegation iss %s is not the trust mark owner %s"
           .formatted(delegation.getIssuer(), owner.subject()));
     }
     if (!trustMark.getIssuer().equals(delegation.getSubject())) {
-      throw new FederationValidationException("Delegation sub %s is not the trust mark issuer %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Delegation sub %s is not the trust mark issuer %s"
           .formatted(delegation.getSubject(), trustMark.getIssuer()));
     }
     if (!trustMark.getTrustMarkType().equals(delegation.getTrustMarkType())) {
-      throw new FederationValidationException("Delegation trust_mark_type %s is not the trust mark's %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Delegation trust_mark_type %s is not the trust mark's %s"
           .formatted(delegation.getTrustMarkType(), trustMark.getTrustMarkType()));
     }
     this.verify(delegation, owner.jwks());
@@ -206,19 +212,21 @@ public class FederationJwtVerifier {
     final String kid = jwt.getHeader().getKeyID();
     final JWK key = keys.getKeyByKeyId(kid);
     if (key == null) {
-      throw new FederationValidationException("No key with kid %s".formatted(kid));
+      throw new FederationValidationException(ErrorCodes.INVALID_SIGNATURE, "No key with kid %s".formatted(kid));
     }
     if (!(key instanceof final AsymmetricJWK asymmetricKey)) {
-      throw new FederationValidationException("The key with kid %s is not an asymmetric key".formatted(kid));
+      throw new FederationValidationException(ErrorCodes.INVALID_SIGNATURE,
+          "The key with kid %s is not an asymmetric key".formatted(kid));
     }
     try {
       final JWSVerifier verifier = VERIFIER_FACTORY.createJWSVerifier(jwt.getHeader(), asymmetricKey.toPublicKey());
       if (!jwt.verify(verifier)) {
-        throw new FederationValidationException("Invalid signature (kid %s)".formatted(kid));
+        throw new FederationValidationException(ErrorCodes.INVALID_SIGNATURE,
+            "Invalid signature (kid %s)".formatted(kid));
       }
     }
     catch (final JOSEException e) {
-      throw new FederationValidationException(
+      throw new FederationValidationException(ErrorCodes.INVALID_SIGNATURE,
           "The signature cannot be verified with the key with kid %s: %s".formatted(kid, e.getMessage()), e);
     }
   }
@@ -233,10 +241,11 @@ public class FederationJwtVerifier {
   private void verifyTime(final @Nullable Instant issueTime, final @Nullable Instant expirationTime)
       throws FederationValidationException {
     if (issueTime != null && this.clockSettings.isInFuture(issueTime)) {
-      throw new FederationValidationException("Issued in the future (iat %s)".formatted(issueTime));
+      throw new FederationValidationException(ErrorCodes.INVALID_TIME,
+          "Issued in the future (iat %s)".formatted(issueTime));
     }
     if (expirationTime != null && this.clockSettings.isExpired(expirationTime)) {
-      throw new FederationValidationException("Expired (exp %s)".formatted(expirationTime));
+      throw new FederationValidationException(ErrorCodes.INVALID_TIME, "Expired (exp %s)".formatted(expirationTime));
     }
   }
 

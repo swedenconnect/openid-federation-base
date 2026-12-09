@@ -37,6 +37,9 @@ public class EntityConfigurationSigningFailedEvent extends FederationEvent {
   /** What went wrong. */
   private final String error;
 
+  /** The error code. */
+  private final String errorCode;
+
   /** Whether the last signed Entity Configuration is still served. */
   private final boolean lastServed;
 
@@ -46,14 +49,16 @@ public class EntityConfigurationSigningFailedEvent extends FederationEvent {
    * @param time when the signing failed
    * @param entityId the entity
    * @param error what went wrong
+   * @param errorCode the error code of the failure, see {@link se.swedenconnect.oidf.base.ErrorCodes}
    * @param lastServed whether the last signed Entity Configuration is still served, which it is while it is valid;
    *     otherwise the endpoint answers with status 500
    */
   public EntityConfigurationSigningFailedEvent(final @NonNull Instant time, final @NonNull EntityID entityId,
-      final @NonNull String error, final boolean lastServed) {
+      final @NonNull String error, final @NonNull String errorCode, final boolean lastServed) {
     super(time);
     this.entityId = Objects.requireNonNull(entityId, "entityId must not be null");
     this.error = Objects.requireNonNull(error, "error must not be null");
+    this.errorCode = Objects.requireNonNull(errorCode, "errorCode must not be null");
     this.lastServed = lastServed;
   }
 
@@ -79,6 +84,15 @@ public class EntityConfigurationSigningFailedEvent extends FederationEvent {
    */
   public @NonNull String getError() {
     return this.error;
+  }
+
+  /**
+   * Gets the error code of the failure, see {@link se.swedenconnect.oidf.base.ErrorCodes}.
+   *
+   * @return the error code
+   */
+  public @NonNull String getErrorCode() {
+    return this.errorCode;
   }
 
   /**

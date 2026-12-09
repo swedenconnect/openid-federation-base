@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.trust.event;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.trust.peer.PeerRecord;
 
 import java.time.Instant;
@@ -62,6 +63,17 @@ public class PeerInvalidEvent extends PeerEvent {
    */
   public @NonNull String getReason() {
     return this.reason;
+  }
+
+  /**
+   * Gets the error code of why the peer is invalid: the code of the record, or
+   * {@link se.swedenconnect.oidf.base.ErrorCodes#GENERAL} if it has none, for example when the application's validator
+   * rejected the peer.
+   *
+   * @return the error code
+   */
+  public @NonNull String getErrorCode() {
+    return Objects.requireNonNullElse(this.getRecord().getErrorCode(), ErrorCodes.GENERAL);
   }
 
 }

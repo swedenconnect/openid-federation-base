@@ -69,6 +69,7 @@ public class PeerRecordSerializer {
   private static final String EXPIRATION_TIME = "expiration_time";
   private static final String REMOVAL_TIME = "removal_time";
   private static final String REASON = "reason";
+  private static final String ERROR_CODE = "error_code";
   private static final String RECHECK_TIME = "recheck_time";
   private static final String RETAINED_SINCE = "retained_since";
   private static final String DATA = "data";
@@ -154,6 +155,9 @@ public class PeerRecordSerializer {
     if (peer.getReason() != null) {
       json.put(REASON, peer.getReason());
     }
+    if (peer.getErrorCode() != null) {
+      json.put(ERROR_CODE, peer.getErrorCode());
+    }
     putTime(json, RECHECK_TIME, peer.getRecheckTime());
     putTime(json, RETAINED_SINCE, peer.getRetainedSince());
     final PeerData data = peer.getData();
@@ -204,7 +208,9 @@ public class PeerRecordSerializer {
           assigned != null ? new LinkedHashSet<>(assigned) : Set.of(),
           resolved != null ? resolvedFromJson(resolved) : null,
           trustMarksFromJson(json), missing, time(json, RESOLVED_AT), time(json, EXPIRATION_TIME),
-          time(json, REMOVAL_TIME), JSONObjectUtils.getString(json, REASON), time(json, RECHECK_TIME),
+          time(json, REMOVAL_TIME), JSONObjectUtils.getString(json, REASON), JSONObjectUtils.getString(json,
+          ERROR_CODE),
+          time(json, RECHECK_TIME),
           time(json, RETAINED_SINCE), data);
     }
     catch (final IllegalArgumentException e) {

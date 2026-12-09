@@ -19,13 +19,15 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.LibraryVersion;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 
 import java.io.Serial;
 
 /**
  * Exception for a trust chain whose metadata cannot be resolved: a constraint is not satisfied, a metadata policy
  * cannot be parsed or combined, or the metadata does not comply with the policy. The trust chain is then not valid
- * (OpenID Federation 1.0, Sections 6.1.4 and 6.2).
+ * (OpenID Federation 1.0, Sections 6.1.4 and 6.2). Its error code is
+ * {@link TrustErrorCodes#METADATA_RESOLUTION_FAILED}.
  *
  * @author Martin Lindström
  */
@@ -40,7 +42,7 @@ public class MetadataResolutionException extends FederationValidationException {
    * @param message the error message
    */
   public MetadataResolutionException(final @NonNull String message) {
-    super(message);
+    super(TrustErrorCodes.METADATA_RESOLUTION_FAILED, message);
   }
 
   /**
@@ -50,7 +52,7 @@ public class MetadataResolutionException extends FederationValidationException {
    * @param cause the cause
    */
   public MetadataResolutionException(final @NonNull String message, final @Nullable Throwable cause) {
-    super(message, cause);
+    super(TrustErrorCodes.METADATA_RESOLUTION_FAILED, message, cause);
   }
 
 }

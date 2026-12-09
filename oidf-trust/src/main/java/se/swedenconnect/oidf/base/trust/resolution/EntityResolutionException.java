@@ -47,26 +47,30 @@ public class EntityResolutionException extends FederationException {
   /**
    * Constructor.
    *
+   * @param errorCode the error code
    * @param message the message
    * @param pathFailures the paths that were given up while building trust chains
    * @param metadataFailures why the metadata of the valid chains could not be resolved
    */
-  public EntityResolutionException(final @NonNull String message, final @NonNull List<PathFailure> pathFailures,
+  public EntityResolutionException(final @NonNull String errorCode, final @NonNull String message,
+      final @NonNull List<PathFailure> pathFailures,
       final @NonNull List<MetadataResolutionException> metadataFailures) {
-    this(message, pathFailures, metadataFailures, false);
+    this(errorCode, message, pathFailures, metadataFailures, false);
   }
 
   /**
    * Constructor.
    *
+   * @param errorCode the error code
    * @param message the message
    * @param pathFailures the paths that were given up while building trust chains
    * @param metadataFailures why the metadata of the valid chains could not be resolved
    * @param requestLimitReached whether the chain build stopped because the request limit was reached
    */
-  public EntityResolutionException(final @NonNull String message, final @NonNull List<PathFailure> pathFailures,
-      final @NonNull List<MetadataResolutionException> metadataFailures, final boolean requestLimitReached) {
-    super(message);
+  public EntityResolutionException(final @NonNull String errorCode, final @NonNull String message,
+      final @NonNull List<PathFailure> pathFailures, final @NonNull List<MetadataResolutionException> metadataFailures,
+      final boolean requestLimitReached) {
+    super(errorCode, message);
     this.pathFailures = List.copyOf(Objects.requireNonNull(pathFailures, "pathFailures must not be null"));
     this.metadataFailures = List.copyOf(Objects.requireNonNull(metadataFailures, "metadataFailures must not be null"));
     this.requestLimitReached = requestLimitReached;

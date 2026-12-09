@@ -85,7 +85,7 @@ class TrustEventsTest {
     final TrustChain chain = this.chain(federation);
     final List<TrustChainValidationStep> steps = new ArrayList<>(TrustChainValidator.defaultSteps());
     steps.add((c, context) -> {
-      throw new TrustChainValidationException("profile");
+      throw new TrustChainValidationException(TrustErrorCodes.INVALID_TRUST_CHAIN, "profile");
     });
     final TrustChainValidator validator = new TrustChainValidator(TrustChainValidator.defaultSteps(),
         this.recorder.listeners(), CLOCK);
@@ -247,6 +247,10 @@ class TrustEventsTest {
     assertThat(this.recorder.of(ResolveResponseRejectedEvent.class)).extracting(ResolveResponseRejectedEvent::getReason)
         .containsExactly(ResolveResponseRejectedEvent.Reason.ISSUER, ResolveResponseRejectedEvent.Reason.SUBJECT,
             ResolveResponseRejectedEvent.Reason.UNKNOWN_KEY);
+    assertThat(this.recorder.of(ResolveResponseRejectedEvent.class))
+        .extracting(ResolveResponseRejectedEvent::getErrorCode)
+        .containsExactly(TrustErrorCodes.INVALID_RESOLVE_RESPONSE, TrustErrorCodes.INVALID_RESOLVE_RESPONSE,
+            TrustErrorCodes.UNKNOWN_RESOLVER_KEY);
     assertThat(this.recorder.of(ResolveResponseRejectedEvent.class).getFirst()).satisfies(e -> {
       assertThat(e.getName()).isEqualTo(ResolveResponseRejectedEvent.NAME);
       assertThat(e.getResolver()).isEqualTo(id(RESOLVER));

@@ -45,6 +45,9 @@ public class EntityConfigurationTrustMarkFailedEvent extends FederationEvent {
   /** What went wrong. */
   private final FetchError error;
 
+  /** The error code. */
+  private final String errorCode;
+
   /** Whether the current trust mark is kept. */
   private final boolean kept;
 
@@ -56,17 +59,20 @@ public class EntityConfigurationTrustMarkFailedEvent extends FederationEvent {
    * @param issuer the trust mark issuer
    * @param trustMarkType the trust mark type
    * @param error what went wrong; a trust mark that failed the checks is an invalid response
+   * @param errorCode the error code of the failure, see {@link se.swedenconnect.oidf.base.ErrorCodes}; for a trust mark
+   *     that failed the checks, the code of the check
    * @param kept whether the current trust mark is kept, which it is while it is valid; otherwise the trust mark is
    *     left out of the Entity Configuration
    */
   public EntityConfigurationTrustMarkFailedEvent(final @NonNull Instant time, final @NonNull EntityID entityId,
       final @NonNull EntityID issuer, final @NonNull String trustMarkType, final @NonNull FetchError error,
-      final boolean kept) {
+      final @NonNull String errorCode, final boolean kept) {
     super(time);
     this.entityId = Objects.requireNonNull(entityId, "entityId must not be null");
     this.issuer = Objects.requireNonNull(issuer, "issuer must not be null");
     this.trustMarkType = Objects.requireNonNull(trustMarkType, "trustMarkType must not be null");
     this.error = Objects.requireNonNull(error, "error must not be null");
+    this.errorCode = Objects.requireNonNull(errorCode, "errorCode must not be null");
     this.kept = kept;
   }
 
@@ -110,6 +116,15 @@ public class EntityConfigurationTrustMarkFailedEvent extends FederationEvent {
    */
   public @NonNull FetchError getError() {
     return this.error;
+  }
+
+  /**
+   * Gets the error code of the failure, see {@link se.swedenconnect.oidf.base.ErrorCodes}.
+   *
+   * @return the error code
+   */
+  public @NonNull String getErrorCode() {
+    return this.errorCode;
   }
 
   /**

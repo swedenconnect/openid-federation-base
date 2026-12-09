@@ -34,20 +34,23 @@ public class FederationValidationException extends FederationException {
   /**
    * Constructor.
    *
+   * @param errorCode the error code
    * @param message the error message
    */
-  public FederationValidationException(final @NonNull String message) {
-    super(message);
+  public FederationValidationException(final @NonNull String errorCode, final @NonNull String message) {
+    super(errorCode, message);
   }
 
   /**
    * Constructor.
    *
+   * @param errorCode the error code
    * @param message the error message
    * @param cause the cause
    */
-  public FederationValidationException(final @NonNull String message, final @Nullable Throwable cause) {
-    super(message, cause);
+  public FederationValidationException(final @NonNull String errorCode, final @NonNull String message,
+      final @Nullable Throwable cause) {
+    super(errorCode, message, cause);
   }
 
 }

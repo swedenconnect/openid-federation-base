@@ -22,7 +22,8 @@ import java.io.Serial;
 import java.util.Objects;
 
 /**
- * Exception for a failed fetch of federation data. The reason is given by a {@link FetchError}.
+ * Exception for a failed fetch of federation data. The reason is given by a {@link FetchError}, and the error code is
+ * that of its type.
  *
  * @author Martin Lindström
  */
@@ -50,7 +51,7 @@ public class FederationFetchException extends FederationException {
    * @param cause the cause
    */
   public FederationFetchException(final @NonNull FetchError error, final @Nullable Throwable cause) {
-    super(Objects.requireNonNull(error, "error must not be null").toString(), cause);
+    super(Objects.requireNonNull(error, "error must not be null").type().getErrorCode(), error.toString(), cause);
     this.error = error;
   }
 

@@ -30,7 +30,7 @@ public interface EntityConfigurationListener extends FederationListener {
    *
    * @param event the event
    */
-  default void onEntityConfigurationSigned(final @NonNull EntityConfigurationSignedEvent event) {
+  default void onEntityConfigurationIssued(final @NonNull EntityConfigurationIssuedEvent event) {
   }
 
   /**

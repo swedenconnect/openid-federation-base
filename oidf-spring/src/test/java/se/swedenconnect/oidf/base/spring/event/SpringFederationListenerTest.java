@@ -23,12 +23,13 @@ import org.springframework.context.event.EventListener;
 import se.swedenconnect.oidf.base.client.FederationEndpoint;
 import se.swedenconnect.oidf.base.event.CacheStoreFullEvent;
 import se.swedenconnect.oidf.base.event.CacheStoreListener;
+import se.swedenconnect.oidf.base.event.EntityConfigurationIssuedEvent;
 import se.swedenconnect.oidf.base.event.EntityConfigurationListener;
-import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent;
 import se.swedenconnect.oidf.base.event.FederationClientListener;
 import se.swedenconnect.oidf.base.event.FederationEvent;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.event.FederationServiceCallEvent;
+import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.trust.event.PeerAddedEvent;
 import se.swedenconnect.oidf.base.trust.event.PeerEvent;
 import se.swedenconnect.oidf.base.trust.event.PeerRegistryListener;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * Test cases for {@link SpringFederationListener} and {@link FederationApplicationEvent}.
@@ -72,14 +74,14 @@ class SpringFederationListenerTest {
           PeerRecord.valid(RP, "static", ResolvedMetadata.of(Map.of()), Set.of(), null));
       listeners.publish(PeerRegistryListener.class, () -> added, PeerRegistryListener::onPeerAdded);
       listeners.publish(EntityConfigurationListener.class,
-          () -> new EntityConfigurationSignedEvent(NOW, RP, NOW, NOW.plus(Duration.ofDays(1)),
-              Set.of(EntityConfigurationSignedEvent.Reason.FIRST_SIGNING)),
-          EntityConfigurationListener::onEntityConfigurationSigned);
+          () -> new EntityConfigurationIssuedEvent(NOW, mock(EntityConfigurationJwt.class),
+              Set.of(EntityConfigurationIssuedEvent.Reason.FIRST_SIGNING)),
+          EntityConfigurationListener::onEntityConfigurationIssued);
 
       assertThat(receiver.calls).containsExactly(call);
       assertThat(receiver.peerEvents).containsExactly(added);
       assertThat(receiver.all).extracting(FederationEvent::getName).containsExactly(FederationServiceCallEvent.NAME,
-          CacheStoreFullEvent.NAME, PeerAddedEvent.NAME, EntityConfigurationSignedEvent.NAME);
+          CacheStoreFullEvent.NAME, PeerAddedEvent.NAME, EntityConfigurationIssuedEvent.NAME);
     }
   }
 

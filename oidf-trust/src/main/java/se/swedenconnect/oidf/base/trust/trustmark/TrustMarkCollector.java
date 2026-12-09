@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
@@ -42,6 +43,7 @@ import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildResult;
 import se.swedenconnect.oidf.base.trust.TrustChainBuilder;
 import se.swedenconnect.oidf.base.trust.TrustChainException;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
 import se.swedenconnect.oidf.base.trust.event.NoTrustMarkIssuerEvent;
 import se.swedenconnect.oidf.base.trust.event.TrustMarkCallFailedEvent;
@@ -211,7 +213,8 @@ public class TrustMarkCollector {
       try {
         trustMark = TrustMarkJwt.parse(entry.trustMark().serialize());
         if (!entry.trustMarkType().equals(trustMark.getTrustMarkType())) {
-          throw new FederationValidationException("The trust_marks entry has type %s, the trust mark %s"
+          throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+              "The trust_marks entry has type %s, the trust mark %s"
               .formatted(entry.trustMarkType(), trustMark.getTrustMarkType()));
         }
         final IssuerTrust issuer = this.issuerTrust(trustMark.getIssuer(), chain, entityTrust, issuers);
@@ -386,7 +389,8 @@ public class TrustMarkCollector {
     }
     try {
       if (!type.equals(trustMark.getTrustMarkType()) || !issuer.equals(trustMark.getIssuer())) {
-        throw new FederationValidationException("The trust mark endpoint of %s returned a trust mark of type %s from %s"
+        throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+            "The trust mark endpoint of %s returned a trust mark of type %s from %s"
             .formatted(issuer, trustMark.getTrustMarkType(), trustMark.getIssuer()));
       }
       this.verify(trustMark, chain, trust, !named);
@@ -626,11 +630,13 @@ public class TrustMarkCollector {
       throw e;
     }
     if (!trustMark.getIssuer().equals(response.getIssuer())) {
-      throw new FederationValidationException("The status response is issued by %s, not by the trust mark issuer %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "The status response is issued by %s, not by the trust mark issuer %s"
           .formatted(response.getIssuer(), trustMark.getIssuer()));
     }
     if (!trustMark.serialize().equals(response.getTrustMark().serialize())) {
-      throw new FederationValidationException("The status response is about another trust mark");
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "The status response is about another trust mark");
     }
     this.verifier.verify(response, issuerConfiguration.getJwks());
     return response;
@@ -685,7 +691,7 @@ public class TrustMarkCollector {
   }
 
   /**
-   * A trust mark that is not accepted, with the reason for the event.
+   * A trust mark that is not accepted, with the reason for the event. The error code follows from the reason.
    */
   private static final class Rejection extends FederationValidationException {
 
@@ -705,7 +711,13 @@ public class TrustMarkCollector {
      */
     Rejection(final TrustMarkRejectedEvent.@NonNull Reason reason, final @NonNull String message,
         final @Nullable Throwable cause) {
-      super(message, cause);
+      super(switch (reason) {
+        case ISSUER_NOT_TRUSTED -> TrustErrorCodes.TRUST_MARK_ISSUER_NOT_TRUSTED;
+        case ISSUER_NOT_ACCEPTED -> TrustErrorCodes.TRUST_MARK_ISSUER_NOT_ACCEPTED;
+        case NOT_ACTIVE -> TrustErrorCodes.TRUST_MARK_NOT_ACTIVE;
+        case STATUS_UNAVAILABLE -> TrustErrorCodes.TRUST_MARK_STATUS_UNAVAILABLE;
+        case INVALID -> ErrorCodes.INVALID_TRUST_MARK;
+      }, message, cause);
       this.reason = reason;
     }
   }

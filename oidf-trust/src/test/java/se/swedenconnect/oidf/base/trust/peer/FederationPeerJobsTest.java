@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.EventRecorder;
 import se.swedenconnect.oidf.base.trust.TestFederation;
@@ -325,6 +326,7 @@ class FederationPeerJobsTest {
     assertThat(events.of(PeerEvent.class)).extracting(PeerEvent::getName).containsExactly(PeerInvalidEvent.NAME,
         PeerValidAgainEvent.NAME, PeerRetainedEvent.NAME, PeerRemovedEvent.NAME);
     assertThat(events.of(PeerInvalidEvent.class).getFirst().getReason()).isEqualTo("Not yet");
+    assertThat(events.of(PeerInvalidEvent.class).getFirst().getErrorCode()).isEqualTo(ErrorCodes.GENERAL);
     assertThat(events.of(PeerRemovedEvent.class)).singleElement().satisfies(e -> {
       assertThat(e.getReason()).isEqualTo("Expired");
       assertThat(e.getRecord().isRetained()).isTrue();

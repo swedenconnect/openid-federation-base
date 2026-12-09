@@ -25,6 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.model.AbstractFederationJwt;
@@ -203,7 +204,7 @@ public class FederationFetchCache<T> {
         return JWKSet.parse(value);
       }
       catch (final ParseException e) {
-        throw new FederationValidationException("Not a JWK Set: " + e.getMessage(), e);
+        throw new FederationValidationException(ErrorCodes.INVALID_JWKS, "Not a JWK Set: " + e.getMessage(), e);
       }
     }, jwkSet -> jwkSet.toString(true), clockSettings);
   }
@@ -363,7 +364,7 @@ public class FederationFetchCache<T> {
       return Collections.unmodifiableMap(com.nimbusds.oauth2.sdk.util.JSONObjectUtils.parse(value));
     }
     catch (final com.nimbusds.oauth2.sdk.ParseException e) {
-      throw new FederationValidationException("Not a JSON object: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JSON, "Not a JSON object: " + e.getMessage(), e);
     }
   }
 

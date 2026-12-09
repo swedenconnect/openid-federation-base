@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.keys.EntityJwks;
 import se.swedenconnect.oidf.base.keys.JwksRepresentation;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
@@ -419,6 +420,7 @@ class FederationPeerSourceTest {
     final PeerRecord invalid = TestPeers.nonNull(registry.get(id(LEAF)));
     assertThat(invalid.getState()).isEqualTo(PeerState.INVALID);
     assertThat(invalid.getReason()).contains("keys could not be obtained");
+    assertThat(invalid.getErrorCode()).isEqualTo(ErrorCodes.FETCH_CONNECTION_ERROR);
     assertThat(invalid.getKeys()).isNull();
     assertThat(invalid.getRecheckTime()).isEqualTo(NOW.plus(FederationPeerSettings.DEFAULT_RETRY_DELAY));
 
@@ -496,7 +498,7 @@ class FederationPeerSourceTest {
         throws PeerResolutionException {
       this.calls.add(trustAnchor.getValue());
       if (this.failing.contains(trustAnchor.getValue())) {
-        throw new PeerResolutionException("Down", null);
+        throw new PeerResolutionException(ErrorCodes.FETCH_CONNECTION_ERROR, "Down", null);
       }
       return this.answers.get(trustAnchor.getValue());
     }

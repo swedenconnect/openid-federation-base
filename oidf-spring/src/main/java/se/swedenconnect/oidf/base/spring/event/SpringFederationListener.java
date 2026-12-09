@@ -21,7 +21,7 @@ import se.swedenconnect.oidf.base.event.CacheEntryUnreadableEvent;
 import se.swedenconnect.oidf.base.event.CacheStoreFullEvent;
 import se.swedenconnect.oidf.base.event.CacheStoreListener;
 import se.swedenconnect.oidf.base.event.EntityConfigurationListener;
-import se.swedenconnect.oidf.base.event.EntityConfigurationSignedEvent;
+import se.swedenconnect.oidf.base.event.EntityConfigurationIssuedEvent;
 import se.swedenconnect.oidf.base.event.EntityConfigurationSigningFailedEvent;
 import se.swedenconnect.oidf.base.event.EntityConfigurationTrustMarkFailedEvent;
 import se.swedenconnect.oidf.base.event.EntityKeysChangedEvent;
@@ -99,7 +99,7 @@ public class SpringFederationListener implements FederationClientListener, Cache
 
   /** {@inheritDoc} */
   @Override
-  public void onEntityConfigurationSigned(final @NonNull EntityConfigurationSignedEvent event) {
+  public void onEntityConfigurationIssued(final @NonNull EntityConfigurationIssuedEvent event) {
     this.publish(event);
   }
 

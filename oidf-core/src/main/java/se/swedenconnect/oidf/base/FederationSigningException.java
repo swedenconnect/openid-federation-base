@@ -22,7 +22,7 @@ import java.io.Serial;
 
 /**
  * Exception for a statement that cannot be signed, for example because no signing key is available or the signing
- * itself fails.
+ * itself fails. Its error code is {@link ErrorCodes#SIGNING_FAILED}.
  *
  * @author Martin Lindström
  */
@@ -37,7 +37,7 @@ public class FederationSigningException extends FederationException {
    * @param message the error message
    */
   public FederationSigningException(final @NonNull String message) {
-    super(message);
+    super(ErrorCodes.SIGNING_FAILED, message);
   }
 
   /**
@@ -47,7 +47,7 @@ public class FederationSigningException extends FederationException {
    * @param cause the cause
    */
   public FederationSigningException(final @NonNull String message, final @Nullable Throwable cause) {
-    super(message, cause);
+    super(ErrorCodes.SIGNING_FAILED, message, cause);
   }
 
 }

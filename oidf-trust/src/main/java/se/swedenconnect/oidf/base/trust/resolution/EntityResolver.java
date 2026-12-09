@@ -29,10 +29,11 @@ import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildResult;
 import se.swedenconnect.oidf.base.trust.TrustChainBuilder;
 import se.swedenconnect.oidf.base.trust.TrustChainException;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.trustmark.FederationTrustMarkIssuerPolicy;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkCollector;
-import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkIssuerPolicy;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkFetchPolicy;
+import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkIssuerPolicy;
 import se.swedenconnect.oidf.base.trust.trustmark.TrustMarkStatusPolicy;
 import se.swedenconnect.oidf.base.trust.validation.TrustChainValidator;
 
@@ -189,7 +190,7 @@ public class EntityResolver {
           .withValidation(this.validator, entityTrust));
     }
     catch (final TrustChainException e) {
-      throw new EntityResolutionException("No valid trust chain for %s in '%s': %s"
+      throw new EntityResolutionException(e.getErrorCode(), "No valid trust chain for %s in '%s': %s"
           .formatted(subject, entityTrust.getName(), e.getMessage()), e.getFailures(), List.of(),
           e.isRequestLimitReached());
     }
@@ -209,7 +210,8 @@ public class EntityResolver {
         metadataFailures.add(e);
       }
     }
-    throw new EntityResolutionException("The metadata of %s cannot be resolved with any of its %d valid trust chain(s)"
+    throw new EntityResolutionException(TrustErrorCodes.METADATA_RESOLUTION_FAILED,
+        "The metadata of %s cannot be resolved with any of its %d valid trust chain(s)"
         .formatted(subject, result.getChains().size()), result.getFailures(), metadataFailures);
   }
 
