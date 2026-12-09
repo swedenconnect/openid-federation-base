@@ -39,33 +39,55 @@ public record FetchError(@NonNull Type type, @Nullable Integer httpStatus, @Null
   private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
 
   /**
-   * The kinds of fetch failures.
+   * The kinds of fetch failures, each with its error code.
    */
   public enum Type {
 
     /** The server responded with an HTTP status that is not a success. */
-    HTTP_STATUS,
+    HTTP_STATUS(ErrorCodes.FETCH_HTTP_STATUS),
 
     /** The request timed out. */
-    TIMEOUT,
+    TIMEOUT(ErrorCodes.FETCH_TIMEOUT),
 
     /** No connection could be made, or the connection failed. */
-    CONNECTION_ERROR,
+    CONNECTION_ERROR(ErrorCodes.FETCH_CONNECTION_ERROR),
 
     /** The response could not be used, for example a statement that could not be parsed or had the wrong type. */
-    INVALID_RESPONSE,
+    INVALID_RESPONSE(ErrorCodes.FETCH_INVALID_RESPONSE),
 
     /**
      * The entity publishes no usable endpoint for the request: its Entity Configuration has no such endpoint in its
      * federation entity metadata, or the value is not an {@code https} URL.
      */
-    NO_ENDPOINT,
+    NO_ENDPOINT(ErrorCodes.FETCH_NO_ENDPOINT),
 
     /**
      * The endpoint requires client authentication, and the client's authentication callback cannot give it. The
      * request is not sent.
      */
-    AUTHENTICATION_REQUIRED
+    AUTHENTICATION_REQUIRED(ErrorCodes.FETCH_AUTHENTICATION_REQUIRED);
+
+    /** The error code. */
+    private final String errorCode;
+
+    /**
+     * Constructor.
+     *
+     * @param errorCode the error code
+     */
+    Type(final @NonNull String errorCode) {
+      this.errorCode = errorCode;
+    }
+
+    /**
+     * Gets the error code of this kind of failure, see {@link ErrorCodes}. Not to be confused with the {@code error}
+     * code of an error response, which {@link FetchError#errorCode()} gives.
+     *
+     * @return the error code
+     */
+    public @NonNull String getErrorCode() {
+      return this.errorCode;
+    }
   }
 
   /**

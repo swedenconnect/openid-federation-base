@@ -300,7 +300,7 @@ The maximum path length and the maximum number of requests can be set on the res
 
 Everything is fetched through the federation client. With a caching client, a repeated resolution is made from the cached statements and status responses, without network calls, as long as they are valid.
 
-Rejected trust chains and trust marks, failed calls to trust mark issuers and builds without a valid chain are published as events to the listeners given with `listeners(...)`, see [Events](events.html).
+Rejected trust chains and trust marks, failed calls to trust mark issuers and builds without a valid chain are published as events to the listeners given with `listeners(...)`, see [Events and Audit Logging](events.html).
 
 <a name="metadata-policy"></a>
 ## 6. Metadata Policy

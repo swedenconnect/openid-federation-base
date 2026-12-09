@@ -93,6 +93,9 @@ public final class PeerRecord {
   /** Why the peer is invalid or rejected, or {@code null}. */
   private final @Nullable String reason;
 
+  /** The error code of why the peer is invalid, or {@code null}. */
+  private final @Nullable String errorCode;
+
   /** When an invalid peer is checked again, or {@code null}. */
   private final @Nullable Instant recheckTime;
 
@@ -118,6 +121,8 @@ public final class PeerRecord {
    * @param expirationTime the expiration time, or {@code null} if the peer does not expire
    * @param removalTime the time after which the record may be removed, or {@code null} if never
    * @param reason why the peer is invalid or rejected, or {@code null}
+   * @param errorCode the error code of why the peer is invalid, or {@code null} if it is not known, for example when
+   *     the application's validator rejected the peer
    * @param recheckTime when an invalid peer is checked again, or {@code null}
    * @param retainedSince when the federation stopped knowing the peer, or {@code null}
    * @param data the application's data, or {@code null}
@@ -130,7 +135,8 @@ public final class PeerRecord {
       final @NonNull List<HeldTrustMark> trustMarks,
       final @NonNull Map<String, Instant> missingTrustMarkTypes, final @Nullable Instant resolvedAt,
       final @Nullable Instant expirationTime, final @Nullable Instant removalTime, final @Nullable String reason,
-      final @Nullable Instant recheckTime, final @Nullable Instant retainedSince, final @Nullable PeerData data) {
+      final @Nullable String errorCode, final @Nullable Instant recheckTime, final @Nullable Instant retainedSince,
+      final @Nullable PeerData data) {
     this.entityId = Objects.requireNonNull(entityId, "entityId must not be null");
     this.state = Objects.requireNonNull(state, "state must not be null");
     this.source = Objects.requireNonNull(source, "source must not be null");
@@ -144,6 +150,7 @@ public final class PeerRecord {
     this.expirationTime = expirationTime;
     this.removalTime = removalTime;
     this.reason = reason;
+    this.errorCode = errorCode;
     this.recheckTime = recheckTime;
     this.retainedSince = retainedSince;
     this.data = data;
@@ -170,7 +177,7 @@ public final class PeerRecord {
       final @Nullable PeerData data) {
     return new PeerRecord(entityId, PeerState.VALID, source,
         Objects.requireNonNull(metadata, "metadata must not be null"), null, trustMarkTypes, null, List.of(),
-        Map.of(), null, null, null, null, null, null, data);
+        Map.of(), null, null, null, null, null, null, null, data);
   }
 
   /**
@@ -189,7 +196,7 @@ public final class PeerRecord {
       final @NonNull String reason, final @Nullable PeerData data) {
     return new PeerRecord(entityId, PeerState.INVALID, source,
         Objects.requireNonNull(metadata, "metadata must not be null"), null, trustMarkTypes, null, List.of(),
-        Map.of(), null, null, null, Objects.requireNonNull(reason, "reason must not be null"), null, null, data);
+        Map.of(), null, null, null, Objects.requireNonNull(reason, "reason must not be null"), null, null, null, data);
   }
 
   /**
@@ -344,6 +351,16 @@ public final class PeerRecord {
   }
 
   /**
+   * Gets the error code of why the peer is invalid, see {@link se.swedenconnect.oidf.base.ErrorCodes}.
+   *
+   * @return the error code, or {@code null} if it is not known, for example when the application's validator
+   *     rejected the peer
+   */
+  public @Nullable String getErrorCode() {
+    return this.errorCode;
+  }
+
+  /**
    * Gets when an invalid peer is checked again, earlier than at its next renewal.
    *
    * @return the time, or {@code null}
@@ -408,7 +425,8 @@ public final class PeerRecord {
   @NonNull PeerRecord withData(final @Nullable PeerData newData) {
     return new PeerRecord(this.entityId, this.state, this.source, this.metadata, this.keys,
         this.assignedTrustMarkTypes, this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt,
-        this.expirationTime, this.removalTime, this.reason, this.recheckTime, this.retainedSince, newData);
+        this.expirationTime, this.removalTime, this.reason, this.errorCode, this.recheckTime, this.retainedSince,
+        newData);
   }
 
   /**
@@ -436,7 +454,8 @@ public final class PeerRecord {
       final @NonNull Map<String, Instant> newMissing) {
     return new PeerRecord(this.entityId, this.state, this.source, this.metadata, this.keys,
         this.assignedTrustMarkTypes, this.resolvedEntity, newTrustMarks, newMissing, this.resolvedAt,
-        this.expirationTime, this.removalTime, this.reason, this.recheckTime, this.retainedSince, this.data);
+        this.expirationTime, this.removalTime, this.reason, this.errorCode, this.recheckTime, this.retainedSince,
+        this.data);
   }
 
   /**
@@ -448,7 +467,7 @@ public final class PeerRecord {
   @NonNull PeerRecord retained(final @NonNull Instant since) {
     return new PeerRecord(this.entityId, this.state, this.source, this.metadata, this.keys,
         this.assignedTrustMarkTypes, this.resolvedEntity, this.trustMarks, this.missingTrustMarkTypes, this.resolvedAt,
-        this.expirationTime, this.expirationTime, this.reason, this.recheckTime, since, this.data);
+        this.expirationTime, this.expirationTime, this.reason, this.errorCode, this.recheckTime, since, this.data);
   }
 
   /**
@@ -460,7 +479,7 @@ public final class PeerRecord {
    */
   @NonNull PeerRecord rejected(final @NonNull String rejection) {
     return new PeerRecord(this.entityId, PeerState.REJECTED, this.source, null, null, Set.of(), null, List.of(),
-        Map.of(), this.resolvedAt, null, this.removalTime, rejection, null, null, null);
+        Map.of(), this.resolvedAt, null, this.removalTime, rejection, null, null, null, null);
   }
 
   /**

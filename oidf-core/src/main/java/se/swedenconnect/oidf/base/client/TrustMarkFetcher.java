@@ -19,6 +19,7 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
@@ -84,28 +85,31 @@ public class TrustMarkFetcher {
       this.verifier.verifyEntityConfiguration(issuerConfiguration);
     }
     catch (final FederationValidationException e) {
-      throw new FederationValidationException("Entity Configuration of trust mark issuer %s is not valid: %s"
+      throw new FederationValidationException(e.getErrorCode(),
+          "Entity Configuration of trust mark issuer %s is not valid: %s"
           .formatted(issuer, e.getMessage()), e);
     }
 
     final TrustMarkJwt trustMark = this.client.trustMark(issuerConfiguration, trustMarkType, subject);
     if (!trustMarkType.equals(trustMark.getTrustMarkType())) {
-      throw new FederationValidationException("Trust mark from %s has trust_mark_type %s, expected %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Trust mark from %s has trust_mark_type %s, expected %s"
           .formatted(issuer, trustMark.getTrustMarkType(), trustMarkType));
     }
     if (!issuer.equals(trustMark.getIssuer())) {
-      throw new FederationValidationException("Trust mark of type %s from %s has iss %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK, "Trust mark of type %s from %s has iss %s"
           .formatted(trustMarkType, issuer, trustMark.getIssuer()));
     }
     if (!subject.equals(trustMark.getSubject())) {
-      throw new FederationValidationException("Trust mark of type %s from %s has sub %s, expected %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_TRUST_MARK,
+          "Trust mark of type %s from %s has sub %s, expected %s"
           .formatted(trustMarkType, issuer, trustMark.getSubject(), subject));
     }
     try {
       this.verifier.verify(trustMark, issuerConfiguration.getJwks());
     }
     catch (final FederationValidationException e) {
-      throw new FederationValidationException("Trust mark of type %s from %s is not valid: %s"
+      throw new FederationValidationException(e.getErrorCode(), "Trust mark of type %s from %s is not valid: %s"
           .formatted(trustMarkType, issuer, e.getMessage()), e);
     }
     return trustMark;

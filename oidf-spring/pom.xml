@@ -81,6 +81,12 @@
       <artifactId>spring-data-redis</artifactId>
       <optional>true</optional>
     </dependency>
+    <!-- Optional audit dependency -->
+    <dependency>
+      <groupId>se.swedenconnect.spring.audit</groupId>
+      <artifactId>audit-support</artifactId>
+      <optional>true</optional>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework</groupId>

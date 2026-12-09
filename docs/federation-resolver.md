@@ -53,7 +53,7 @@ When a response is signed with a key that is not known, the resolver may have ne
 
 `loadKeys` obtains the keys of a resolver right away, instead of at its first response, for example when the application starts. `getFoundKeys()` gives the keys found for each resolver, beyond its configured or trusted keys, with where they came from, for monitoring.
 
-Changed keys, rejected responses and failed calls to the resolver are published as events to the listeners given to the `ResolverTrustManager`, see [Events](events.html).
+Changed keys, rejected responses and failed calls to the resolver are published as events to the listeners given to the `ResolverTrustManager`, see [Events and Audit Logging](events.html).
 
 -----
 

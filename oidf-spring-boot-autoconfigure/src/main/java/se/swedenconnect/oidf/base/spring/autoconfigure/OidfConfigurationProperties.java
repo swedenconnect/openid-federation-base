@@ -21,6 +21,7 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import se.swedenconnect.oidf.base.spring.autoconfigure.actuate.HealthProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.audit.AuditProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClockProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
@@ -108,6 +109,12 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   @NestedConfigurationProperty
   private final @NonNull HealthProperties health = new HealthProperties();
+
+  /**
+   * The audit settings.
+   */
+  @NestedConfigurationProperty
+  private final @NonNull AuditProperties audit = new AuditProperties();
 
   /**
    * Checks the settings of each group, that entity and entities are not both given, that the trust contexts that the
@@ -243,6 +250,15 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   public @NonNull HealthProperties getHealth() {
     return this.health;
+  }
+
+  /**
+   * Gets the audit settings.
+   *
+   * @return the settings
+   */
+  public @NonNull AuditProperties getAudit() {
+    return this.audit;
   }
 
   /**

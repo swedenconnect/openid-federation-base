@@ -25,6 +25,7 @@ import se.swedenconnect.oidf.base.nimbus.federation.TrustChainConstraints;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TestFederation;
 import se.swedenconnect.oidf.base.trust.TrustChain;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
 
 import java.time.Clock;
@@ -200,7 +201,8 @@ class TrustChainValidatorTest {
   void customStepRunsAfterDefaultSteps() {
     final List<TrustChainValidationStep> steps = new ArrayList<>(TrustChainValidator.defaultSteps());
     steps.add((chain, context) -> {
-      throw new TrustChainValidationException("rejected by profile in " + context.getEntityTrust().getName());
+      throw new TrustChainValidationException(TrustErrorCodes.INVALID_TRUST_CHAIN,
+          "rejected by profile in " + context.getEntityTrust().getName());
     });
     final TrustChainValidator profile = new TrustChainValidator(steps, CLOCK);
     assertThatThrownBy(() -> profile.validate(this.chain(), this.trust()))

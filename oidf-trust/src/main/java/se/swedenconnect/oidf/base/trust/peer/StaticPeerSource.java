@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.client.MetadataFetcher;
 import se.swedenconnect.oidf.base.keys.EntityJwks;
@@ -294,10 +295,10 @@ public class StaticPeerSource implements PeerSource {
     entry.failed = false;
     final PeerData data = previous != null ? previous.getData() : entry.configured.getData();
     if (entry.metadataUri != null && fetchMetadata) {
-      final String metadataFailure = this.fetchMetadata(entry);
+      final Failure metadataFailure = this.fetchMetadata(entry);
       if (metadataFailure != null) {
         return this.record(entry.configured, PeerState.INVALID, Objects.requireNonNull(entry.configured.getMetadata()),
-            null, metadataFailure, data);
+            null, metadataFailure.reason(), metadataFailure.errorCode(), data);
       }
     }
     final PeerRecord configured = entry.configured;
@@ -305,7 +306,7 @@ public class StaticPeerSource implements PeerSource {
     final ResolvedMetadata configuredMetadata = Objects.requireNonNull(configured.getMetadata());
     final Map<String, Object> typeMetadata = configuredMetadata.getMetadata(this.entityType);
     EntityJwks keys = null;
-    String keyFailure = null;
+    Failure keyFailure = null;
     if (typeMetadata != null && JwksResolver.publishesKeys(typeMetadata)) {
       final Map<String, Object> keySource = this.keyMetadata(configured);
       if (previous == null && keySource != null && keySource.size() < typeMetadata.size()) {
@@ -313,7 +314,9 @@ public class StaticPeerSource implements PeerSource {
             entityId);
       }
       if (keySource == null) {
-        keyFailure = "The signed_jwks_uri cannot be verified, since a configured peer has no Federation Entity Keys";
+        keyFailure = new Failure(
+            "The signed_jwks_uri cannot be verified, since a configured peer has no Federation Entity Keys",
+            ErrorCodes.INVALID_JWKS);
       }
       else if (givenKeys != null) {
         keys = givenKeys;
@@ -332,7 +335,7 @@ public class StaticPeerSource implements PeerSource {
           }
           else {
             log.info("The keys of {} could not be obtained: {}", entityId, e.getMessage());
-            keyFailure = "The keys could not be obtained: " + e.getMessage();
+            keyFailure = new Failure("The keys could not be obtained: " + e.getMessage(), e.getErrorCode());
             entry.pending = true;
           }
         }
@@ -341,18 +344,20 @@ public class StaticPeerSource implements PeerSource {
     final ResolvedMetadata metadata =
         keys != null ? PeerKeys.withKeys(configuredMetadata, this.entityType, keys) : configuredMetadata;
     if (keyFailure != null) {
-      return this.record(configured, PeerState.INVALID, metadata, null, keyFailure, data);
+      return this.record(configured, PeerState.INVALID, metadata, null, keyFailure.reason(), keyFailure.errorCode(),
+          data);
     }
     final PeerRecord candidate =
-        this.record(configured, configured.getState(), metadata, keys, configured.getReason(), data);
+        this.record(configured, configured.getState(), metadata, keys, configured.getReason(),
+            configured.getErrorCode(), data);
     if (this.validator == null) {
       return candidate;
     }
     final PeerValidation result =
         Objects.requireNonNull(this.validator.validate(candidate, previous), "The validator returned null");
     return result.valid()
-        ? this.record(configured, PeerState.VALID, metadata, keys, null, result.data())
-        : this.record(configured, PeerState.INVALID, metadata, keys, Objects.requireNonNull(result.reason()),
+        ? this.record(configured, PeerState.VALID, metadata, keys, null, null, result.data())
+        : this.record(configured, PeerState.INVALID, metadata, keys, Objects.requireNonNull(result.reason()), null,
             result.data());
   }
 
@@ -364,11 +369,11 @@ public class StaticPeerSource implements PeerSource {
    * @param entry the entry of the peer
    * @return why the peer is invalid, or {@code null} if the entry has metadata
    */
-  private @Nullable String fetchMetadata(final @NonNull Entry entry) {
+  private @Nullable Failure fetchMetadata(final @NonNull Entry entry) {
     final EntityID entityId = entry.configured.getEntityId();
     final URI uri = Objects.requireNonNull(entry.metadataUri);
     log.debug("Fetching the metadata of {} from {}", entityId, uri);
-    String failure;
+    Failure failure;
     try {
       final Map<String, Object> metadata = Objects.requireNonNull(this.metadataFetcher).metadata(uri);
       final Object issuer = metadata.get(ISSUER);
@@ -382,17 +387,19 @@ public class StaticPeerSource implements PeerSource {
         log.debug("Got the metadata of {} from {}", entityId, uri);
         return null;
       }
-      failure = "The issuer of the metadata at %s is %s, not the entity identifier".formatted(uri, issuer);
+      failure = new Failure("The issuer of the metadata at %s is %s, not the entity identifier".formatted(uri, issuer),
+          ErrorCodes.FETCH_INVALID_RESPONSE);
     }
     catch (final FederationException e) {
-      failure = "The metadata at %s could not be obtained: %s".formatted(uri, e.getMessage());
+      failure = new Failure("The metadata at %s could not be obtained: %s".formatted(uri, e.getMessage()),
+          e.getErrorCode());
     }
     entry.failed = true;
     if (entry.metadataFetched) {
-      log.warn("The metadata of {} could not be renewed, the metadata held is kept: {}", entityId, failure);
+      log.warn("The metadata of {} could not be renewed, the metadata held is kept: {}", entityId, failure.reason());
       return null;
     }
-    log.info("The metadata of {} could not be obtained: {}", entityId, failure);
+    log.info("The metadata of {} could not be obtained: {}", entityId, failure.reason());
     entry.pending = true;
     return failure;
   }
@@ -428,14 +435,16 @@ public class StaticPeerSource implements PeerSource {
    * @param metadata the metadata
    * @param keys the keys, or {@code null}
    * @param reason why the peer is invalid, or {@code null}
+   * @param errorCode the error code of why the peer is invalid, or {@code null} if it is not known
    * @param data the application's data, or {@code null}
    * @return the record
    */
   private @NonNull PeerRecord record(final @NonNull PeerRecord configured, final @NonNull PeerState state,
       final @NonNull ResolvedMetadata metadata, final @Nullable EntityJwks keys, final @Nullable String reason,
-      final @Nullable PeerData data) {
+      final @Nullable String errorCode, final @Nullable PeerData data) {
     return new PeerRecord(configured.getEntityId(), state, this.name, metadata, keys,
-        configured.getAssignedTrustMarkTypes(), null, List.of(), Map.of(), null, null, null, reason, null, null, data);
+        configured.getAssignedTrustMarkTypes(), null, List.of(), Map.of(), null, null, null, reason, errorCode, null,
+        null, data);
   }
 
   /**
@@ -461,6 +470,15 @@ public class StaticPeerSource implements PeerSource {
     return a == null || b == null
         ? a == b
         : a.getKeys().toJSONObject(true).equals(b.getKeys().toJSONObject(true));
+  }
+
+  /**
+   * Why a configured peer is invalid.
+   *
+   * @param reason the reason
+   * @param errorCode the error code
+   */
+  private record Failure(@NonNull String reason, @NonNull String errorCode) {
   }
 
   /**

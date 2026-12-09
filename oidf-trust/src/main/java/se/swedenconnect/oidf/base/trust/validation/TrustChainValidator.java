@@ -25,6 +25,7 @@ import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.nimbus.federation.SubordinateStatementClaimsSet;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.TrustChain;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
 import se.swedenconnect.oidf.base.trust.event.TrustChainListener;
 import se.swedenconnect.oidf.base.trust.event.TrustChainRejectedEvent;
@@ -146,7 +147,8 @@ public class TrustChainValidator {
     final TrustedEntity trustedEntity = entityTrust.getTrustedEntity(chain.getTrustAnchor());
     if (trustedEntity == null) {
       throw this.rejected(chain, entityTrust, TrustChainRejectedEvent.Reason.UNTRUSTED_TRUST_ANCHOR,
-          new TrustChainValidationException("%s is not trusted".formatted(chain.getTrustAnchor())));
+          new TrustChainValidationException(TrustErrorCodes.INVALID_TRUST_CHAIN,
+          "%s is not trusted".formatted(chain.getTrustAnchor())));
     }
     final TrustChainValidationContext context =
         new TrustChainValidationContext(entityTrust, trustedEntity, this.understoodClaims, this.clockSettings);
@@ -183,7 +185,7 @@ public class TrustChainValidator {
         () -> new TrustChainRejectedEvent(this.clockSettings.now(), chain.getSubject(), chain.getTrustAnchor(),
             entityTrust.getName(), reason, Objects.requireNonNull(cause.getMessage())),
         TrustChainListener::onTrustChainRejected);
-    return new TrustChainValidationException(message, cause);
+    return new TrustChainValidationException(cause.getErrorCode(), message, cause);
   }
 
   /**

@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.event;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -25,43 +26,35 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Published by an Entity Configuration provider when it has signed the entity's Entity Configuration.
+ * Published by an Entity Configuration provider when it has issued the entity's Entity Configuration, that is, signed
+ * a new one.
  *
  * @author Martin Lindström
  */
-public class EntityConfigurationSignedEvent extends FederationEvent {
+public class EntityConfigurationIssuedEvent extends FederationEvent {
 
   /** The name of the event type. */
-  public static final String NAME = "federation_entity_configuration_signed";
+  public static final String NAME = "federation_entity_configuration_issued";
 
-  /** The entity. */
-  private final EntityID entityId;
+  /** The issued Entity Configuration. */
+  private final EntityConfigurationJwt entityConfiguration;
 
-  /** The {@code iat} of the Entity Configuration. */
-  private final Instant issueTime;
-
-  /** The {@code exp} of the Entity Configuration. */
-  private final Instant expirationTime;
-
-  /** Why the Entity Configuration was signed. */
+  /** Why the Entity Configuration was issued. */
   private final Set<Reason> reasons;
 
   /**
    * Constructor.
    *
-   * @param time when the Entity Configuration was signed
-   * @param entityId the entity
-   * @param issueTime the {@code iat} of the Entity Configuration
-   * @param expirationTime the {@code exp} of the Entity Configuration
-   * @param reasons why the Entity Configuration was signed, at least one
+   * @param time when the Entity Configuration was issued
+   * @param entityConfiguration the issued Entity Configuration
+   * @param reasons why the Entity Configuration was issued, at least one
    * @throws IllegalArgumentException if no reason is given
    */
-  public EntityConfigurationSignedEvent(final @NonNull Instant time, final @NonNull EntityID entityId,
-      final @NonNull Instant issueTime, final @NonNull Instant expirationTime, final @NonNull Set<Reason> reasons) {
+  public EntityConfigurationIssuedEvent(final @NonNull Instant time,
+      final @NonNull EntityConfigurationJwt entityConfiguration, final @NonNull Set<Reason> reasons)
+      throws IllegalArgumentException {
     super(time);
-    this.entityId = Objects.requireNonNull(entityId, "entityId must not be null");
-    this.issueTime = Objects.requireNonNull(issueTime, "issueTime must not be null");
-    this.expirationTime = Objects.requireNonNull(expirationTime, "expirationTime must not be null");
+    this.entityConfiguration = Objects.requireNonNull(entityConfiguration, "entityConfiguration must not be null");
     if (Objects.requireNonNull(reasons, "reasons must not be null").isEmpty()) {
       throw new IllegalArgumentException("reasons must not be empty");
     }
@@ -80,7 +73,7 @@ public class EntityConfigurationSignedEvent extends FederationEvent {
    * @return the entity identifier
    */
   public @NonNull EntityID getEntityId() {
-    return this.entityId;
+    return this.entityConfiguration.getSubject();
   }
 
   /**
@@ -89,7 +82,7 @@ public class EntityConfigurationSignedEvent extends FederationEvent {
    * @return the issue time
    */
   public @NonNull Instant getIssueTime() {
-    return this.issueTime;
+    return this.entityConfiguration.getIssueTime();
   }
 
   /**
@@ -98,11 +91,20 @@ public class EntityConfigurationSignedEvent extends FederationEvent {
    * @return the expiration time
    */
   public @NonNull Instant getExpirationTime() {
-    return this.expirationTime;
+    return this.entityConfiguration.getExpirationTime();
   }
 
   /**
-   * Gets why the Entity Configuration was signed. There can be more than one reason, for example when the keys
+   * Gets the issued Entity Configuration.
+   *
+   * @return the Entity Configuration
+   */
+  public @NonNull EntityConfigurationJwt getEntityConfiguration() {
+    return this.entityConfiguration;
+  }
+
+  /**
+   * Gets why the Entity Configuration was issued. There can be more than one reason, for example when the keys
    * changed and it was also time to renew.
    *
    * @return the reasons, at least one
@@ -112,7 +114,7 @@ public class EntityConfigurationSignedEvent extends FederationEvent {
   }
 
   /**
-   * Why an Entity Configuration was signed.
+   * Why an Entity Configuration was issued.
    */
   public enum Reason {
 

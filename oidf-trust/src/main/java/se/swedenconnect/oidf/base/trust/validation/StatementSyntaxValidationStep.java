@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.trust.validation;
 
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.model.EntityConfigurationJwt;
 import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.model.SubordinateStatementJwt;
@@ -74,17 +75,19 @@ public class StatementSyntaxValidationStep implements TrustChainValidationStep {
       return;
     }
     if (crit.isEmpty()) {
-      throw invalid(statement, "crit must not be empty");
+      throw invalid(ErrorCodes.INVALID_JWT, statement, "crit must not be empty");
     }
     if (new HashSet<>(crit).size() != crit.size()) {
-      throw invalid(statement, "crit lists a claim twice: " + crit);
+      throw invalid(ErrorCodes.INVALID_JWT, statement, "crit lists a claim twice: " + crit);
     }
     for (final String name : crit) {
       if (EntityStatementClaimsSet.getStandardClaimNames().contains(name)) {
-        throw invalid(statement, "crit lists %s, which is defined by the specification".formatted(name));
+        throw invalid(ErrorCodes.INVALID_JWT, statement,
+            "crit lists %s, which is defined by the specification".formatted(name));
       }
       if (!claims.containsKey(name)) {
-        throw invalid(statement, "crit lists %s, which is not a claim of the statement".formatted(name));
+        throw invalid(ErrorCodes.INVALID_JWT, statement,
+            "crit lists %s, which is not a claim of the statement".formatted(name));
       }
     }
   }
@@ -100,22 +103,23 @@ public class StatementSyntaxValidationStep implements TrustChainValidationStep {
   private static void checkNotEmpty(final @NonNull EntityStatementJwt statement,
       final @NonNull Map<String, Object> claims, final @NonNull String name) throws TrustChainValidationException {
     if (claims.get(name) instanceof final List<?> list && list.isEmpty()) {
-      throw invalid(statement, "%s must not be empty".formatted(name));
+      throw invalid(ErrorCodes.INVALID_JWT, statement, "%s must not be empty".formatted(name));
     }
   }
 
   /**
    * Creates the exception for a statement that breaks a rule.
    *
+   * @param errorCode the error code
    * @param statement the statement
    * @param problem the problem
    * @return the exception
    */
-  static @NonNull TrustChainValidationException invalid(final @NonNull EntityStatementJwt statement,
-      final @NonNull String problem) {
+  static @NonNull TrustChainValidationException invalid(final @NonNull String errorCode,
+      final @NonNull EntityStatementJwt statement, final @NonNull String problem) {
     final EntityID issuer = statement.getIssuer();
     final EntityID subject = statement.getSubject();
-    return new TrustChainValidationException(issuer.equals(subject)
+    return new TrustChainValidationException(errorCode, issuer.equals(subject)
         ? "Entity Configuration of %s: %s".formatted(issuer, problem)
         : "Subordinate Statement from %s about %s: %s".formatted(issuer, subject, problem));
   }

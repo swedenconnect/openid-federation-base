@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationException;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.keys.EntityJwks;
@@ -344,7 +345,7 @@ public class FederationPeerSource implements PeerSource {
           null);
     }
     catch (final FederationException e) {
-      throw new PeerRegistryException("The trust mark of type %s for %s could not be requested: %s"
+      throw new PeerRegistryException(e.getErrorCode(), "The trust mark of type %s for %s could not be requested: %s"
           .formatted(type, entityId, e.getMessage()), e);
     }
     final PeerRecord updated = this.update(entityId, current -> {
@@ -691,7 +692,8 @@ public class FederationPeerSource implements PeerSource {
       }
       catch (final PeerResolutionException e) {
         this.failedAttempts.put(entityId, this.clockSettings.now());
-        throw new PeerRegistryException("%s could not be resolved: %s".formatted(entityId, e.getMessage()), e);
+        throw new PeerRegistryException(e.getErrorCode(),
+            "%s could not be resolved: %s".formatted(entityId, e.getMessage()), e);
       }
       if (resolved != null) {
         break;
@@ -762,7 +764,7 @@ public class FederationPeerSource implements PeerSource {
       log.debug("Renewed {} fetched trust marks of {}", renewed.size(), entityId);
     }
     if (failure != null) {
-      throw new PeerRegistryException("A fetched trust mark of %s could not be renewed: %s"
+      throw new PeerRegistryException(failure.getErrorCode(), "A fetched trust mark of %s could not be renewed: %s"
           .formatted(entityId, failure.getMessage()), failure);
     }
     return !renewed.isEmpty();
@@ -849,6 +851,7 @@ public class FederationPeerSource implements PeerSource {
     final Map<String, Object> typeMetadata = changes.metadata().getMetadata(this.entityType);
     EntityJwks keys = null;
     String keyFailure = null;
+    String keyFailureCode = null;
     if (typeMetadata != null && JwksResolver.publishesKeys(typeMetadata)) {
       if (givenKeys != null) {
         keys = givenKeys;
@@ -868,6 +871,7 @@ public class FederationPeerSource implements PeerSource {
           else {
             log.info("The keys of {} could not be obtained: {}", entityId, e.getMessage());
             keyFailure = "The keys could not be obtained: " + e.getMessage();
+            keyFailureCode = e.getErrorCode();
           }
         }
       }
@@ -887,7 +891,7 @@ public class FederationPeerSource implements PeerSource {
         .toList();
     final PeerRecord candidate = carryOver(new PeerRecord(entityId, PeerState.VALID,
         PeerRecord.FEDERATION_SOURCE, metadata, keys, changes.trustMarkTypes(), resolved, trustMarks, Map.of(),
-        resolvedAt, expirationTime, removalTime, null, null, retainedSince,
+        resolvedAt, expirationTime, removalTime, null, null, null, retainedSince,
         previous != null ? previous.getData() : null), previous, now);
     final String rejection = this.filter.check(candidate.withoutExpiredTrustMarks(now));
     if (rejection != null) {
@@ -906,7 +910,8 @@ public class FederationPeerSource implements PeerSource {
     final PeerRecord result = new PeerRecord(entityId, validation.valid() ? PeerState.VALID : PeerState.INVALID,
         PeerRecord.FEDERATION_SOURCE, candidate.getMetadata(), keys, candidate.getAssignedTrustMarkTypes(), resolved,
         candidate.getTrustMarks(), candidate.getMissingTrustMarkTypes(), resolvedAt, expirationTime, removalTime,
-        validation.reason(), validation.recheckTime(), retainedSince, validation.data());
+        validation.reason(), validation.valid() ? null : keyFailureCode, validation.recheckTime(), retainedSince,
+        validation.data());
     log.debug("Evaluated {}: {}", entityId, result);
     return result;
   }
@@ -930,7 +935,7 @@ public class FederationPeerSource implements PeerSource {
       return current.retained(now);
     }
     return new PeerRecord(entityId, PeerState.NOT_FOUND, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
-        List.of(), Map.of(), now, null, now.plus(this.settings.getNotFoundTime()), null, null, null, null);
+        List.of(), Map.of(), now, null, now.plus(this.settings.getNotFoundTime()), null, null, null, null, null);
   }
 
   /**
@@ -945,7 +950,7 @@ public class FederationPeerSource implements PeerSource {
   private static @NonNull PeerRecord rejected(final @NonNull EntityID entityId, final @NonNull String reason,
       final @NonNull Instant now, final @NonNull Instant expirationTime) {
     return new PeerRecord(entityId, PeerState.REJECTED, PeerRecord.FEDERATION_SOURCE, null, null, Set.of(), null,
-        List.of(), Map.of(), now, null, expirationTime, reason, null, null, null);
+        List.of(), Map.of(), now, null, expirationTime, reason, null, null, null, null);
   }
 
   /**
@@ -994,7 +999,7 @@ public class FederationPeerSource implements PeerSource {
     }
     catch (final ExecutionException e) {
       if (e.getCause() instanceof final PeerRegistryException cause) {
-        throw new PeerRegistryException(cause.getMessage(), cause);
+        throw new PeerRegistryException(cause.getErrorCode(), cause.getMessage(), cause);
       }
       if (e.getCause() instanceof final RuntimeException cause) {
         throw cause;
@@ -1003,7 +1008,8 @@ public class FederationPeerSource implements PeerSource {
     }
     catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new PeerRegistryException("Interrupted while waiting for the resolution of " + entityId, e);
+      throw new PeerRegistryException(ErrorCodes.GENERAL,
+          "Interrupted while waiting for the resolution of " + entityId, e);
     }
   }
 

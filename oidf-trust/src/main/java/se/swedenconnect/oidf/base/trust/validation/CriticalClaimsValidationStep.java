@@ -16,6 +16,7 @@
 package se.swedenconnect.oidf.base.trust.validation;
 
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.model.EntityStatementJwt;
 import se.swedenconnect.oidf.base.trust.TrustChain;
 
@@ -41,7 +42,7 @@ public class CriticalClaimsValidationStep implements TrustChainValidationStep {
       }
       for (final String name : crit) {
         if (!context.getUnderstoodClaims().contains(name)) {
-          throw StatementSyntaxValidationStep.invalid(statement,
+          throw StatementSyntaxValidationStep.invalid(ErrorCodes.INVALID_JWT, statement,
               "crit lists %s, which is not understood".formatted(name));
         }
       }

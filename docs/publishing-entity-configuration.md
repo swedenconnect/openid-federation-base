@@ -134,7 +134,7 @@ The filter and the controller behave the same, since both use the endpoint.
 <a name="events"></a>
 ## 7. Events
 
-The provider calls the [EntityConfigurationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationListener.java)s of the holder given with `listeners(...)`. See [Section 8](events.html#entity-configuration-publishing), [Entity Configuration Publishing](events.html#entity-configuration-publishing), of [Events](events.html). The trust mark fetches also give the federation client's usual call events.
+The provider calls the [EntityConfigurationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationListener.java)s of the holder given with `listeners(...)`. See [Section 8](events.html#entity-configuration-publishing), [Entity Configuration Publishing](events.html#entity-configuration-publishing), of [Events and Audit Logging](events.html). The trust mark fetches also give the federation client's usual call events.
 
 <a name="not-supported"></a>
 ## 8. Not Supported

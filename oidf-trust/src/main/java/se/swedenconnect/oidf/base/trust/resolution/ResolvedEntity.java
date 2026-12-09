@@ -22,6 +22,7 @@ import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.model.ResolveResponseJwt;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
 import se.swedenconnect.oidf.base.trust.TrustChain;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 
 import java.time.Instant;
 import java.util.List;
@@ -95,11 +96,12 @@ public final class ResolvedEntity {
       trustChain = TrustChain.of(response.getTrustChain());
     }
     catch (final IllegalArgumentException e) {
-      throw new FederationValidationException(
+      throw new FederationValidationException(TrustErrorCodes.INVALID_RESOLVE_RESPONSE,
           "The trust_chain of the resolve response is not a trust chain: " + e.getMessage(), e);
     }
     if (!trustChain.getSubject().equals(response.getSubject())) {
-      throw new FederationValidationException("The trust_chain of the resolve response is for %s, not for %s"
+      throw new FederationValidationException(TrustErrorCodes.INVALID_RESOLVE_RESPONSE,
+          "The trust_chain of the resolve response is for %s, not for %s"
           .formatted(trustChain.getSubject(), response.getSubject()));
     }
     final List<TrustMarkJwt> trustMarks = response.getTrustMarks();

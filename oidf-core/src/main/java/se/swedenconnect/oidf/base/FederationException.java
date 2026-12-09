@@ -19,9 +19,11 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.io.Serial;
+import java.util.Objects;
 
 /**
- * Base class for the checked exceptions of the OpenID Federation base libraries.
+ * Base class for the checked exceptions of the OpenID Federation base libraries. Each exception has an error code,
+ * which tells what kind of error it is, see {@link ErrorCodes}.
  *
  * @author Martin Lindström
  */
@@ -30,23 +32,39 @@ public abstract class FederationException extends Exception {
   @Serial
   private static final long serialVersionUID = LibraryVersion.SERIAL_VERSION_UID;
 
+  /** The error code. */
+  private final String errorCode;
+
   /**
    * Constructor.
    *
+   * @param errorCode the error code
    * @param message the error message
    */
-  protected FederationException(final @NonNull String message) {
-    super(message);
+  protected FederationException(final @NonNull String errorCode, final @NonNull String message) {
+    this(errorCode, message, null);
   }
 
   /**
    * Constructor.
    *
+   * @param errorCode the error code
    * @param message the error message
    * @param cause the cause
    */
-  protected FederationException(final @NonNull String message, final @Nullable Throwable cause) {
+  protected FederationException(final @NonNull String errorCode, final @NonNull String message,
+      final @Nullable Throwable cause) {
     super(message, cause);
+    this.errorCode = Objects.requireNonNull(errorCode, "errorCode must not be null");
+  }
+
+  /**
+   * Gets the error code, which tells what kind of error this is.
+   *
+   * @return the error code, for example {@code error.oidf.invalid-signature}
+   */
+  public @NonNull String getErrorCode() {
+    return this.errorCode;
   }
 
 }

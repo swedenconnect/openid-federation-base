@@ -23,6 +23,7 @@ import se.swedenconnect.oidf.base.FetchError;
 import se.swedenconnect.oidf.base.trust.EntityTrust;
 import se.swedenconnect.oidf.base.trust.PathFailure;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
 import se.swedenconnect.oidf.base.trust.resolution.EntityResolutionException;
 import se.swedenconnect.oidf.base.trust.resolution.EntityResolver;
@@ -72,7 +73,8 @@ public class LocalPeerResolver implements PeerResolver {
       throws PeerResolutionException {
     final TrustedEntity anchor = this.entityTrust.getTrustedEntity(trustAnchor);
     if (anchor == null) {
-      throw new PeerResolutionException("The Trust Anchor %s is not one of the trusted entities of '%s'"
+      throw new PeerResolutionException(TrustErrorCodes.NO_TRUST_CHAIN,
+          "The Trust Anchor %s is not one of the trusted entities of '%s'"
           .formatted(trustAnchor, this.entityTrust.getName()), null);
     }
     final EntityTrust trust = EntityTrust.of(this.entityTrust.getName(), anchor);
@@ -85,7 +87,8 @@ public class LocalPeerResolver implements PeerResolver {
     }
     catch (final EntityResolutionException e) {
       if (e.isRequestLimitReached() || e.getPathFailures().stream().anyMatch(LocalPeerResolver::failedFetch)) {
-        throw new PeerResolutionException("It could not be found out whether %s can be resolved under %s: %s"
+        throw new PeerResolutionException(e.getErrorCode(),
+            "It could not be found out whether %s can be resolved under %s: %s"
             .formatted(subject, trustAnchor, e.getMessage()), e);
       }
       return null;

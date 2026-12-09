@@ -175,7 +175,7 @@ A failed call throws a `FederationFetchException`, whose `FetchError` tells why:
 
 A response with another `Content-Type` than the one given by the specification is used anyway, and this is logged at INFO.
 
-Each call, with its outcome and duration, is also published as an event to the listeners given to the client builder with `listeners(...)`, see [Events](events.html).
+Each call, with its outcome and duration, is also published as an event to the listeners given to the client builder with `listeners(...)`, see [Events and Audit Logging](events.html).
 
 <a name="logging-the-requests-and-responses"></a>
 ## 9. Logging the Requests and Responses

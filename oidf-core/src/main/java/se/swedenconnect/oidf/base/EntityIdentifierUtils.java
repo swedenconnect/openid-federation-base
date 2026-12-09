@@ -124,12 +124,13 @@ public final class EntityIdentifierUtils {
       array = JSONArrayUtils.parse(Objects.requireNonNull(json, "json must not be null"));
     }
     catch (final ParseException e) {
-      throw new FederationValidationException("Not a JSON array: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JSON, "Not a JSON array: " + e.getMessage(), e);
     }
     final List<EntityID> entityIds = new ArrayList<>(array.size());
     for (final Object element : array) {
       if (!(element instanceof final String entityId)) {
-        throw new FederationValidationException("Entity identifier is not a string: " + element);
+        throw new FederationValidationException(ErrorCodes.INVALID_JSON,
+            "Entity identifier is not a string: " + element);
       }
       entityIds.add(parse(entityId));
     }

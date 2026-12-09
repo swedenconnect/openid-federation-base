@@ -46,6 +46,8 @@ The Spring Boot starter sets up the libraries from the application's configurati
 
 10. [**Monitoring and Actuator**](#monitoring-and-actuator)
 
+11. [**Audit**](#audit)
+
 <a name="getting-started"></a>
 ## 1. Getting Started
 
@@ -116,6 +118,7 @@ All settings are bound to one class, [OidfConfigurationProperties](https://githu
 | `oidf.peers.*` | The peer registries, see [Section 8](#peer-registries), [Peer Registries](#peer-registries). |
 | `oidf.monitor.*` | The monitor of the federation services, see [Section 10](#monitoring-and-actuator), [Monitoring and Actuator](#monitoring-and-actuator). |
 | `oidf.health.*` | The health settings, see [Section 10](#monitoring-and-actuator), [Monitoring and Actuator](#monitoring-and-actuator). |
+| `oidf.audit.*` | The audit events, see [Section 11](#audit), [Audit](#audit). |
 
 The settings are checked when the application starts. A setting that cannot be used stops the startup with a message that names it, for example `oidf.peers.registries.ops.trust-context is 'other', which is not in oidf.trust.contexts`.
 
@@ -521,6 +524,17 @@ The `oidf` entry of the info endpoint gives the entities, the trust contexts, th
 | `GET /actuator/oidf-entity-configuration` | Shows the state of the Entity Configuration of each entity that publishes one. |
 | `GET /actuator/oidf-entity-configuration/{entity}` | Shows the state of one entity's Entity Configuration. |
 | `POST /actuator/oidf-entity-configuration/{entity}` | Renews the entity's Entity Configuration now: the metadata factories are asked again, the trust marks are fetched again, and it is signed again. |
+
+<a name="audit"></a>
+## 11. Audit
+
+When [spring-audit-support](https://docs.swedenconnect.se/spring-audit-support) is on the class path, the starter registers the transformers that turn federation events into audit events: the decisions of the peer registries, the Entity Configurations that the application issues, and federation errors. The audit events and their data are described in [Section 11](events.html#audit-logging), [Audit Logging](events.html#audit-logging), of [Events and Audit Logging](events.html). How audit logging is configured in an application, with the application name and the audit repositories, is described in the [spring-audit-support documentation](https://docs.swedenconnect.se/spring-audit-support/configuration.html).
+
+| Property | Description | Default value |
+| :--- | :--- | :--- |
+| `oidf.audit.enabled` | Whether the federation events are turned into audit events. | `true` |
+
+A single audit type is turned off with spring-audit-support's `audit.repository.exclude-events`, and each transformer can be replaced by a bean of the application's own, see [Section 11.6](events.html#replacing-a-transformer), [Changing What an Event Holds](events.html#replacing-a-transformer), of [Events and Audit Logging](events.html).
 
 -----
 

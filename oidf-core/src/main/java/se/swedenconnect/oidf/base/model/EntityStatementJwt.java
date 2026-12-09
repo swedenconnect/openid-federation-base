@@ -21,6 +21,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.EntityStatementClaimsSet;
 
@@ -79,7 +80,8 @@ public abstract class EntityStatementJwt extends AbstractFederationJwt {
       claims = Objects.requireNonNull(jwt, "jwt must not be null").getJWTClaimsSet();
     }
     catch (final ParseException e) {
-      throw new FederationValidationException("The JWT has no valid claims: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT, "The JWT has no valid claims: " + e.getMessage(),
+          e);
     }
     return claims.getIssuer() != null && claims.getIssuer().equals(claims.getSubject())
         ? new EntityConfigurationJwt(jwt)

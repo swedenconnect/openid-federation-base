@@ -136,6 +136,7 @@ class TrustChainBuilderTest {
     assertThat(e.getFailures()).extracting(PathFailure::getReason).containsExactly(PathFailure.Reason.LOOP);
     assertThat(e.getFailures().getFirst().getPath()).isEqualTo(ids(LEAF, IM1, IM2, IM1));
     assertThat(e.isRequestLimitReached()).isFalse();
+    assertThat(e.getErrorCode()).isEqualTo(TrustErrorCodes.NO_TRUST_CHAIN);
   }
 
   @Test
@@ -417,6 +418,7 @@ class TrustChainBuilderTest {
     final TrustChainException e = catchThrowableOfType(TrustChainException.class,
         () -> this.builder.build(id(LEAF), OPTIONS.withMaxRequests(3)));
     assertThat(e.isRequestLimitReached()).isTrue();
+    assertThat(e.getErrorCode()).isEqualTo(TrustErrorCodes.REQUEST_LIMIT_REACHED);
     assertThat(e.getMessage()).contains("request limit");
     assertThat(this.federation.calls()).hasSize(3);
 

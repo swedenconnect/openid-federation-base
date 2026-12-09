@@ -16,10 +16,11 @@
 package se.swedenconnect.oidf.base.model;
 
 import com.nimbusds.jose.JOSEObjectType;
-import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.jwt.SignedJWT;
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.nimbus.federation.ResolveClaimsSet;
 
@@ -167,7 +168,8 @@ public class ResolveResponseJwt extends AbstractFederationJwt {
     }
     if (!(header instanceof final List<?> list) || list.isEmpty()
         || !list.stream().allMatch(String.class::isInstance)) {
-      throw new FederationValidationException("The trust_chain header must be a non-empty array of strings");
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT,
+          "The trust_chain header must be a non-empty array of strings");
     }
     return parseChain(list.stream().map(String.class::cast).toList(), "trust_chain header");
   }
@@ -188,7 +190,8 @@ public class ResolveResponseJwt extends AbstractFederationJwt {
         result.add(EntityStatementJwt.parse(statement));
       }
       catch (final FederationValidationException e) {
-        throw new FederationValidationException("Invalid statement in %s: %s".formatted(name, e.getMessage()), e);
+        throw new FederationValidationException(e.getErrorCode(),
+            "Invalid statement in %s: %s".formatted(name, e.getMessage()), e);
       }
     }
     return Collections.unmodifiableList(result);

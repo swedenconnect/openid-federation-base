@@ -1,6 +1,6 @@
 ![Logo](images/sweden-connect.png)
 
-# Events
+# Events and Audit Logging
 
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
 
@@ -28,12 +28,28 @@
 
 10. [**Spring Events**](#spring-events)
 
+11. [**Audit Logging**](#audit-logging)
+
+    11.1. [Setting Up Auditing](#setting-up-auditing)
+
+    11.2. [The Common Structure](#common-structure)
+
+    11.3. [Federation Peer Event](#federation_peer_event)
+
+    11.4. [Entity Configuration Issued](#federation_entity_configuration_issued)
+
+    11.5. [Federation Error](#federation_error)
+
+    11.6. [Changing What an Event Holds](#replacing-a-transformer)
+
 <a name="listeners"></a>
 ## 1. Listeners
 
 The federation libraries publish events about what happens in the federation: calls to federation services and their outcomes, rejected trust chains and trust marks, changed keys, and peers that are added, removed or found invalid. Applications use them for audit, health reporting and alerts, without parsing logs.
 
 Each area has a listener interface, and every listener interface extends [FederationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationListener.java). Its methods have default implementations that do nothing, so a listener only implements the events it wants. Each method gets one event object, and every event extends [FederationEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationEvent.java), which gives the time of the event and, with `getName()`, the unique name of its type, for example `federation_peer_added`. Each event class has that name as the constant `NAME`.
+
+An event that reports a failure also has the error code of the failure, with `getErrorCode()`, see [Error Codes](error-codes.html).
 
 The listeners are held by [FederationListeners](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationListeners.java). An application creates one, registers its listeners on it, and gives the same holder to every component that publishes events. Each component calls only the listeners of its own interface. `register` adds a listener for every listener interface it implements, and `add` for one interface.
 
@@ -133,7 +149,7 @@ An [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federat
 
 | Event | Name | When |
 |---|---|---|
-| `EntityConfigurationSignedEvent` | `federation_entity_configuration_signed` | The Entity Configuration has been signed. It holds `iat`, `exp` and the reasons: the first signing, the time to renew, a renewal requested with `renew()`, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
+| `EntityConfigurationIssuedEvent` | `federation_entity_configuration_issued` | The Entity Configuration has been issued, that is, signed. It holds the issued Entity Configuration and the reasons: the first signing, the time to renew, a renewal requested with `renew()`, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
 | `EntityConfigurationSigningFailedEvent` | `federation_entity_configuration_signing_failed` | The Entity Configuration could not be signed. It tells whether the last one is still served, or the endpoint answers with status 500. |
 | `EntityConfigurationTrustMarkFailedEvent` | `federation_entity_configuration_trust_mark_failed` | A trust mark could not be fetched from its issuer, or failed the checks. It tells whether the current trust mark is kept or left out. |
 
@@ -175,6 +191,187 @@ void peerChanged(FederationApplicationEvent<? extends PeerEvent> event) {
 ```
 
 Spring calls its listeners synchronously by default, so they too run in the thread that caused the event. A Spring listener that does slow work is made asynchronous with `@Async`.
+
+With the Spring Boot starter and spring-audit-support, some of the events are also written as audit events, see [Section 11](#audit-logging), [Audit Logging](#audit-logging).
+
+<a name="audit-logging"></a>
+## 11. Audit Logging
+
+The libraries record the decisions of the peer registries, the Entity Configurations that the application issues, and federation errors as audit events. They do so with [spring-audit-support](https://docs.swedenconnect.se/spring-audit-support): the libraries publish their events as Spring application events, transformers turn some of them into structured audit events, and the repositories that spring-audit-support sets up from the `audit.*` properties store them.
+
+The audit events are for applications that use the [Spring Boot starter](spring-boot.html), which registers the transformers. This section documents the audit events and how to change what an event holds. How spring-audit-support works, and how audit logging is configured, is described in its own documentation.
+
+<a name="setting-up-auditing"></a>
+### 11.1. Setting Up Auditing
+
+When spring-audit-support is on the class path, the Spring Boot starter registers the transformers, so the application produces audit events without any code. Include the spring-audit-support starter:
+
+```xml
+<dependency>
+  <groupId>se.swedenconnect.spring.audit</groupId>
+  <artifactId>audit-support-spring-boot-starter</artifactId>
+  <version>${audit-support.version}</version>
+</dependency>
+```
+
+Two things are left to the application:
+
+- **The application name.** spring-audit-support puts the name of the application in every audit event and refuses to start without one. Set `spring.application.name`, see [The application name is required](https://docs.swedenconnect.se/spring-audit-support/configuration.html#application-name-is-required).
+- **Where the events go.** Configure one or more repositories under `audit.repository`. Without any, the events are kept in a bounded in-memory repository. See [Configuration](https://docs.swedenconnect.se/spring-audit-support/configuration.html) and [Repositories](https://docs.swedenconnect.se/spring-audit-support/repositories.html).
+
+```yaml
+spring:
+  application:
+    name: my-op
+
+audit:
+  repository:
+    file:
+      log-file: /var/log/op/audit.log
+```
+
+The audit events are turned off with `oidf.audit.enabled: false`, and a single audit type is left out with `audit.repository.exclude-events`.
+
+<a name="common-structure"></a>
+### 11.2. The Common Structure
+
+Every event has the common structure of spring-audit-support, see [The audit event](https://docs.swedenconnect.se/spring-audit-support/usage.html#the-audit-event): `type`, `timestamp`, `application`, `correlation_id`, `trace_id`, `principal` and `data`.
+
+- **The principal** is always spring-audit-support's system principal, `system`, since the events come from the system, not from a user.
+- **The timestamp** is the time of the federation event.
+- **The correlation and trace IDs** are those of the thread that caused the event, as spring-audit-support picks them up. Events from background jobs have none.
+
+Times in the data are written as ISO-8601 instants. A member without a value is left out.
+
+An error is described by the `error` object of spring-audit-support:
+
+| Parameter | Description | Type |
+| :--- | :--- | :--- |
+| `error.code` | The error code, of the form `error.oidf.<code>`. The codes are listed in [Error Codes](error-codes.html). | String |
+| `error.message` | What went wrong. | String |
+
+<a name="federation_peer_event"></a>
+### 11.3. Federation Peer Event
+
+**Type:** `federation_peer_event`
+
+**Description:** A peer registry made a decision about a peer: it added it, removed it, found it invalid or valid again, kept it although the federation no longer knows it, or removed one of its trust marks after a status check. Which of these is given by the root field `peer_event`, next to `type`:
+
+| `peer_event` | When |
+| :--- | :--- |
+| `federation_peer_added` | A peer became valid that was not held before. |
+| `federation_peer_invalid` | A peer became invalid, also when it is invalid when it is first resolved. |
+| `federation_peer_valid_again` | An invalid peer became valid. |
+| `federation_peer_retained` | The federation no longer knows a held peer, and it is kept until it expires. |
+| `federation_peer_removed` | A peer was removed: it expired, the federation no longer knows it, or the filter rejects it. |
+| `federation_peer_trust_mark_inactive` | A status check found a trust mark of the peer no longer active, and it was removed. If the filter requires the trust mark type, a `federation_peer_removed` event follows. |
+
+When the events occur is described in [Section 7](#the-peer-registry), [The Peer Registry](#the-peer-registry). Configured peers give no events. With Redis, each change is audited once for the whole deployment.
+
+**Audit data:** `peer`, for every event. The peer as it is after the event.
+
+| Parameter | Description | Type |
+| :--- | :--- | :--- |
+| `peer.entity_id` | The entity identifier of the peer. | String |
+| `peer.entity_type` | The Entity Type of the registry, for example `openid_provider`. | String |
+| `peer.source` | Where the peer comes from: `federation`, or the name of a source of configured peers. | String |
+| `peer.trust_anchor` | The Trust Anchor the peer was resolved under. Absent for a peer that is not from the federation. | String |
+| `peer.trust_mark_types` | The trust mark types that the peer holds. | List of strings |
+| `peer.expires_at` | When the record of the peer expires. Absent if it does not expire. | Instant |
+
+For `federation_peer_invalid`, also `error`, see [Section 11.2](#common-structure), [The Common Structure](#common-structure). The code is the error code of the failure, for example `error.oidf.fetch-timeout` when the keys of the peer could not be obtained, or `error.oidf.general` when the application's validator rejected the peer.
+
+For `federation_peer_removed`, also:
+
+| Parameter | Description | Type |
+| :--- | :--- | :--- |
+| `reason` | Why the peer was removed, for example `Expired` or `Not known by the federation`. | String |
+
+For `federation_peer_trust_mark_inactive`, also:
+
+| Parameter | Description | Type |
+| :--- | :--- | :--- |
+| `trust_mark.type` | The type of the trust mark that was removed. | String |
+| `trust_mark.issuer` | The issuer of the trust mark. | String |
+| `trust_mark.status` | The status that the issuer gave, for example `revoked` or `expired`. | String |
+
+```json
+{
+  "type": "federation_peer_event",
+  "timestamp": "2026-12-09T10:15:30Z",
+  "application": { "name": "my-rp" },
+  "principal": "system",
+  "peer_event": "federation_peer_trust_mark_inactive",
+  "data": {
+    "peer": {
+      "entity_id": "https://op.example.com",
+      "entity_type": "openid_provider",
+      "source": "federation",
+      "trust_anchor": "https://fed.example.com",
+      "trust_mark_types": ["https://fed.example.com/trust-mark/loa3"],
+      "expires_at": "2026-12-16T10:15:30Z"
+    },
+    "trust_mark": {
+      "type": "https://fed.example.com/trust-mark/op",
+      "issuer": "https://tmi.example.com",
+      "status": "revoked"
+    }
+  }
+}
+```
+
+<a name="federation_entity_configuration_issued"></a>
+### 11.4. Entity Configuration Issued
+
+**Type:** `federation_entity_configuration_issued`
+
+**Description:** The application issued, that is signed, an Entity Configuration of one of its own entities. This happens at the first request, when it is time to renew, when a renewal is requested, and when the keys, the trust marks or the content change. See [Publishing the Entity Configuration](publishing-entity-configuration.html). A key rollover can be followed in these events: a new key is first published in `key_ids`, then signs, and the old one is finally left out.
+
+**Audit data:**
+
+| Parameter | Description | Type |
+| :--- | :--- | :--- |
+| `entity_configuration.entity_id` | The entity identifier. | String |
+| `entity_configuration.issued_at` | The `iat` of the Entity Configuration. | Instant |
+| `entity_configuration.expires_at` | The `exp` of the Entity Configuration. | Instant |
+| `entity_configuration.kid` | The key identifier of the key that signed it. | String |
+| `entity_configuration.key_ids` | The key identifiers of the Federation Entity Keys in its `jwks`. | List of strings |
+| `entity_configuration.authority_hints` | Its `authority_hints`. Absent if it has none. | List of strings |
+| `entity_configuration.trust_marks` | Its trust marks, each an object with `type` and `issuer`. Absent if it has none. | List of objects |
+| `reasons` | Why it was issued, one or more of `first_signing`, `renewal_due`, `renewal_requested`, `template_replaced`, `keys_changed` and `trust_marks_changed`. | List of strings |
+
+The metadata is not included.
+
+<a name="federation_error"></a>
+### 11.5. Federation Error
+
+**Type:** `federation_error`
+
+**Description:** A federation error that an operator should be able to follow up: an Entity Configuration of the application could not be signed, a trust mark for it could not be fetched from its issuer or failed the checks, or a resolve response from a federation resolver was rejected. The application goes on working where it can, for example by serving the last signed Entity Configuration while it is valid. The health indicators show the current state, see [Section 10](spring-boot.html#monitoring-and-actuator), [Monitoring and Actuator](spring-boot.html#monitoring-and-actuator), of [The Spring Boot Starter](spring-boot.html).
+
+**Audit data:** `error`, see [Section 11.2](#common-structure), [The Common Structure](#common-structure), and the objects the error concerns:
+
+| Parameter | Description | Type |
+| :--- | :--- | :--- |
+| `entity_configuration.entity_id` | The entity whose Entity Configuration or trust mark failed. Absent for a rejected resolve response. | String |
+| `trust_mark.type` | The trust mark type that failed. Present only when a trust mark failed. | String |
+| `trust_mark.issuer` | The issuer of the trust mark. Present only when a trust mark failed. | String |
+| `resolve_request.resolver` | The federation resolver. Present only for a rejected resolve response. | String |
+| `resolve_request.subject` | The entity that was resolved. Present only for a rejected resolve response. | String |
+| `resolve_request.trust_anchor` | The Trust Anchor asked for. Present only for a rejected resolve response. | String |
+
+<a name="replacing-a-transformer"></a>
+### 11.6. Changing What an Event Holds
+
+Each audit type has a transformer, registered as a bean by the auto-configuration:
+
+| Type | Transformer |
+| :--- | :--- |
+| `federation_peer_event` | `FederationPeerEventTransformer` |
+| `federation_entity_configuration_issued` | `EntityConfigurationIssuedEventTransformer` |
+| `federation_error` | `FederationErrorEventTransformer` |
+
+They are found in the [se.swedenconnect.oidf.base.spring.audit](https://github.com/swedenconnect/openid-federation-base/tree/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit) package. A transformer is only created if the application has not declared a bean of the same type, so an application replaces one by declaring its own bean of that type. Document a changed event in the same way as on this page, see [Documenting Audit Events](https://docs.swedenconnect.se/spring-audit-support/documentation-guide.html).
 
 -----
 

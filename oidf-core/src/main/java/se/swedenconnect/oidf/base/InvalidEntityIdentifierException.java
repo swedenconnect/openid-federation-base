@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
 import java.io.Serial;
 
 /**
- * Exception for an entity identifier that does not follow OpenID Federation 1.0, Section 1.2.
+ * Exception for an entity identifier that does not follow OpenID Federation 1.0, Section 1.2. Its error code is
+ * {@link ErrorCodes#INVALID_ENTITY_IDENTIFIER}.
  *
  * @author Martin Lindström
  */
@@ -36,7 +37,7 @@ public class InvalidEntityIdentifierException extends FederationValidationExcept
    * @param message the error message
    */
   public InvalidEntityIdentifierException(final @NonNull String message) {
-    super(message);
+    super(ErrorCodes.INVALID_ENTITY_IDENTIFIER, message);
   }
 
   /**
@@ -46,7 +47,7 @@ public class InvalidEntityIdentifierException extends FederationValidationExcept
    * @param cause the cause
    */
   public InvalidEntityIdentifierException(final @NonNull String message, final @Nullable Throwable cause) {
-    super(message, cause);
+    super(ErrorCodes.INVALID_ENTITY_IDENTIFIER, message, cause);
   }
 
 }

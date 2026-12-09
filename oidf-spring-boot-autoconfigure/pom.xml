@@ -74,6 +74,13 @@
       <optional>true</optional>
     </dependency>
 
+    <!-- Optional audit support -->
+    <dependency>
+      <groupId>se.swedenconnect.spring.audit</groupId>
+      <artifactId>audit-support</artifactId>
+      <optional>true</optional>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-configuration-processor</artifactId>
@@ -90,6 +97,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>se.swedenconnect.spring.audit</groupId>
+      <artifactId>audit-support-spring-boot-autoconfigure</artifactId>
       <scope>test</scope>
     </dependency>
 

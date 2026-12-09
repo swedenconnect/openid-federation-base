@@ -36,11 +36,13 @@ public class PeerResolutionException extends FederationException {
   /**
    * Constructor.
    *
+   * @param errorCode the error code, the code of the cause when it has one
    * @param message the message
    * @param cause the cause, or {@code null}
    */
-  public PeerResolutionException(final @NonNull String message, final @Nullable Throwable cause) {
-    super(message, cause);
+  public PeerResolutionException(final @NonNull String errorCode, final @NonNull String message,
+      final @Nullable Throwable cause) {
+    super(errorCode, message, cause);
   }
 
 }

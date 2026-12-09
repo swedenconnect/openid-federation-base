@@ -38,6 +38,7 @@ import se.swedenconnect.oidf.base.trust.TrustChain;
 import se.swedenconnect.oidf.base.trust.TrustChainBuildOptions;
 import se.swedenconnect.oidf.base.trust.TrustChainBuilder;
 import se.swedenconnect.oidf.base.trust.TrustChainException;
+import se.swedenconnect.oidf.base.trust.TrustErrorCodes;
 import se.swedenconnect.oidf.base.trust.TrustedEntity;
 import se.swedenconnect.oidf.base.trust.event.FederationResolverListener;
 import se.swedenconnect.oidf.base.trust.event.ResolverKeysChangedEvent;
@@ -379,14 +380,15 @@ public class ResolverTrustManager {
       configuration = this.client.entityConfiguration(resolver);
     }
     catch (final FederationFetchException e) {
-      throw new FederationValidationException(
+      throw new FederationValidationException(e.getErrorCode(),
           "The Entity Configuration of the resolver %s cannot be fetched: %s".formatted(resolver, e.getMessage()), e);
     }
     try {
       this.verifier.verify(configuration, trustedKeys);
     }
     catch (final FederationValidationException e) {
-      throw new FederationValidationException(("The Entity Configuration of the resolver %s is not valid with its "
+      throw new FederationValidationException(e.getErrorCode(),
+          ("The Entity Configuration of the resolver %s is not valid with its "
           + "known keys: %s").formatted(resolver, e.getMessage()), e);
     }
     return new FoundKeys(configuration.getJwks(), configuration.getExpirationTime());
@@ -440,7 +442,7 @@ public class ResolverTrustManager {
       return chainKeys(chain);
     }
     catch (final TrustChainException e) {
-      throw new FederationValidationException(
+      throw new FederationValidationException(e.getErrorCode(),
           "No valid trust chain for the resolver %s: %s".formatted(resolver, e.getMessage()), e);
     }
   }
@@ -507,7 +509,7 @@ public class ResolverTrustManager {
      * @param message the message
      */
     UnknownKeyException(final @NonNull String message) {
-      super(message);
+      super(TrustErrorCodes.UNKNOWN_RESOLVER_KEY, message);
     }
   }
 

@@ -17,6 +17,7 @@ package se.swedenconnect.oidf.base.trust.validation;
 
 import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.LibraryVersion;
@@ -49,11 +50,11 @@ public class SignatureValidationStep implements TrustChainValidationStep {
     final ClockSettings clock = context.getClockSettings();
     for (final EntityStatementJwt statement : statements) {
       if (clock.isInFuture(statement.getIssueTime())) {
-        throw new StatementTimeException(StatementSyntaxValidationStep.invalid(statement,
+        throw new StatementTimeException(StatementSyntaxValidationStep.invalid(ErrorCodes.INVALID_TIME, statement,
             "issued in the future (iat %s)".formatted(statement.getIssueTime())).getMessage());
       }
       if (clock.isExpired(statement.getExpirationTime())) {
-        throw new StatementTimeException(StatementSyntaxValidationStep.invalid(statement,
+        throw new StatementTimeException(StatementSyntaxValidationStep.invalid(ErrorCodes.INVALID_TIME, statement,
             "expired (exp %s)".formatted(statement.getExpirationTime())).getMessage());
       }
     }
@@ -66,7 +67,7 @@ public class SignatureValidationStep implements TrustChainValidationStep {
       verifier.verify(trustedConfiguration, context.getTrustedEntity().getKeys());
     }
     catch (final FederationValidationException e) {
-      throw StatementSyntaxValidationStep.invalid(trustedConfiguration,
+      throw StatementSyntaxValidationStep.invalid(e.getErrorCode(), trustedConfiguration,
           "not valid with the configured keys of the trusted entity: " + e.getMessage());
     }
     if (statements.size() > 1) {
@@ -93,7 +94,7 @@ public class SignatureValidationStep implements TrustChainValidationStep {
       verifier.verify(statement, keysFrom.getJwks());
     }
     catch (final FederationValidationException e) {
-      throw StatementSyntaxValidationStep.invalid(statement,
+      throw StatementSyntaxValidationStep.invalid(e.getErrorCode(), statement,
           "not valid with %s: %s".formatted(description, e.getMessage()));
     }
   }
@@ -114,7 +115,7 @@ public class SignatureValidationStep implements TrustChainValidationStep {
      * @param message the message
      */
     StatementTimeException(final @NonNull String message) {
-      super(message);
+      super(ErrorCodes.INVALID_TIME, message);
     }
   }
 

@@ -23,6 +23,7 @@ import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationJwtVerifier;
 import se.swedenconnect.oidf.base.FederationValidationException;
 import se.swedenconnect.oidf.base.InvalidEntityIdentifierException;
@@ -101,12 +102,12 @@ public abstract class AbstractFederationJwt {
       throws FederationValidationException {
     this.signedJwt = Objects.requireNonNull(jwt, "jwt must not be null");
     if (!type.equals(this.signedJwt.getHeader().getType())) {
-      throw new FederationValidationException("Expected typ %s but was %s"
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT, "Expected typ %s but was %s"
           .formatted(type, this.signedJwt.getHeader().getType()));
     }
     final String kid = this.signedJwt.getHeader().getKeyID();
     if (kid == null || kid.isEmpty()) {
-      throw new FederationValidationException("Missing kid header");
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT, "Missing kid header");
     }
   }
 
@@ -122,7 +123,7 @@ public abstract class AbstractFederationJwt {
       return SignedJWT.parse(Objects.requireNonNull(jwt, "jwt must not be null"));
     }
     catch (final ParseException e) {
-      throw new FederationValidationException("Not a signed JWT: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT, "Not a signed JWT: " + e.getMessage(), e);
     }
   }
 
@@ -231,10 +232,11 @@ public abstract class AbstractFederationJwt {
       claimsSet = parser.parse(this.signedJwt.getJWTClaimsSet());
     }
     catch (final ParseException e) {
-      throw new FederationValidationException("The JWT has no valid claims: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT, "The JWT has no valid claims: " + e.getMessage(),
+          e);
     }
     catch (final com.nimbusds.oauth2.sdk.ParseException e) {
-      throw new FederationValidationException("Invalid claims: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JWT, "Invalid claims: " + e.getMessage(), e);
     }
     checkEntityId(new EntityID(claimsSet.getIssuer()), "iss");
     return claimsSet;
@@ -274,7 +276,8 @@ public abstract class AbstractFederationJwt {
       EntityIdentifierUtils.validate(entityId);
     }
     catch (final InvalidEntityIdentifierException e) {
-      throw new FederationValidationException("Invalid %s claim: %s".formatted(name, e.getMessage()), e);
+      throw new FederationValidationException(e.getErrorCode(), "Invalid %s claim: %s".formatted(name, e.getMessage()),
+          e);
     }
   }
 

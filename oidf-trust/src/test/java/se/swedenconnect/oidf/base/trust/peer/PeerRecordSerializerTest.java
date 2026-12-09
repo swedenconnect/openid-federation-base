@@ -18,6 +18,7 @@ package se.swedenconnect.oidf.base.trust.peer;
 import com.nimbusds.jose.jwk.JWKSet;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.keys.EntityJwks;
 import se.swedenconnect.oidf.base.keys.JwksRepresentation;
 import se.swedenconnect.oidf.base.model.TrustMarkJwt;
@@ -77,7 +78,7 @@ class PeerRecordSerializerTest {
     final PeerRecord peer = new PeerRecord(base.getEntityId(), PeerState.VALID, base.getSource(),
         TestPeers.metadata("Changed by a plugin"), KEYS, Set.of("https://example.com/local"), resolved, trustMarks,
         Map.of("https://ta.example.com/tm/missing", NOW), NOW, base.getExpirationTime(), base.getRemovalTime(),
-        null, null, NOW.minusSeconds(60), new TestData("data"));
+        null, null, null, NOW.minusSeconds(60), new TestData("data"));
 
     final PeerRecord read = this.serializer.parse(this.serializer.serialize(peer));
     assertThat(read.getEntityId()).isEqualTo(id(LEAF));
@@ -132,10 +133,17 @@ class PeerRecordSerializerTest {
 
     final PeerRecord invalid = new PeerRecord(id(LEAF), PeerState.INVALID, "static",
         TestPeers.metadata("Static"), null, Set.of(TYPE), null, List.of(), Map.of(), null, null, null, "Broken",
-        NOW.plusSeconds(60), null, null);
+        null, NOW.plusSeconds(60), null, null);
     final PeerRecord readInvalid = this.serializer.parse(this.serializer.serialize(invalid));
     assertThat(readInvalid.getRecheckTime()).isEqualTo(NOW.plusSeconds(60));
     assertThat(readInvalid.getSource()).isEqualTo("static");
+    assertThat(readInvalid.getErrorCode()).isNull();
+
+    final PeerRecord withCode = new PeerRecord(id(LEAF), PeerState.INVALID, "static",
+        TestPeers.metadata("Static"), null, Set.of(TYPE), null, List.of(), Map.of(), null, null, null, "Broken",
+        ErrorCodes.INVALID_JWKS, null, null, null);
+    assertThat(this.serializer.parse(this.serializer.serialize(withCode)).getErrorCode())
+        .isEqualTo(ErrorCodes.INVALID_JWKS);
   }
 
   @Test

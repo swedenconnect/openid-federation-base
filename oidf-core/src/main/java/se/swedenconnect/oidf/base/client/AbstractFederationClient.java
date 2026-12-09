@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.EntityIdentifierUtils;
+import se.swedenconnect.oidf.base.ErrorCodes;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.FederationSigningException;
 import se.swedenconnect.oidf.base.FederationValidationException;
@@ -1457,11 +1458,12 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       jwkSet = JWKSet.parse(body);
     }
     catch (final ParseException e) {
-      throw new FederationValidationException("Not a JWK Set: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JWKS, "Not a JWK Set: " + e.getMessage(), e);
     }
     for (final JWK key : jwkSet.getKeys()) {
       if (key.isPrivate()) {
-        throw new FederationValidationException("The JWK Set holds a private key (kid %s)".formatted(key.getKeyID()));
+        throw new FederationValidationException(ErrorCodes.INVALID_JWKS,
+            "The JWK Set holds a private key (kid %s)".formatted(key.getKeyID()));
       }
     }
     return jwkSet;
@@ -1480,7 +1482,7 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       return Collections.unmodifiableMap(com.nimbusds.oauth2.sdk.util.JSONObjectUtils.parse(body));
     }
     catch (final com.nimbusds.oauth2.sdk.ParseException e) {
-      throw new FederationValidationException("Not a JSON object: " + e.getMessage(), e);
+      throw new FederationValidationException(ErrorCodes.INVALID_JSON, "Not a JSON object: " + e.getMessage(), e);
     }
   }
 

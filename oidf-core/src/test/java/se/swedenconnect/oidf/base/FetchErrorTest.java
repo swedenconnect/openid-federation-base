@@ -60,6 +60,7 @@ class FetchErrorTest {
     final RuntimeException cause = new RuntimeException("cause");
     final FederationFetchException e = new FederationFetchException(error, cause);
     assertThat(e.getError()).isEqualTo(error);
+    assertThat(e.getErrorCode()).isEqualTo(ErrorCodes.FETCH_HTTP_STATUS);
     assertThat(e.getMessage()).isEqualTo("HTTP_STATUS (500): Server error");
     assertThat(e.getCause()).isSameAs(cause);
     assertThat(e).isInstanceOf(FederationException.class);
@@ -70,7 +71,9 @@ class FetchErrorTest {
       out.writeObject(e);
     }
     try (final ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-      assertThat(((FederationFetchException) in.readObject()).getError()).isEqualTo(error);
+      final FederationFetchException read = (FederationFetchException) in.readObject();
+      assertThat(read.getError()).isEqualTo(error);
+      assertThat(read.getErrorCode()).isEqualTo(ErrorCodes.FETCH_HTTP_STATUS);
     }
   }
 
