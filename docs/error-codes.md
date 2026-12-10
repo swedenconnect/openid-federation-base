@@ -17,7 +17,7 @@
 <a name="error-codes"></a>
 ## 1. Error Codes
 
-Every exception of the libraries, that is every [FederationException](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/FederationException.java), has an error code that tells what kind of error it is, with `getErrorCode()`. The message says what went wrong in the case at hand; the code is the same for all errors of a kind, so that an application can act on it, count it or write it to an audit log. The events that report a failure have the error code too, and the audit events give it as `error.code`, see [Events and Audit Logging](events.html).
+Every exception of the libraries, that is every [FederationException](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/FederationException.java), has an error code that tells what kind of error it is, with `getErrorCode()`. The message says what went wrong in the case at hand, while the code is the same for all errors of a kind, so that an application can act on it, count it or write it to an audit log. The events that report a failure have the error code too, and the audit events give it as `error.code`, see [Events and Audit Logging](events.html).
 
 A code has the form `error.oidf.<code>`, for example `error.oidf.invalid-signature`. The codes are string constants in [ErrorCodes](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/ErrorCodes.java) and [TrustErrorCodes](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/TrustErrorCodes.java). `ErrorCodes.of(exception)` gives the code of any exception, and `error.oidf.general` for an exception that is not one of the libraries'.
 
@@ -27,9 +27,9 @@ An exception that wraps another one has the code of the cause, when the cause ha
 ## 2. The Codes of oidf-core
 
 | Code | Error |
-|---|---|
+| :--- | :--- |
 | `error.oidf.general` | An error without a code of its own, for example an unexpected exception. |
-| `error.oidf.invalid-entity-identifier` | An entity identifier that does not follow OpenID Federation 1.0, Section 1.2. |
+| `error.oidf.invalid-entity-identifier` | An entity identifier that does not follow OpenID Federation 1.0, [Section 1.2](https://openid.net/specs/openid-federation-1_0.html#section-1.2). |
 | `error.oidf.invalid-json` | Data that is not a JSON object or array, or an element of the wrong type. |
 | `error.oidf.invalid-jwt` | Not a signed JWT, the wrong `typ`, a missing `kid` or invalid claims. |
 | `error.oidf.invalid-signature` | No key with the `kid`, a key that cannot verify the signature, or an invalid signature. |
@@ -50,7 +50,7 @@ The codes of the fetch errors are those of the types of [FetchError](https://git
 ## 3. The Codes of oidf-trust
 
 | Code | Error |
-|---|---|
+| :--- | :--- |
 | `error.oidf.no-trust-chain` | No valid trust chain was found, for an entity, a trust mark issuer or a federation resolver. |
 | `error.oidf.request-limit-reached` | A trust chain build used up its requests before a chain was found. |
 | `error.oidf.invalid-trust-chain` | A trust chain failed validation, for example a constraint or a Trust Anchor that is not trusted. |

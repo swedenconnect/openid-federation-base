@@ -45,7 +45,7 @@
 <a name="listeners"></a>
 ## 1. Listeners
 
-The federation libraries publish events about what happens in the federation: calls to federation services and their outcomes, rejected trust chains and trust marks, changed keys, and peers that are added, removed or found invalid. Applications use them for audit, health reporting and alerts, without parsing logs.
+The federation libraries publish events about what happens in the federation, such as calls to federation services and their outcomes, rejected trust chains and trust marks, changed keys, and peers that are added, removed or found invalid. Applications use them for audit, health reporting and alerts, without parsing logs.
 
 Each area has a listener interface, and every listener interface extends [FederationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationListener.java). Its methods have default implementations that do nothing, so a listener only implements the events it wants. Each method gets one event object, and every event extends [FederationEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationEvent.java), which gives the time of the event and, with `getName()`, the unique name of its type, for example `federation_peer_added`. Each event class has that name as the constant `NAME`.
 
@@ -54,7 +54,7 @@ An event that reports a failure also has the error code of the failure, with `ge
 The listeners are held by [FederationListeners](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationListeners.java). An application creates one, registers its listeners on it, and gives the same holder to every component that publishes events. Each component calls only the listeners of its own interface. `register` adds a listener for every listener interface it implements, and `add` for one interface.
 
 ```java
-FederationListeners listeners = new FederationListeners();
+final FederationListeners listeners = new FederationListeners();
 listeners.register(new MyPeerListener());
 ```
 
@@ -66,12 +66,12 @@ Listeners are called synchronously, in the thread that caused the event, in the 
 The federation client calls the [FederationClientListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationClientListener.java)s of the holder given to its builder with `listeners(...)`, or to its constructor.
 
 | Event | Name | When |
-|---|---|---|
-| `FederationServiceCallEvent` | `federation_service_call` | After every call to a federation service, also to a `jwks_uri` or `signed_jwks_uri`. |
-| `StaleValueUsedEvent` | `federation_stale_value_used` | A fetch or a refresh failed, and the client gave a cached value instead. |
-| `EntityKeysChangedEvent` | `federation_entity_keys_changed` | A newly fetched Entity Configuration has other Federation Entity Keys than the cached one it replaces. |
+| :--- | :--- | :--- |
+| [FederationServiceCallEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/FederationServiceCallEvent.java) | `federation_service_call` | After every call to a federation service, also to a `jwks_uri` or `signed_jwks_uri`. |
+| [StaleValueUsedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/StaleValueUsedEvent.java) | `federation_stale_value_used` | A fetch or a refresh failed, and the client gave a cached value instead. |
+| [EntityKeysChangedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityKeysChangedEvent.java) | `federation_entity_keys_changed` | A newly fetched Entity Configuration has other Federation Entity Keys than the cached one it replaces. |
 
-A call event holds the endpoint, the URL, the entity that publishes the endpoint, the outcome, the `FetchError` of a failed call, and the duration of the call. The outcome is `SUCCESS`, `ERROR_RESPONSE` for an error status or a response that is not valid, or `UNREACHABLE` for a timeout or a connection error. An answer that the subject is not known, an HTTP 404 or the error `not_found`, counts as a success, since the service answered. The entity is known when the client was called with an entity identifier or an Entity Configuration; a call with only a URL has none.
+A call event holds the endpoint, the URL, the entity that publishes the endpoint, the outcome, the [FetchError](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/FetchError.java) of a failed call, and the duration of the call. The outcome is `SUCCESS`, `ERROR_RESPONSE` for an error status or a response that is not valid, or `UNREACHABLE` for a timeout or a connection error. An answer that the subject is not known, an HTTP 404 or the error `not_found`, counts as a success, since the service answered. The entity is known when the client was called with an entity identifier or an Entity Configuration. A call with only a URL has none.
 
 Changed keys can only be detected when the Entity Configuration endpoint uses the cache, since there is otherwise nothing to compare with.
 
@@ -81,22 +81,22 @@ Changed keys can only be detected when the Entity Configuration endpoint uses th
 The cache stores call the [CacheStoreListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/CacheStoreListener.java)s of the holder given to their constructors.
 
 | Event | Name | When |
-|---|---|---|
-| `CacheEntryUnreadableEvent` | `federation_cache_entry_unreadable` | The Redis store finds an entry it cannot read, for example one written in an older format, and removes it. |
-| `CacheStoreFullEvent` | `federation_cache_store_full` | The in-memory store becomes full and drops an entry that has not expired. It is published again only after the store has had room in between. |
+| :--- | :--- | :--- |
+| [CacheEntryUnreadableEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/CacheEntryUnreadableEvent.java) | `federation_cache_entry_unreadable` | The Redis store finds an entry it cannot read, for example one written in an older format, and removes it. |
+| [CacheStoreFullEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/CacheStoreFullEvent.java) | `federation_cache_store_full` | The in-memory store becomes full and drops an entry that has not expired. It is published again only after the store has had room in between. |
 
 <a name="trust-chains"></a>
 ## 4. Trust Chains
 
-[TrustChainBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/TrustChainBuilder.java) and [TrustChainValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidator.java) call the [TrustChainListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustChainListener.java)s of the holder given to their constructors. `EntityResolver`, `TrustMarkCollector` and `ResolverTrustManager` give their holder to the builder and validator they create.
+[TrustChainBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/TrustChainBuilder.java) and [TrustChainValidator](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/validation/TrustChainValidator.java) call the [TrustChainListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustChainListener.java)s of the holder given to their constructors. [EntityResolver](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/EntityResolver.java), [TrustMarkCollector](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkCollector.java) and [ResolverTrustManager](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolverTrustManager.java) give their holder to the builder and validator they create.
 
 | Event | Name | When |
-|---|---|---|
-| `TrustChainRejectedEvent` | `federation_trust_chain_rejected` | A trust chain is not valid. The reason is an untrusted Trust Anchor, a statement that breaks a rule (`SYNTAX`), a statement issued in the future or expired (`TIME`), a signature, a critical claim that is not understood, a `constraints` claim, or a step of the application's own (`OTHER`). |
-| `TrustChainRequestLimitEvent` | `federation_trust_chain_request_limit` | A build stops because the request limit is reached. |
-| `NoTrustChainEvent` | `federation_no_trust_chain` | No valid trust chain is found for an entity. It holds the failed paths. |
+| :--- | :--- | :--- |
+| [TrustChainRejectedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustChainRejectedEvent.java) | `federation_trust_chain_rejected` | A trust chain is not valid. The reason is an untrusted Trust Anchor, a statement that breaks a rule (`SYNTAX`), a statement issued in the future or expired (`TIME`), a signature, a critical claim that is not understood, a `constraints` claim, or a step of the application's own (`OTHER`). |
+| [TrustChainRequestLimitEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustChainRequestLimitEvent.java) | `federation_trust_chain_request_limit` | A build stops because the request limit is reached. |
+| [NoTrustChainEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/NoTrustChainEvent.java) | `federation_no_trust_chain` | No valid trust chain is found for an entity. It holds the failed paths. |
 
-A rejected chain is followed by `NoTrustChainEvent` for the subject if no other chain is valid. A request with an unknown `client_id` normally gives only `NoTrustChainEvent`.
+A rejected chain is followed by [NoTrustChainEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/NoTrustChainEvent.java) for the subject if no other chain is valid. A request with an unknown `client_id` normally gives only [NoTrustChainEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/NoTrustChainEvent.java).
 
 <a name="trust-marks"></a>
 ## 5. Trust Marks
@@ -104,11 +104,11 @@ A rejected chain is followed by `NoTrustChainEvent` for the subject if no other 
 [TrustMarkCollector](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/trustmark/TrustMarkCollector.java) calls the [TrustMarkListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustMarkListener.java)s.
 
 | Event | Name | When |
-|---|---|---|
-| `TrustMarkRejectedEvent` | `federation_trust_mark_rejected` | A trust mark, presented or fetched, is not accepted: no valid chain for the issuer, an issuer that the issuer policy does not accept, a trust mark that is not valid, a status that is not active, or a status that was required but could not be obtained. |
-| `TrustMarkCallFailedEvent` | `federation_trust_mark_call_failed` | A call to the trust mark endpoint of an issuer fails. |
-| `TrustMarkStatusCallFailedEvent` | `federation_trust_mark_status_call_failed` | A call to the trust mark status endpoint of an issuer fails, at resolution or in the peer registry's status checks. |
-| `NoTrustMarkIssuerEvent` | `federation_no_trust_mark_issuer` | There is no issuer to ask for a trust mark type: the fetch policy names none, and the Trust Anchor lists none. |
+| :--- | :--- | :--- |
+| [TrustMarkRejectedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustMarkRejectedEvent.java) | `federation_trust_mark_rejected` | A trust mark, presented or fetched, is not accepted. The reason is no valid chain for the issuer, an issuer that the issuer policy does not accept, a trust mark that is not valid, a status that is not active, or a status that was required but could not be obtained. |
+| [TrustMarkCallFailedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustMarkCallFailedEvent.java) | `federation_trust_mark_call_failed` | A call to the trust mark endpoint of an issuer fails. |
+| [TrustMarkStatusCallFailedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/TrustMarkStatusCallFailedEvent.java) | `federation_trust_mark_status_call_failed` | A call to the trust mark status endpoint of an issuer fails, at resolution or in the peer registry's status checks. |
+| [NoTrustMarkIssuerEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/NoTrustMarkIssuerEvent.java) | `federation_no_trust_mark_issuer` | There is no issuer to ask for a trust mark type, since the fetch policy names none and the Trust Anchor lists none. |
 
 An answer that the issuer has no trust mark for the subject is not a failure, and gives no event.
 
@@ -118,29 +118,29 @@ An answer that the issuer has no trust mark for the subject is not a failure, an
 [ResolverTrustManager](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/ResolverTrustManager.java) and [FederationResolverClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/resolution/FederationResolverClient.java) call the [FederationResolverListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/FederationResolverListener.java)s of the holder given to the trust manager.
 
 | Event | Name | When |
-|---|---|---|
-| `ResolverKeysChangedEvent` | `federation_resolver_keys_changed` | The keys held for a resolver change: at the first load, when the keys before are empty, and after a key rollover. |
-| `ResolveResponseRejectedEvent` | `federation_resolve_response_rejected` | A resolve response is rejected: its `iss`, its `sub`, a key that is not the resolver's, or its signature or times. |
-| `ResolverCallFailedEvent` | `federation_resolver_call_failed` | A call to the resolver fails. An answer that the subject is not known is not a failure. |
+| :--- | :--- | :--- |
+| [ResolverKeysChangedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/ResolverKeysChangedEvent.java) | `federation_resolver_keys_changed` | The keys held for a resolver change, at the first load, when the keys before are empty, and after a key rollover. |
+| [ResolveResponseRejectedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/ResolveResponseRejectedEvent.java) | `federation_resolve_response_rejected` | A resolve response is rejected because of its `iss`, its `sub`, a key that is not the resolver's, or its signature or times. |
+| [ResolverCallFailedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/ResolverCallFailedEvent.java) | `federation_resolver_call_failed` | A call to the resolver fails. An answer that the subject is not known is not a failure. |
 
 <a name="the-peer-registry"></a>
 ## 7. The Peer Registry
 
-[FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSource.java) calls the [PeerRegistryListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerRegistryListener.java)s of the holder given to its builder with `listeners(...)`. The events are made from the changes the source makes to its records: every change goes through the store's atomic update, also across nodes, and the event is made from the record the update replaced and the new record, after the change is stored. Only the node whose change was stored sees it, so each change gives one event in the whole deployment, without a separate store of known peers.
+[FederationPeerSource](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/peer/FederationPeerSource.java) calls the [PeerRegistryListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerRegistryListener.java)s of the holder given to its builder with `listeners(...)`. The events are made from the changes the source makes to its records. Every change goes through the store's atomic update, also across nodes, and the event is made from the record the update replaced and the new record, after the change is stored. Only the node whose change was stored sees it, so each change gives one event in the whole deployment, without a separate store of known peers.
 
 | Event | Name | When |
-|---|---|---|
-| `PeerAddedEvent` | `federation_peer_added` | A peer becomes valid that was not held as valid or invalid before. |
-| `PeerInvalidEvent` | `federation_peer_invalid` | A peer becomes invalid, also when it is invalid when first resolved, with the reason. |
-| `PeerValidAgainEvent` | `federation_peer_valid_again` | An invalid peer becomes valid. |
-| `PeerRetainedEvent` | `federation_peer_retained` | The federation no longer knows a held peer, and it is kept until it expires. |
-| `PeerRemovedEvent` | `federation_peer_removed` | A valid, invalid or retained peer is removed: it expired, the federation no longer knows it, or the filter rejects it at resolution. |
-| `PeerUpdatedEvent` | `federation_peer_updated` | A valid or invalid peer stays in its state, but its metadata, keys, trust mark types or reason changed. |
-| `PeerTrustMarkInactiveEvent` | `federation_peer_trust_mark_inactive` | A status check finds a held trust mark no longer active, and removes it. |
+| :--- | :--- | :--- |
+| [PeerAddedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerAddedEvent.java) | `federation_peer_added` | A peer becomes valid that was not held as valid or invalid before. |
+| [PeerInvalidEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerInvalidEvent.java) | `federation_peer_invalid` | A peer becomes invalid, also when it is invalid when first resolved, with the reason. |
+| [PeerValidAgainEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerValidAgainEvent.java) | `federation_peer_valid_again` | An invalid peer becomes valid. |
+| [PeerRetainedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerRetainedEvent.java) | `federation_peer_retained` | The federation no longer knows a held peer, and it is kept until it expires. |
+| [PeerRemovedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerRemovedEvent.java) | `federation_peer_removed` | A valid, invalid or retained peer is removed because it expired, the federation no longer knows it, or the filter rejects it at resolution. |
+| [PeerUpdatedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerUpdatedEvent.java) | `federation_peer_updated` | A valid or invalid peer stays in its state, but its metadata, keys, trust mark types or reason changed. |
+| [PeerTrustMarkInactiveEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/event/PeerTrustMarkInactiveEvent.java) | `federation_peer_trust_mark_inactive` | A status check finds a held trust mark no longer active, and removes it. |
 
-Every peer event holds the peer, the Entity Type of the source, so that an application with one registry per type can tell them apart, and the record: the new one, or for a removed peer the one that was removed. A renewal that changes nothing, or only the times that change at every renewal, gives no event. A peer that the registry's filter rejects only when it is read gives no event, since the stored record does not change. Configured peers give no events: they are held in memory on each node.
+Every peer event holds the peer, the Entity Type of the source, so that an application with one registry per type can tell them apart, and the record, which is the new one, or for a removed peer the one that was removed. A renewal that changes nothing, or only the times that change at every renewal, gives no event. A peer that the registry's filter rejects only when it is read gives no event, since the stored record does not change. Configured peers give no events, since they are held in memory on each node.
 
-A record whose time has run out is removed by the renewal, which gives the event. With Redis, each key's time to live has a margin beyond the record's own end, so that the renewal normally removes it first; the time to live only cleans up if no renewal runs.
+A record whose time has run out is removed by the renewal, which gives the event. With Redis, each key's time to live has a margin beyond the record's own end, so that the renewal normally removes it first. The time to live only cleans up if no renewal runs.
 
 <a name="entity-configuration-publishing"></a>
 ## 8. Entity Configuration Publishing
@@ -148,10 +148,10 @@ A record whose time has run out is removed by the renewal, which gives the event
 An [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationProvider.java) calls the [EntityConfigurationListener](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationListener.java)s of the holder given to its builder with `listeners(...)`, or to its constructor.
 
 | Event | Name | When |
-|---|---|---|
-| `EntityConfigurationIssuedEvent` | `federation_entity_configuration_issued` | The Entity Configuration has been issued, that is, signed. It holds the issued Entity Configuration and the reasons: the first signing, the time to renew, a renewal requested with `renew()`, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
-| `EntityConfigurationSigningFailedEvent` | `federation_entity_configuration_signing_failed` | The Entity Configuration could not be signed. It tells whether the last one is still served, or the endpoint answers with status 500. |
-| `EntityConfigurationTrustMarkFailedEvent` | `federation_entity_configuration_trust_mark_failed` | A trust mark could not be fetched from its issuer, or failed the checks. It tells whether the current trust mark is kept or left out. |
+| :--- | :--- | :--- |
+| [EntityConfigurationIssuedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationIssuedEvent.java) | `federation_entity_configuration_issued` | The Entity Configuration has been issued, that is, signed. It holds the issued Entity Configuration and the reasons, such as the first signing, the time to renew, a renewal requested with `renew()`, a replaced template, changed keys, or a trust mark that was added, replaced or left out. |
+| [EntityConfigurationSigningFailedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationSigningFailedEvent.java) | `federation_entity_configuration_signing_failed` | The Entity Configuration could not be signed. It tells whether the last one is still served, or the endpoint answers with status 500. |
+| [EntityConfigurationTrustMarkFailedEvent](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/event/EntityConfigurationTrustMarkFailedEvent.java) | `federation_entity_configuration_trust_mark_failed` | A trust mark could not be fetched from its issuer, or failed the checks. It tells whether the current trust mark is kept or left out. |
 
 <a name="the-federation-service-monitor"></a>
 ## 9. The Federation Service Monitor
@@ -161,11 +161,11 @@ An [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federat
 For each service, `getStates()` gives the outcome, time and duration of the latest call, the time, outcome and error of the latest failure, and the number of failures since the latest success, so that a failure is not hidden by a later success.
 
 ```java
-FederationServiceMonitor monitor = new FederationServiceMonitor(null);
+final FederationServiceMonitor monitor = new FederationServiceMonitor(null);
 listeners.register(monitor);
 ```
 
-The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory for one node. `RedisFederationServiceStateStore` in `oidf-spring` shares the state between the nodes of a deployment, so that every node reports the same. Each service's state is kept for a time after the latest call to it, by default 7 days, so that services that are no longer called are forgotten.
+The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory for one node. [RedisFederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/monitor/RedisFederationServiceStateStore.java) in `oidf-spring` shares the state between the nodes of a deployment, so that every node reports the same. Each service's state is kept for a time after the latest call to it, by default 7 days, so that services that are no longer called are forgotten.
 
 <a name="spring-events"></a>
 ## 10. Spring Events
@@ -176,16 +176,16 @@ The state is kept in a [FederationServiceStateStore](https://github.com/swedenco
 listeners.register(new SpringFederationListener(applicationEventPublisher));
 ```
 
-Spring knows the type of the federation event, so a listener receives only the events it declares. Spring matches the type exactly: a listener for a group of events declares a wildcard, and one for `FederationApplicationEvent<?>` receives every federation event.
+Spring knows the type of the federation event, so a listener receives only the events it declares. Spring matches the type exactly, so a listener for a group of events declares a wildcard, and one for `FederationApplicationEvent<?>` receives every federation event.
 
 ```java
 @EventListener
-void peerAdded(FederationApplicationEvent<PeerAddedEvent> event) {
+void peerAdded(final FederationApplicationEvent<PeerAddedEvent> event) {
   log.info("New client {}", event.getEvent().getEntityId());
 }
 
 @EventListener
-void peerChanged(FederationApplicationEvent<? extends PeerEvent> event) {
+void peerChanged(final FederationApplicationEvent<? extends PeerEvent> event) {
   ...
 }
 ```
@@ -197,7 +197,7 @@ With the Spring Boot starter and spring-audit-support, some of the events are al
 <a name="audit-logging"></a>
 ## 11. Audit Logging
 
-The libraries record the decisions of the peer registries, the Entity Configurations that the application issues, and federation errors as audit events. They do so with [spring-audit-support](https://docs.swedenconnect.se/spring-audit-support): the libraries publish their events as Spring application events, transformers turn some of them into structured audit events, and the repositories that spring-audit-support sets up from the `audit.*` properties store them.
+The libraries record the decisions of the peer registries, the Entity Configurations that the application issues, and federation errors as audit events. They do so with [spring-audit-support](https://docs.swedenconnect.se/spring-audit-support). The libraries publish their events as Spring application events, transformers turn some of them into structured audit events, and the repositories that spring-audit-support sets up from the `audit.*` properties store them.
 
 The audit events are for applications that use the [Spring Boot starter](spring-boot.html), which registers the transformers. This section documents the audit events and how to change what an event holds. How spring-audit-support works, and how audit logging is configured, is described in its own documentation.
 
@@ -235,7 +235,7 @@ The audit events are turned off with `oidf.audit.enabled: false`, and a single a
 <a name="common-structure"></a>
 ### 11.2. The Common Structure
 
-Every event has the common structure of spring-audit-support, see [The audit event](https://docs.swedenconnect.se/spring-audit-support/usage.html#the-audit-event): `type`, `timestamp`, `application`, `correlation_id`, `trace_id`, `principal` and `data`.
+Every event has the common structure of spring-audit-support, see [The audit event](https://docs.swedenconnect.se/spring-audit-support/usage.html#the-audit-event). Its fields are `type`, `timestamp`, `application`, `correlation_id`, `trace_id`, `principal` and `data`.
 
 - **The principal** is always spring-audit-support's system principal, `system`, since the events come from the system, not from a user.
 - **The timestamp** is the time of the federation event.
@@ -255,7 +255,7 @@ An error is described by the `error` object of spring-audit-support:
 
 **Type:** `federation_peer_event`
 
-**Description:** A peer registry made a decision about a peer: it added it, removed it, found it invalid or valid again, kept it although the federation no longer knows it, or removed one of its trust marks after a status check. Which of these is given by the root field `peer_event`, next to `type`:
+**Description:** A peer registry made a decision about a peer. It added it, removed it, found it invalid or valid again, kept it although the federation no longer knows it, or removed one of its trust marks after a status check. Which of these is given by the root field `peer_event`, next to `type`:
 
 | `peer_event` | When |
 | :--- | :--- |
@@ -263,7 +263,7 @@ An error is described by the `error` object of spring-audit-support:
 | `federation_peer_invalid` | A peer became invalid, also when it is invalid when it is first resolved. |
 | `federation_peer_valid_again` | An invalid peer became valid. |
 | `federation_peer_retained` | The federation no longer knows a held peer, and it is kept until it expires. |
-| `federation_peer_removed` | A peer was removed: it expired, the federation no longer knows it, or the filter rejects it. |
+| `federation_peer_removed` | A peer was removed because it expired, the federation no longer knows it, or the filter rejects it. |
 | `federation_peer_trust_mark_inactive` | A status check found a trust mark of the peer no longer active, and it was removed. If the filter requires the trust mark type, a `federation_peer_removed` event follows. |
 
 When the events occur is described in [Section 7](#the-peer-registry), [The Peer Registry](#the-peer-registry). Configured peers give no events. With Redis, each change is audited once for the whole deployment.
@@ -274,7 +274,7 @@ When the events occur is described in [Section 7](#the-peer-registry), [The Peer
 | :--- | :--- | :--- |
 | `peer.entity_id` | The entity identifier of the peer. | String |
 | `peer.entity_type` | The Entity Type of the registry, for example `openid_provider`. | String |
-| `peer.source` | Where the peer comes from: `federation`, or the name of a source of configured peers. | String |
+| `peer.source` | Where the peer comes from, which is `federation` or the name of a source of configured peers. | String |
 | `peer.trust_anchor` | The Trust Anchor the peer was resolved under. Absent for a peer that is not from the federation. | String |
 | `peer.trust_mark_types` | The trust mark types that the peer holds. | List of strings |
 | `peer.expires_at` | When the record of the peer expires. Absent if it does not expire. | Instant |
@@ -325,7 +325,7 @@ For `federation_peer_trust_mark_inactive`, also:
 
 **Type:** `federation_entity_configuration_issued`
 
-**Description:** The application issued, that is signed, an Entity Configuration of one of its own entities. This happens at the first request, when it is time to renew, when a renewal is requested, and when the keys, the trust marks or the content change. See [Publishing the Entity Configuration](publishing-entity-configuration.html). A key rollover can be followed in these events: a new key is first published in `key_ids`, then signs, and the old one is finally left out.
+**Description:** The application issued, that is signed, an Entity Configuration of one of its own entities. This happens at the first request, when it is time to renew, when a renewal is requested, and when the keys, the trust marks or the content change. See [Publishing the Entity Configuration](publishing-entity-configuration.html). A key rollover can be followed in these events. A new key is first published in `key_ids`, then signs, and the old one is finally left out.
 
 **Audit data:**
 
@@ -347,7 +347,7 @@ The metadata is not included.
 
 **Type:** `federation_error`
 
-**Description:** A federation error that an operator should be able to follow up: an Entity Configuration of the application could not be signed, a trust mark for it could not be fetched from its issuer or failed the checks, or a resolve response from a federation resolver was rejected. The application goes on working where it can, for example by serving the last signed Entity Configuration while it is valid. The health indicators show the current state, see [Section 10](spring-boot.html#monitoring-and-actuator), [Monitoring and Actuator](spring-boot.html#monitoring-and-actuator), of [The Spring Boot Starter](spring-boot.html).
+**Description:** A federation error that an operator should be able to follow up. An Entity Configuration of the application could not be signed, a trust mark for it could not be fetched from its issuer or failed the checks, or a resolve response from a federation resolver was rejected. The application goes on working where it can, for example by serving the last signed Entity Configuration while it is valid. The health indicators show the current state, see [Section 10](spring-boot.html#monitoring-and-actuator), [Monitoring and Actuator](spring-boot.html#monitoring-and-actuator), of [The Spring Boot Starter](spring-boot.html).
 
 **Audit data:** `error`, see [Section 11.2](#common-structure), [The Common Structure](#common-structure), and the objects the error concerns:
 
@@ -367,9 +367,9 @@ Each audit type has a transformer, registered as a bean by the auto-configuratio
 
 | Type | Transformer |
 | :--- | :--- |
-| `federation_peer_event` | `FederationPeerEventTransformer` |
-| `federation_entity_configuration_issued` | `EntityConfigurationIssuedEventTransformer` |
-| `federation_error` | `FederationErrorEventTransformer` |
+| `federation_peer_event` | [FederationPeerEventTransformer](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit/FederationPeerEventTransformer.java) |
+| `federation_entity_configuration_issued` | [EntityConfigurationIssuedEventTransformer](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit/EntityConfigurationIssuedEventTransformer.java) |
+| `federation_error` | [FederationErrorEventTransformer](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit/FederationErrorEventTransformer.java) |
 
 They are found in the [se.swedenconnect.oidf.base.spring.audit](https://github.com/swedenconnect/openid-federation-base/tree/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit) package. A transformer is only created if the application has not declared a bean of the same type, so an application replaces one by declaring its own bean of that type. Document a changed event in the same way as on this page, see [Documenting Audit Events](https://docs.swedenconnect.se/spring-audit-support/documentation-guide.html).
 

@@ -27,11 +27,11 @@
 <a name="what-is-published"></a>
 ## 1. What Is Published
 
-Every federation entity publishes its Entity Configuration at `/.well-known/openid-federation` under its entity identifier (OpenID Federation 1.0, [Section 9](https://openid.net/specs/openid-federation-1_0.html#section-9)). Trust Anchors and Intermediate Entities must publish it, and leaf entities should. For `https://example.com/rp` the URL is `https://example.com/rp/.well-known/openid-federation`.
+An entity normally publishes its Entity Configuration at its configuration endpoint, which is `/.well-known/openid-federation` under its entity identifier (OpenID Federation 1.0, [Section 9](https://openid.net/specs/openid-federation-1_0.html#section-9)). For `https://example.com/rp` the URL is `https://example.com/rp/.well-known/openid-federation`. Trust Anchors and Intermediate Entities must publish it there, and leaf entities should. An entity that does not publish it there can have it hosted elsewhere, and its superior then gives the location as `ec_location` in its Subordinate Statement about the entity ([OpenID Federation Entity Configuration Hosting 1.0](https://www.oidc.se/specifications/openid-federation-hosting-1_0.html)).
 
 Two classes in the package [se.swedenconnect.oidf.base.publish](https://github.com/swedenconnect/openid-federation-base/tree/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish) do the work:
 
-- [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationProvider.java) keeps the current signed Entity Configuration of one entity: it signs it again before it expires, follows key rollover and fetches the trust marks.
+- [EntityConfigurationProvider](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationProvider.java) keeps the current signed Entity Configuration of one entity. It signs it again before it expires, follows key rollover and fetches the trust marks.
 - [EntityConfigurationEndpoint](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationEndpoint.java) answers the requests for one or more entities. It uses no servlet or Spring types, so it works with any HTTP server.
 
 In a Spring application, `oidf-spring` serves the endpoint with a servlet filter or from a controller.
@@ -39,10 +39,10 @@ In a Spring application, `oidf-spring` serves the endpoint with a servlet filter
 <a name="the-provider"></a>
 ## 2. The Provider
 
-The provider signs the Entity Configuration from an `EntityConfigurationTemplate` (see [Section 3.1](building-statements.html#templates), [Templates](building-statements.html#templates), of [Building Statements](building-statements.html)), the trust marks it fetches, and the published keys of the `FederationEntityKeys`, which also sign it.
+The provider signs the Entity Configuration from an [EntityConfigurationTemplate](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationTemplate.java) (see [Section 3.1](building-statements.html#templates), [Templates](building-statements.html#templates), of [Building Statements](building-statements.html)), the trust marks it fetches, and the published keys of the [FederationEntityKeys](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/keys/FederationEntityKeys.java), which also sign it.
 
 ```java
-EntityConfigurationProvider provider = EntityConfigurationProvider.builder(template, keys)
+final EntityConfigurationProvider provider = EntityConfigurationProvider.builder(template, keys)
     .lifetime(Duration.ofDays(7))
     .renewalFactor(0.5)
     .trustMark(new EntityConfigurationTrustMark(issuer, trustMarkType, null, 0.5))
@@ -50,7 +50,7 @@ EntityConfigurationProvider provider = EntityConfigurationProvider.builder(templ
     .listeners(listeners)
     .build();
 
-EntityConfigurationJwt configuration = provider.get();
+final EntityConfigurationJwt configuration = provider.get();
 ```
 
 A signed Entity Configuration is valid for 7 days by default. It is renewed, that is signed again, after a duration (`renewalInterval`), after a factor of the lifetime (`renewalFactor`), or at the earlier of the two if both are given. With neither, it is renewed after half the lifetime. It is also signed again at once when the template or the keys are replaced, when the published keys or the signing key change, and when a trust mark is added, replaced or left out.
@@ -73,9 +73,9 @@ A compromised key is given `revoked-at` in its metadata, and the new keys are gi
 <a name="trust-marks"></a>
 ## 4. Trust Marks
 
-Each trust mark is given as an [EntityConfigurationTrustMark](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationTrustMark.java): the issuer, the trust mark type, and when to fetch it again. The rule is an interval after the fetch, a factor of the trust mark's lifetime (`exp` minus `iat`), or the earlier of the two. With neither, the trust mark is only fetched again when it has expired.
+Each trust mark is given as an [EntityConfigurationTrustMark](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationTrustMark.java), with the issuer, the trust mark type, and when to fetch it again. The rule is an interval after the fetch, a factor of the trust mark's lifetime (`exp` minus `iat`), or the earlier of the two. With neither, the trust mark is only fetched again when it has expired.
 
-The trust marks are fetched with a `TrustMarkFetcher` through the given `FederationClient`, which checks the issuer, subject, type, signature and time claims. They are fetched at the first call, again when the rule says so, and again when they have expired. A new trust mark that differs from the current one makes the provider sign again.
+The trust marks are fetched with a [TrustMarkFetcher](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/TrustMarkFetcher.java) through the given [FederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/FederationClient.java), which checks the issuer, subject, type, signature and time claims. They are fetched at the first call, again when the rule says so, and again when they have expired. A new trust mark that differs from the current one makes the provider sign again.
 
 If a fetch fails, or the trust mark fails the checks, the current trust mark is kept while it is valid, and the failure is logged at WARN. If there is no valid trust mark, the Entity Configuration is signed without it. A failed fetch is retried after the retry interval, by default 5 minutes, not at every call. An expired trust mark is never published.
 
@@ -85,14 +85,14 @@ If a fetch fails, or the trust mark fails the checks, the current trust mark is 
 The endpoint takes the providers, one per entity. It gets the HTTP method and the full request path, and gives either `null`, when the path is not one of its own, or a response with status, content type, headers and body.
 
 ```java
-EntityConfigurationEndpoint endpoint = new EntityConfigurationEndpoint(List.of(rpProvider, opProvider));
+final EntityConfigurationEndpoint endpoint = new EntityConfigurationEndpoint(List.of(rpProvider, opProvider));
 
-EntityConfigurationResponse response = endpoint.handle(method, path);
+final EntityConfigurationResponse response = endpoint.handle(method, path);
 ```
 
 The path of an entity is the path of its entity identifier, without a trailing `/`, plus `/.well-known/openid-federation`. It is matched against the full request path, including any servlet context path. Behind a reverse proxy that changes the path, the path of each entity can be set in the constructor. The host is not matched, so two entities with the same path are rejected when the endpoint is created.
 
-Only `GET` and `HEAD` are allowed; other methods give 405 with an `Allow` header. Query parameters are ignored. The response has status 200, the content type `application/entity-statement+jwt` and the signed Entity Configuration. Its `Cache-Control` header is given by the `EntityConfigurationEndpoint.CacheControlConfiguration` passed to the constructor:
+Only `GET` and `HEAD` are allowed, and other methods give 405 with an `Allow` header. Query parameters are ignored. The response has status 200, the content type `application/entity-statement+jwt` and the signed Entity Configuration. Its `Cache-Control` header is given by the [EntityConfigurationEndpoint.CacheControlConfiguration](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/publish/EntityConfigurationEndpoint.java) passed to the constructor:
 
 - `CacheControlConfiguration.untilExpiration()`, the default, gives a `max-age` that is the time until the earliest `exp` of the Entity Configuration and the trust marks in it.
 - `CacheControlConfiguration.maxAge(duration)` gives a fixed `max-age`, but never longer than until the earliest `exp`.
@@ -109,8 +109,9 @@ If the Entity Configuration cannot be signed, the last signed one is served whil
 
 ```java
 @Bean
-FilterRegistrationBean<EntityConfigurationFilter> entityConfigurationFilter(EntityConfigurationEndpoint endpoint) {
-  FilterRegistrationBean<EntityConfigurationFilter> registration =
+FilterRegistrationBean<EntityConfigurationFilter> entityConfigurationFilter(
+    final EntityConfigurationEndpoint endpoint) {
+  final FilterRegistrationBean<EntityConfigurationFilter> registration =
       new FilterRegistrationBean<>(new EntityConfigurationFilter(endpoint));
   registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER - 1);
   return registration;
@@ -121,8 +122,8 @@ An application that prefers a controller turns the endpoint's response into a `R
 
 ```java
 @GetMapping("/.well-known/openid-federation")
-ResponseEntity<String> entityConfiguration(HttpServletRequest request) {
-  EntityConfigurationResponse response = this.endpoint.handle(request.getMethod(), request.getRequestURI());
+ResponseEntity<String> entityConfiguration(final HttpServletRequest request) {
+  final EntityConfigurationResponse response = this.endpoint.handle(request.getMethod(), request.getRequestURI());
   return response != null
       ? EntityConfigurationResponseUtils.toResponseEntity(response)
       : ResponseEntity.notFound().build();

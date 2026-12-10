@@ -5,7 +5,7 @@
 
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg) ![Maven Central](https://img.shields.io/maven-central/v/se.swedenconnect.oidf.base/openid-federation-base-parent.svg)
 
-This repository comprises of Java libraries for applications that take part in an [OpenID Federation 1.0](https://openid.net/specs/openid-federation-1_0.html), mainly Relying Parties and OpenID Providers.
+This repository comprises of Java libraries for applications that take part in a federation built upon [OpenID Federation 1.0](https://openid.net/specs/openid-federation-1_0.html), mainly Relying Parties and OpenID Providers.
 
 The libraries fetch and cache federation data, build and validate trust chains, resolve entities, either locally or through a federation resolver, and build signed statements such as Entity Configurations, Subordinate Statements and trust marks.
 
@@ -32,8 +32,6 @@ The repository comprises of the following modules:
 See [https://docs.swedenconnect.se/openid-federation-base](https://docs.swedenconnect.se/openid-federation-base/) for documentation.
 
 Also, see the [Release Notes](https://docs.swedenconnect.se/openid-federation-base/release-notes.html).
-
-For maintainers, [Releasing](internal/release.md) describes how a release is made and published.
 
 -----
 
