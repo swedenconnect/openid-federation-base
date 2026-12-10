@@ -239,7 +239,7 @@ These are organisation secrets and they already exist. The workflow reads them a
 its own:
 
 | Secret | What it holds |
-|--------|---------------|
+| :--- | :--- |
 | `MAVEN_CENTRAL_USERNAME` | the user name half of a Central portal token, not the bot's login name |
 | `MAVEN_CENTRAL_TOKEN_PASSWORD` | the password half of the same token |
 | `BOT_GPG_PRIVATE_KEY` | the private key, in ASCII armour |
