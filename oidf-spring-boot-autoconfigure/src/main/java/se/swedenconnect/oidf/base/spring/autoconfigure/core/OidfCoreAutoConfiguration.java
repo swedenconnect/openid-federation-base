@@ -29,7 +29,9 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.web.client.RestClient;
 import se.swedenconnect.oidf.base.ClockSettings;
 import se.swedenconnect.oidf.base.cache.CacheStore;
 import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
@@ -41,6 +43,7 @@ import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperti
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties.StoreType;
 import se.swedenconnect.oidf.base.spring.cache.RedisCacheStore;
 import se.swedenconnect.oidf.base.spring.cache.SpringCacheStore;
+import se.swedenconnect.oidf.base.spring.client.FederationClientRequestObservationConvention;
 import se.swedenconnect.oidf.base.spring.client.RestClientFederationClient;
 import se.swedenconnect.oidf.base.spring.event.SpringFederationListener;
 
@@ -65,6 +68,9 @@ public class OidfCoreAutoConfiguration {
 
   /** The property that selects the cache store. */
   private static final String STORE_PROPERTY = OnCacheStoreCondition.PROPERTY;
+
+  /** Spring Boot's setting of the name of the HTTP client observations. */
+  static final String OBSERVATION_NAME_PROPERTY = "management.observations.http.client.requests.name";
 
   /**
    * Creates the clock settings, with the clock skew of {@code oidf.clock.allowed-skew}.
@@ -148,7 +154,10 @@ public class OidfCoreAutoConfiguration {
 
   /**
    * Creates the federation client, a {@link RestClientFederationClient} with the cache store, if any, and the
-   * application's HTTP client settings and request factory builder, if it has them.
+   * application's HTTP client settings, request factory builder and {@link RestClient.Builder}, if it has them. The
+   * entities in {@code client.name} of {@code http.client.requests} follow {@code oidf.metrics}, and the name of the
+   * observations follows {@value #OBSERVATION_NAME_PROPERTY}. Last, the {@link FederationClientCustomizer}s adjust
+   * the builder.
    *
    * @param oidfProperties the properties
    * @param clockSettings the clock settings
@@ -157,6 +166,9 @@ public class OidfCoreAutoConfiguration {
    * @param sslBundles the SSL bundles
    * @param requestFactoryBuilder the application's request factory builder
    * @param httpClientSettings the application's HTTP client settings
+   * @param restClientBuilder the application's REST client builder
+   * @param customizers the customizers of the builder
+   * @param environment the environment
    * @return the federation client
    * @throws IllegalStateException if the settings cannot be used
    */
@@ -166,7 +178,9 @@ public class OidfCoreAutoConfiguration {
       final ClockSettings clockSettings, final FederationListeners listeners,
       final ObjectProvider<CacheStore> cacheStore, final ObjectProvider<SslBundles> sslBundles,
       final ObjectProvider<ClientHttpRequestFactoryBuilder<?>> requestFactoryBuilder,
-      final ObjectProvider<HttpClientSettings> httpClientSettings) {
+      final ObjectProvider<HttpClientSettings> httpClientSettings,
+      final ObjectProvider<RestClient.Builder> restClientBuilder,
+      final ObjectProvider<FederationClientCustomizer> customizers, final Environment environment) {
 
     final ClientProperties properties = oidfProperties.getClient();
     final ClientProperties.Cache cache = properties.getCache();
@@ -192,6 +206,9 @@ public class OidfCoreAutoConfiguration {
     }
     requestFactoryBuilder.ifUnique(builder::requestFactoryBuilder);
     httpClientSettings.ifUnique(builder::httpClientSettings);
+    restClientBuilder.ifUnique(builder::restClientBuilder);
+    builder.observationConvention(new FederationClientRequestObservationConvention(
+        oidfProperties.getMetrics().toEntityTagPolicy(), environment.getProperty(OBSERVATION_NAME_PROPERTY)));
     if (cache.getMode() != null) {
       builder.cacheMode(cache.getMode());
     }
@@ -202,6 +219,7 @@ public class OidfCoreAutoConfiguration {
         .refreshFactor(cache.getRefreshFactor())
         .refreshPeriod(cache.getRefreshPeriod())
         .retryDelay(cache.getRetryDelay());
+    customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
     try {
       return builder.build();
     }

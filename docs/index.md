@@ -14,13 +14,13 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - `nimbus-addons` - Extensions to the Nimbus OAuth 2.0 SDK with metadata policy operators and metadata builders.
 
-- `oidf-core` - Statement types, the federation client, caching, statement builders, trust mark checks and publishing of an entity's own Entity Configuration.
+- `oidf-core` - Statement types, the federation client, caching, statement builders, trust mark checks, publishing of an entity's own Entity Configuration, and metrics with Micrometer.
 
-- `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, and the peer registry.
+- `oidf-trust` - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, the peer registry, and metrics with Micrometer.
 
-- `oidf-spring` - Spring support with a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, the events of the libraries as Spring events, a servlet filter that serves the Entity Configuration, and a scheduler for the background jobs.
+- `oidf-spring` - Spring support with a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store on Spring Data Redis, the events of the libraries as Spring events, a servlet filter that serves the Entity Configuration, and a scheduler for the background jobs.
 
-- `oidf-spring-boot-autoconfigure` - Spring Boot auto-configuration of the libraries, with settings under `oidf.`, health indicators, an info contributor and actuator endpoints.
+- `oidf-spring-boot-autoconfigure` - Spring Boot auto-configuration of the libraries, with settings under `oidf.`, metrics, health indicators, an info contributor and actuator endpoints.
 
 - `oidf-spring-boot-starter` - The Spring Boot starter, which brings in the auto-configuration and its dependencies.
 
@@ -42,7 +42,7 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 - [The Spring Boot Starter](spring-boot.html) - Setting up the libraries from configuration in a Spring Boot application, with the settings, named items and primary beans, the client and its cache, trust contexts and resolvers, the application's own entity, peer registries and the application's data about a peer, background jobs, and actuator support.
 
-- [Events and Audit Logging](events.html) - Listening to what happens in the federation, with the listener interfaces, the events of each area, the federation service monitor and the Spring events, and the audit events of the Spring Boot starter with spring-audit-support.
+- [Events and Audit Logging](events.html) - Listening to what happens in the federation, with the listener interfaces, the events of each area, the federation service monitor and the Spring events, the audit events of the Spring Boot starter with spring-audit-support, and metrics with Micrometer.
 
 - [Error Codes](error-codes.html) - The error codes of the exceptions and of the events that report a failure.
 

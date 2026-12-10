@@ -15,12 +15,18 @@
  */
 package se.swedenconnect.oidf.base.spring.autoconfigure.core;
 
+import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.http.client.observation.DefaultClientRequestObservationConvention;
+import org.springframework.web.client.RestClient;
 import se.swedenconnect.oidf.base.ClockSettings;
+import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.cache.CacheStore;
 import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
 import se.swedenconnect.oidf.base.client.CacheMode;
@@ -30,9 +36,16 @@ import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.keys.JwksResolver;
 import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
 import se.swedenconnect.oidf.base.spring.cache.SpringCacheStore;
+import se.swedenconnect.oidf.base.spring.client.FederationClientRequestObservationConvention;
 import se.swedenconnect.oidf.base.spring.client.RestClientFederationClient;
 
+import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,6 +71,70 @@ class OidfCoreAutoConfigurationTest {
       assertThat(context.getBean(CacheStore.class)).isInstanceOf(InMemoryCacheStore.class);
       assertThat(context.getBean(FederationClient.class).withCacheMode(CacheMode.USE_CACHE)).isNotNull();
     });
+  }
+
+  @Test
+  void clientIsBuiltFromTheApplicationsRestClientBuilder() {
+    final AtomicReference<Map<String, Object>> attributes = new AtomicReference<>();
+    this.runner.withBean(RestClient.Builder.class, () -> RestClient.builder()
+            .requestInterceptor((request, body, execution) -> {
+              attributes.set(Map.copyOf(request.getAttributes()));
+              throw new IOException("Stopped by the test");
+            }))
+        .run(context -> {
+          final RestClientFederationClient client = context.getBean(RestClientFederationClient.class);
+          assertThatThrownBy(() -> client.metadata(URI.create("https://op.example.com/metadata"), CacheMode.NO_CACHE))
+              .isInstanceOf(FederationFetchException.class);
+          assertThat(attributes.get())
+              .containsEntry(FederationClientRequestObservationConvention.ENDPOINT_ATTRIBUTE,
+                  FederationEndpoint.METADATA_URI);
+        });
+  }
+
+  @Test
+  void observationNameFollowsSpringBoot() {
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    this.runner.withBean(RestClient.Builder.class, () -> this.observedBuilder(meters))
+        .withPropertyValues("management.observations.http.client.requests.name=outgoing")
+        .run(context -> {
+          this.callMetadata(context.getBean(RestClientFederationClient.class));
+          assertThat(meters.get("outgoing")
+              .tag("client.name", FederationClientRequestObservationConvention.CLIENT_NAME)
+              .timer().count()).isEqualTo(1);
+        });
+  }
+
+  @Test
+  void customizersAdjustTheBuilder() {
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    final List<String> order = new ArrayList<>();
+    this.runner.withBean(RestClient.Builder.class, () -> this.observedBuilder(meters))
+        .withBean("first", FederationClientCustomizer.class, () -> builder -> order.add("first"))
+        .withBean("host", FederationClientCustomizer.class, () -> builder -> {
+          order.add("host");
+          builder.observationConvention(new DefaultClientRequestObservationConvention());
+        })
+        .run(context -> {
+          this.callMetadata(context.getBean(RestClientFederationClient.class));
+          assertThat(order).containsExactlyInAnyOrder("first", "host");
+          assertThat(meters.get("http.client.requests").tag("client.name", "op.example.com").timer().count())
+              .isEqualTo(1);
+        });
+  }
+
+  private RestClient.Builder observedBuilder(final SimpleMeterRegistry meters) {
+    final ObservationRegistry observations = ObservationRegistry.create();
+    observations.observationConfig().observationHandler(DefaultMeterObservationHandler.builder(meters).build());
+    return RestClient.builder()
+        .observationRegistry(observations)
+        .requestInterceptor((request, body, execution) -> {
+          throw new IOException("Stopped by the test");
+        });
+  }
+
+  private void callMetadata(final RestClientFederationClient client) {
+    assertThatThrownBy(() -> client.metadata(URI.create("https://op.example.com/metadata"), CacheMode.NO_CACHE))
+        .isInstanceOf(FederationFetchException.class);
   }
 
   @Test

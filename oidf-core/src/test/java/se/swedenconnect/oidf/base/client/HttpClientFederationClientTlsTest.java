@@ -116,14 +116,16 @@ class HttpClientFederationClientTlsTest {
   @Test
   void untrustedServerIsRejected() {
     final HttpClientFederationClient client = HttpClientFederationClient.builder().build();
-    assertThatThrownBy(() -> client.get(uri("localhost"))).isInstanceOf(SSLHandshakeException.class);
+    assertThatThrownBy(() -> client.get(uri("localhost"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLHandshakeException.class);
   }
 
   @Test
   void trustStore() throws Exception {
     final HttpClientFederationClient client = HttpClientFederationClient.builder().trustStore(trustStore).build();
-    assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
-    assertThatThrownBy(() -> client.get(uri("127.0.0.1"))).isInstanceOf(SSLHandshakeException.class);
+    assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
+    assertThatThrownBy(() -> client.get(uri("127.0.0.1"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLHandshakeException.class);
   }
 
   @Test
@@ -132,63 +134,69 @@ class HttpClientFederationClientTlsTest {
         .trustStore(trustStore)
         .hostnameVerification(false)
         .build();
-    assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
 
     final HttpClientFederationClient untrusted = HttpClientFederationClient.builder()
         .hostnameVerification(false)
         .build();
-    assertThatThrownBy(() -> untrusted.get(uri("127.0.0.1"))).isInstanceOf(SSLHandshakeException.class);
+    assertThatThrownBy(() -> untrusted.get(uri("127.0.0.1"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLHandshakeException.class);
   }
 
   @Test
   void trustAll() throws Exception {
     final HttpClientFederationClient client = HttpClientFederationClient.builder().trustAll().build();
-    assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @Test
   void sslContext() throws Exception {
     final SSLContext context = trustStoreContext();
     final HttpClientFederationClient client = HttpClientFederationClient.builder().sslContext(context).build();
-    assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @Test
   void redirectFromHttpsToHttpIsNotFollowed() throws Exception {
-    assertThat(HttpClientFederationClient.builder().trustStore(trustStore).build().get(uri("localhost", "/downgrade"))
+    assertThat(HttpClientFederationClient.builder().trustStore(trustStore).build().get(uri("localhost", "/downgrade"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)
         .status()).isEqualTo(302);
     try (final ApacheHttpClientFederationClient client =
         ApacheHttpClientFederationClient.builder().trustStore(trustStore).build()) {
-      assertThat(client.get(uri("localhost", "/downgrade")).status()).isEqualTo(302);
+      assertThat(client.get(uri("localhost", "/downgrade"),
+          FederationEndpoint.ENTITY_CONFIGURATION, null).status()).isEqualTo(302);
     }
   }
 
   @Test
   void apache() throws Exception {
     try (final ApacheHttpClientFederationClient client = ApacheHttpClientFederationClient.builder().build()) {
-      assertThatThrownBy(() -> client.get(uri("localhost"))).isInstanceOf(SSLHandshakeException.class);
+      assertThatThrownBy(() -> client.get(uri("localhost"),
+          FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLHandshakeException.class);
     }
     try (final ApacheHttpClientFederationClient client =
         ApacheHttpClientFederationClient.builder().trustStore(trustStore).build()) {
-      assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
-      assertThatThrownBy(() -> client.get(uri("127.0.0.1"))).isInstanceOf(SSLException.class);
+      assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
+      assertThatThrownBy(() -> client.get(uri("127.0.0.1"),
+          FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLException.class);
     }
     try (final ApacheHttpClientFederationClient client = ApacheHttpClientFederationClient.builder()
         .trustStore(trustStore).hostnameVerification(false).build()) {
-      assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+      assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
     }
     try (final ApacheHttpClientFederationClient client =
         ApacheHttpClientFederationClient.builder().hostnameVerification(false).build()) {
-      assertThatThrownBy(() -> client.get(uri("127.0.0.1"))).isInstanceOf(SSLHandshakeException.class);
+      assertThatThrownBy(() -> client.get(uri("127.0.0.1"),
+          FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLHandshakeException.class);
     }
     try (final ApacheHttpClientFederationClient client =
         ApacheHttpClientFederationClient.builder().trustAll().build()) {
-      assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+      assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
     }
     final SSLContext context = trustStoreContext();
     try (final ApacheHttpClientFederationClient client = ApacheHttpClientFederationClient.builder()
         .sslContext(context).hostnameVerification(false).build()) {
-      assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+      assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
     }
   }
 

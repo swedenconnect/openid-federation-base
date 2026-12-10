@@ -18,6 +18,7 @@ package se.swedenconnect.oidf.base.trust;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import net.minidev.json.JSONArray;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.FederationFetchException;
 import se.swedenconnect.oidf.base.cache.InMemoryCacheStore;
 import se.swedenconnect.oidf.base.client.AbstractFederationClient;
@@ -65,7 +66,8 @@ public class CachingTestClient extends AbstractFederationClient {
   }
 
   @Override
-  protected @NonNull HttpResult get(final @NonNull URI uri) {
+  protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) {
     this.requests.add(uri);
     final EntityID entity = new EntityID("https://" + uri.getHost());
     final Map<String, String> query = parameters(uri.getRawQuery());
@@ -91,7 +93,8 @@ public class CachingTestClient extends AbstractFederationClient {
 
   @Override
   protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-      final @NonNull Map<String, String> headers) throws IOException {
+      final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     this.requests.add(uri);
     if (!"/status".equals(uri.getPath())) {
       return new HttpResult(404, null, null);

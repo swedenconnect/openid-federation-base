@@ -34,6 +34,7 @@ import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslStoreBundle;
+import se.swedenconnect.oidf.base.client.FederationEndpoint;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -123,33 +124,36 @@ class RestClientFederationClientTlsTest {
   @MethodSource("libraries")
   void untrustedServerIsRejected(final String name, final ClientHttpRequestFactoryBuilder<?> library) {
     final RestClientFederationClient client = builder(library).build();
-    assertThatThrownBy(() -> client.get(uri("localhost"))).isInstanceOf(SSLException.class);
+    assertThatThrownBy(() -> client.get(uri("localhost"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLException.class);
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void trustStore(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
     final RestClientFederationClient client = builder(library).trustStore(trustStore).build();
-    assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
-    assertThatThrownBy(() -> client.get(uri("127.0.0.1"))).isInstanceOf(SSLException.class);
+    assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
+    assertThatThrownBy(() -> client.get(uri("127.0.0.1"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLException.class);
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void sslBundle(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
     final RestClientFederationClient client = builder(library).sslBundle(bundle()).build();
-    assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
 
     final RestClientFederationClient fromSettings =
         builder(library).httpClientSettings(HttpClientSettings.ofSslBundle(bundle())).build();
-    assertThat(fromSettings.get(uri("localhost")).body()).isEqualTo("a.b.c");
+    assertThat(fromSettings.get(uri("localhost"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void sslContext(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
     final RestClientFederationClient client = builder(library).sslContext(trustStoreContext()).build();
-    assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @ParameterizedTest(name = "{0}")
@@ -158,31 +162,34 @@ class RestClientFederationClientTlsTest {
       throws Exception {
     final RestClientFederationClient client =
         builder(library).trustStore(trustStore).hostnameVerification(false).build();
-    assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
 
     final RestClientFederationClient untrusted = builder(library).hostnameVerification(false).build();
-    assertThatThrownBy(() -> untrusted.get(uri("127.0.0.1"))).isInstanceOf(SSLException.class);
+    assertThatThrownBy(() -> untrusted.get(uri("127.0.0.1"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLException.class);
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void trustAll(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
-    assertThat(builder(library).trustAll().build().get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+    assertThat(builder(library).trustAll().build().get(uri("127.0.0.1"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @Test
   void apacheWithoutHostnameVerificationAndSslBundle() throws Exception {
     final RestClientFederationClient client = builder(ClientHttpRequestFactoryBuilder.httpComponents())
         .sslBundle(bundle()).hostnameVerification(false).build();
-    assertThat(client.get(uri("127.0.0.1")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(uri("127.0.0.1"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @Test
   void otherLibrariesStillCheckHostNames() throws Exception {
     final RestClientFederationClient client = builder(ClientHttpRequestFactoryBuilder.simple())
         .trustStore(trustStore).hostnameVerification(false).build();
-    assertThat(client.get(uri("localhost")).body()).isEqualTo("a.b.c");
-    assertThatThrownBy(() -> client.get(uri("127.0.0.1"))).isInstanceOf(SSLException.class);
+    assertThat(client.get(uri("localhost"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
+    assertThatThrownBy(() -> client.get(uri("127.0.0.1"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SSLException.class);
   }
 
   @Test

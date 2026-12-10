@@ -15,6 +15,7 @@
  */
 package se.swedenconnect.oidf.base.spring.client;
 
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -31,6 +32,7 @@ import org.springframework.boot.ssl.SslOptions;
 import org.springframework.boot.ssl.SslStoreBundle;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.observation.ClientRequestObservationConvention;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -38,8 +40,10 @@ import se.swedenconnect.oidf.base.client.AbstractFederationClient;
 import se.swedenconnect.oidf.base.client.AbstractFederationClientBuilder;
 import se.swedenconnect.oidf.base.client.CacheSettings;
 import se.swedenconnect.oidf.base.client.FederationClient;
+import se.swedenconnect.oidf.base.client.FederationEndpoint;
 import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
+import se.swedenconnect.oidf.base.metrics.EntityTagPolicy;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -59,6 +63,12 @@ import java.util.Objects;
  * {@link ClientHttpRequestFactoryBuilder} and {@link HttpClientSettings}, or with a {@link RestClient} that the
  * application has configured itself. Responses with an error status are returned to the federation client as they
  * are, not as exceptions.
+ * </p>
+ * <p>
+ * Each request carries the endpoint and the entity as the request attributes
+ * {@link FederationClientRequestObservationConvention#ENDPOINT_ATTRIBUTE} and
+ * {@link FederationClientRequestObservationConvention#ENTITY_ATTRIBUTE}, which the observation convention of the
+ * builder reads.
  * </p>
  *
  * @author Martin Lindström
@@ -120,19 +130,39 @@ public class RestClientFederationClient extends AbstractFederationClient {
 
   /** {@inheritDoc} */
   @Override
-  protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
-    return exchange(this.restClient.get().uri(uri));
+  protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
+    return exchange(this.restClient.get()
+        .uri(uri)
+        .attributes(a -> addAttributes(a, endpoint, entityId)));
   }
 
   /** {@inheritDoc} */
   @Override
   protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-      final @NonNull Map<String, String> headers) throws IOException {
+      final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     return exchange(this.restClient.post()
         .uri(uri)
+        .attributes(a -> addAttributes(a, endpoint, entityId))
         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
         .headers(h -> headers.forEach(h::set))
         .body(encodedForm));
+  }
+
+  /**
+   * Adds the endpoint and the entity to the attributes of a request, for the observation convention.
+   *
+   * @param attributes the request attributes
+   * @param endpoint the endpoint that is called
+   * @param entityId the entity that publishes the endpoint, or {@code null} if it is not known
+   */
+  private static void addAttributes(final @NonNull Map<String, Object> attributes,
+      final @NonNull FederationEndpoint endpoint, final @Nullable EntityID entityId) {
+    attributes.put(FederationClientRequestObservationConvention.ENDPOINT_ATTRIBUTE, endpoint);
+    if (entityId != null) {
+      attributes.put(FederationClientRequestObservationConvention.ENTITY_ATTRIBUTE, entityId);
+    }
   }
 
   /**
@@ -177,6 +207,13 @@ public class RestClientFederationClient extends AbstractFederationClient {
    * checked more strictly than asked for. A proxy is set up through the JVM's proxy settings or the
    * {@link ClientHttpRequestFactoryBuilder}.
    * </p>
+   * <p>
+   * The {@link RestClient} is built from a {@link RestClient.Builder}, typically Spring Boot's, so that its
+   * observations, tracing and customizers apply. The builder is cloned, and its request factory is replaced by the one
+   * described above. The observation convention is a {@link FederationClientRequestObservationConvention}, which
+   * keeps the number of time series of {@code http.client.requests} bounded, unless another is set with
+   * {@link #observationConvention(ClientRequestObservationConvention)}.
+   * </p>
    */
   public static final class Builder extends AbstractFederationClientBuilder<RestClientFederationClient, Builder> {
 
@@ -203,6 +240,15 @@ public class RestClientFederationClient extends AbstractFederationClient {
 
     /** The settings to start from, or {@code null} for {@link HttpClientSettings#defaults()}. */
     private @Nullable HttpClientSettings httpClientSettings;
+
+    /** The REST client builder to start from, or {@code null} for {@link RestClient#builder()}. */
+    private RestClient.@Nullable Builder restClientBuilder;
+
+    /** Which calls are tagged with the entity in {@code http.client.requests}, or {@code null} for the default. */
+    private @Nullable EntityTagPolicy entityTagPolicy;
+
+    /** The observation convention, or {@code null} for {@link FederationClientRequestObservationConvention}. */
+    private @Nullable ClientRequestObservationConvention observationConvention;
 
     /**
      * Use the builder method.
@@ -248,6 +294,47 @@ public class RestClientFederationClient extends AbstractFederationClient {
       return this;
     }
 
+    /**
+     * Sets the REST client builder to start from, for example Spring Boot's {@link RestClient.Builder}, so that its
+     * observations, tracing and customizers apply. The builder is cloned, and its request factory is replaced. The
+     * default is {@link RestClient#builder()}.
+     *
+     * @param restClientBuilder the REST client builder
+     * @return the builder
+     */
+    public @NonNull Builder restClientBuilder(final RestClient.@NonNull Builder restClientBuilder) {
+      this.restClientBuilder = Objects.requireNonNull(restClientBuilder, "restClientBuilder must not be null");
+      return this;
+    }
+
+    /**
+     * Sets which calls are tagged with the entity identifier as {@code client.name} in {@code http.client.requests}.
+     * The default is {@link EntityTagPolicy#defaults()}.
+     *
+     * @param entityTagPolicy the policy
+     * @return the builder
+     */
+    public @NonNull Builder entityTagPolicy(final @NonNull EntityTagPolicy entityTagPolicy) {
+      this.entityTagPolicy = Objects.requireNonNull(entityTagPolicy, "entityTagPolicy must not be null");
+      return this;
+    }
+
+    /**
+     * Sets the observation convention of the {@link RestClient}, which replaces the
+     * {@link FederationClientRequestObservationConvention}. For example,
+     * {@link org.springframework.http.client.observation.DefaultClientRequestObservationConvention} gives the host of
+     * the URL as {@code client.name}. The {@link #entityTagPolicy(EntityTagPolicy)} is then not used.
+     *
+     * @param observationConvention the observation convention
+     * @return the builder
+     */
+    public @NonNull Builder observationConvention(
+        final @NonNull ClientRequestObservationConvention observationConvention) {
+      this.observationConvention =
+          Objects.requireNonNull(observationConvention, "observationConvention must not be null");
+      return this;
+    }
+
     /** {@inheritDoc} */
     @Override
     protected @NonNull Builder self() {
@@ -289,9 +376,15 @@ public class RestClientFederationClient extends AbstractFederationClient {
               + "ClientHttpRequestFactoryBuilder", JETTY_BUILDER.equals(library) ? "Jetty" : library);
         }
       }
-      return new RestClientFederationClient(
-          RestClient.builder().requestFactory(configured.build(settings)).build(), this.createCacheSettings(),
-          this.getListeners(), this.getClientAuthentication());
+      final RestClient.Builder restClient = this.restClientBuilder != null
+          ? this.restClientBuilder.clone()
+          : RestClient.builder();
+      restClient.requestFactory(configured.build(settings))
+          .observationConvention(this.observationConvention != null
+              ? this.observationConvention
+              : new FederationClientRequestObservationConvention(this.entityTagPolicy));
+      return new RestClientFederationClient(restClient.build(), this.createCacheSettings(), this.getListeners(),
+          this.getClientAuthentication());
     }
 
     /**

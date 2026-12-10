@@ -84,9 +84,9 @@ import java.util.stream.Collectors;
 /**
  * Base class for {@link FederationClient} implementations, holding all logic except the HTTP calls.
  * <p>
- * The class builds the request URLs, sends the requests through {@link #get(URI)} and
- * {@link #postForm(URI, String, Map)}, and parses the responses into the statement types. Failures are reported as a
- * {@link FederationFetchException} with a {@link FetchError}:
+ * The class builds the request URLs, sends the requests through {@link #get(URI, FederationEndpoint, EntityID)} and
+ * {@link #postForm(URI, String, Map, FederationEndpoint, EntityID)}, and parses the responses into the statement types.
+ * Failures are reported as a {@link FederationFetchException} with a {@link FetchError}:
  * </p>
  * <ul>
  * <li>{@link FetchError.Type#HTTP_STATUS} for a status other than 200, with the {@code error} and
@@ -312,28 +312,42 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
 
   /**
    * Sends a GET request.
+   * <p>
+   * The endpoint and the entity are given for logging and metrics, and do not change the request. An implementation
+   * may ignore them.
+   * </p>
    *
    * @param uri the URL, with any query parameters
+   * @param endpoint the endpoint that is called
+   * @param entityId the entity that publishes the endpoint, or {@code null} if it is not known
    * @return the response
    * @throws IOException if the request fails; a timeout is told by an {@link HttpTimeoutException} or
    *     {@link SocketTimeoutException}, also as a cause
    */
-  protected abstract @NonNull HttpResult get(final @NonNull URI uri) throws IOException;
+  protected abstract @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException;
 
   /**
    * Sends a POST request with a body of the type {@code application/x-www-form-urlencoded}, and any extra headers. The
    * form is already encoded, and is sent as it is. The headers are those of a client authentication, for example
    * {@code Authorization}, and are empty for other requests.
+   * <p>
+   * The endpoint and the entity are given for logging and metrics, and do not change the request. An implementation
+   * may ignore them.
+   * </p>
    *
    * @param uri the URL
    * @param encodedForm the form parameters, encoded as {@code application/x-www-form-urlencoded}
    * @param headers the extra headers, which may be empty
+   * @param endpoint the endpoint that is called
+   * @param entityId the entity that publishes the endpoint, or {@code null} if it is not known
    * @return the response
    * @throws IOException if the request fails; a timeout is told by an {@link HttpTimeoutException} or
    *     {@link SocketTimeoutException}, also as a cause
    */
   protected abstract @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-      final @NonNull Map<String, String> headers) throws IOException;
+      final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException;
 
   /** {@inheritDoc} */
   @Override
@@ -549,7 +563,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     final URI uri = checkEndpoint(jwksUri);
     return this.cached(new Service(FederationEndpoint.JWKS_URI, uri, null), cacheMode, uri.toString(),
         Caches::jwkSets,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JSON_CONTENT_TYPE, JWK_SET_JSON_CONTENT_TYPE),
+        () -> this.parse(uri, this.call(uri, () -> this.get(uri, FederationEndpoint.JWKS_URI, null),
+                JSON_CONTENT_TYPE, JWK_SET_JSON_CONTENT_TYPE),
             AbstractFederationClient::parsePublicJwkSet),
         value -> this.jwksExpirationTime(null), cached -> true, null);
   }
@@ -566,7 +581,9 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     final URI uri = checkEndpoint(signedJwksUri);
     return this.cached(new Service(FederationEndpoint.SIGNED_JWKS_URI, uri, null), cacheMode, uri.toString(),
         Caches::signedJwkSets,
-        () -> this.parse(uri, this.call(uri, () -> this.get(uri), JWK_SET_CONTENT_TYPE), SignedJwksJwt::parse),
+        () -> this.parse(uri,
+            this.call(uri, () -> this.get(uri, FederationEndpoint.SIGNED_JWKS_URI, null), JWK_SET_CONTENT_TYPE),
+            SignedJwksJwt::parse),
         value -> this.jwksExpirationTime(value.getExpirationTime()), cached -> true, null);
   }
 
@@ -582,7 +599,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     final URI checked = checkEndpoint(uri);
     return this.cached(new Service(FederationEndpoint.METADATA_URI, checked, null), cacheMode, checked.toString(),
         Caches::metadata,
-        () -> this.parse(checked, this.call(checked, () -> this.get(checked), JSON_CONTENT_TYPE),
+        () -> this.parse(checked,
+            this.call(checked, () -> this.get(checked, FederationEndpoint.METADATA_URI, null), JSON_CONTENT_TYPE),
             AbstractFederationClient::parseJsonObject),
         value -> this.cacheSettings.clockSettings().now().plus(this.cacheSettings.metadataTimeToLive()),
         cached -> true, null);
@@ -615,14 +633,16 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
     return new AbstractFederationClient(this, authentication) {
 
       @Override
-      protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
-        return http.get(uri);
+      protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+          final @Nullable EntityID entityId) throws IOException {
+        return http.get(uri, endpoint, entityId);
       }
 
       @Override
       protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-          final @NonNull Map<String, String> headers) throws IOException {
-        return http.postForm(uri, encodedForm, headers);
+          final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+          final @Nullable EntityID entityId) throws IOException {
+        return http.postForm(uri, encodedForm, headers, endpoint, entityId);
       }
     };
   }
@@ -662,7 +682,8 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
         new Service(FederationEndpoint.ENTITY_CONFIGURATION, uri, entityId), cacheMode, uri.toString(),
         Caches::entityConfigurations,
         () -> checkEntityConfiguration(entityId, this.parse(uri,
-            this.call(uri, () -> this.get(uri), ENTITY_STATEMENT_CONTENT_TYPE), EntityConfigurationJwt::parse)),
+            this.call(uri, () -> this.get(uri, FederationEndpoint.ENTITY_CONFIGURATION, entityId),
+                ENTITY_STATEMENT_CONTENT_TYPE), EntityConfigurationJwt::parse)),
         AbstractFederationJwt::getExpirationTime,
         cached -> entityId.equals(cached.getIssuer()) && entityId.equals(cached.getSubject()),
         this::keysReplaced);
@@ -1007,21 +1028,23 @@ public abstract class AbstractFederationClient implements FederationClient, Jwks
       throws FederationFetchException {
     final URI target = service.target();
     final RequestParameters parameters = service.parameters();
+    final FederationEndpoint endpoint = service.endpoint();
+    final EntityID entityId = service.entityId();
     if (target == null || parameters == null) {
-      return this.call(service.uri(), () -> this.get(service.uri()), contentTypes);
+      return this.call(service.uri(), () -> this.get(service.uri(), endpoint, entityId), contentTypes);
     }
     final ClientAuthentication authentication = this.authenticate(service);
     if (authentication != null) {
       final String form = parameters.copy().addAll(authentication.getParameters()).encode();
       return this.call(service.uri(), "POST", form, authentication.getHeaders(),
-          () -> this.postForm(target, form, authentication.getHeaders()), contentTypes);
+          () -> this.postForm(target, form, authentication.getHeaders(), endpoint, entityId), contentTypes);
     }
     if (service.post()) {
       final String form = parameters.encode();
-      return this.call(service.uri(), "POST", form, Map.of(), () -> this.postForm(target, form, Map.of()),
-          contentTypes);
+      return this.call(service.uri(), "POST", form, Map.of(),
+          () -> this.postForm(target, form, Map.of(), endpoint, entityId), contentTypes);
     }
-    return this.call(service.uri(), () -> this.get(service.uri()), contentTypes);
+    return this.call(service.uri(), () -> this.get(service.uri(), endpoint, entityId), contentTypes);
   }
 
   /**

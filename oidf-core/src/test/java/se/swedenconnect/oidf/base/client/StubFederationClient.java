@@ -15,7 +15,9 @@
  */
 package se.swedenconnect.oidf.base.client;
 
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 
@@ -110,13 +112,15 @@ class StubFederationClient extends AbstractFederationClient {
   }
 
   @Override
-  protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+  protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     return this.response(uri);
   }
 
   @Override
   protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-      final @NonNull Map<String, String> headers) throws IOException {
+      final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     this.forms.put(uri, encodedForm);
     this.headers.put(uri, headers);
     return this.response(uri);

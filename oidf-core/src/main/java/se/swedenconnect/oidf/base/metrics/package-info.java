@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 /**
- * A store of the state of the federation services on Spring Data Redis.
+ * Micrometer metrics from the events of the federation client and the cache stores.
  */
-package se.swedenconnect.oidf.base.spring.monitor;
+package se.swedenconnect.oidf.base.metrics;

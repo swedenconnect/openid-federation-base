@@ -19,6 +19,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import com.nimbusds.openid.connect.sdk.federation.entities.EntityType;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -400,14 +401,16 @@ class AbstractFederationClientTest {
     }
 
     @Override
-    protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+    protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
       this.requests.add("GET " + uri);
       return this.response(uri);
     }
 
     @Override
     protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-        final @NonNull Map<String, String> headers) throws IOException {
+        final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
       this.requests.add("POST " + uri + " " + encodedForm);
       return this.response(uri);
     }

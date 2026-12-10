@@ -95,17 +95,18 @@ class ApacheHttpClientFederationClientTest {
 
   @Test
   void get() throws Exception {
-    assertThat(this.client.get(this.uri("/ec"))).isEqualTo(
+    assertThat(this.client.get(this.uri("/ec"), FederationEndpoint.ENTITY_CONFIGURATION, null)).isEqualTo(
         new AbstractFederationClient.HttpResult(200, "application/entity-statement+jwt", "a.b.c"));
-    assertThat(this.client.get(this.uri("/error")))
+    assertThat(this.client.get(this.uri("/error"), FederationEndpoint.ENTITY_CONFIGURATION, null))
         .isEqualTo(new AbstractFederationClient.HttpResult(404, "application/json", "{}"));
-    assertThat(this.client.get(this.uri("/empty")).body()).isNullOrEmpty();
+    assertThat(this.client.get(this.uri("/empty"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isNullOrEmpty();
   }
 
   @Test
   void postForm() throws Exception {
     final AbstractFederationClient.HttpResult result = this.client.postForm(this.uri("/status"), "trust_mark=a.b.c",
-        Map.of());
+        Map.of(), FederationEndpoint.TRUST_MARK_STATUS, null);
     assertThat(result.body()).isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("trust_mark=a.b.c");
     assertThat(this.requestContentType.get()).isEqualTo("application/x-www-form-urlencoded");
@@ -113,7 +114,8 @@ class ApacheHttpClientFederationClientTest {
 
   @Test
   void postFormWithHeaders() throws Exception {
-    assertThat(this.client.postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x")).body())
+    assertThat(this.client.postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x"),
+        FederationEndpoint.TRUST_MARK_STATUS, null).body())
         .isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("a=b");
     assertThat(this.requestAuthorization.get()).isEqualTo("Basic x");
@@ -121,7 +123,8 @@ class ApacheHttpClientFederationClientTest {
 
   @Test
   void redirectIsFollowed() throws Exception {
-    assertThat(this.client.get(this.uri("/moved")).body()).isEqualTo("a.b.c");
+    assertThat(this.client.get(this.uri("/moved"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @Test
@@ -129,9 +132,10 @@ class ApacheHttpClientFederationClientTest {
     try (final CloseableHttpClient httpClient = HttpClients.custom().disableRedirectHandling().build()) {
       final ApacheHttpClientFederationClient supplied =
           ApacheHttpClientFederationClient.builder().httpClient(httpClient).build();
-      assertThat(supplied.get(this.uri("/moved")).status()).isEqualTo(302);
+      assertThat(supplied.get(this.uri("/moved"),
+          FederationEndpoint.ENTITY_CONFIGURATION, null).status()).isEqualTo(302);
       supplied.close();
-      assertThat(supplied.get(this.uri("/ec")).status()).isEqualTo(200);
+      assertThat(supplied.get(this.uri("/ec"), FederationEndpoint.ENTITY_CONFIGURATION, null).status()).isEqualTo(200);
     }
     assertThatThrownBy(() -> ApacheHttpClientFederationClient.builder().httpClient(HttpClients.createDefault())
         .readTimeout(Duration.ofSeconds(1)).build()).isInstanceOf(IllegalStateException.class);
@@ -139,7 +143,8 @@ class ApacheHttpClientFederationClientTest {
 
   @Test
   void readTimeout() {
-    assertThatThrownBy(() -> this.client.get(this.uri("/slow"))).isInstanceOf(SocketTimeoutException.class);
+    assertThatThrownBy(() -> this.client.get(this.uri("/slow"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(SocketTimeoutException.class);
   }
 
   @Test
@@ -148,7 +153,8 @@ class ApacheHttpClientFederationClientTest {
     try (final ServerSocket socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
       port = socket.getLocalPort();
     }
-    assertThatThrownBy(() -> this.client.get(URI.create("http://127.0.0.1:%d/ec".formatted(port))))
+    assertThatThrownBy(() -> this.client.get(URI.create("http://127.0.0.1:%d/ec".formatted(port)),
+        FederationEndpoint.ENTITY_CONFIGURATION, null))
         .isInstanceOf(ConnectException.class);
   }
 
@@ -159,7 +165,7 @@ class ApacheHttpClientFederationClientTest {
     assertThatThrownBy(() -> ApacheHttpClientFederationClient.builder().readTimeout(Duration.ofSeconds(-1)))
         .isInstanceOf(IllegalArgumentException.class);
     try (final ApacheHttpClientFederationClient defaults = new ApacheHttpClientFederationClient()) {
-      assertThat(defaults.get(this.uri("/ec")).status()).isEqualTo(200);
+      assertThat(defaults.get(this.uri("/ec"), FederationEndpoint.ENTITY_CONFIGURATION, null).status()).isEqualTo(200);
     }
   }
 
