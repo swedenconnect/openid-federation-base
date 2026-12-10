@@ -40,7 +40,7 @@ SANDBOX_NOTES=$'# Release Notes\n\n-----\n\n### Version 0.1.0\n\n**Date:** 2026-
 # The LibraryVersion.java files of a new sandbox, with the version constants of the real files.
 SANDBOX_LIBRARY_VERSION_PATHS=(
   "oidf-core/src/main/java/se/swedenconnect/oidf/base/LibraryVersion.java"
-  "nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/LibraryVersion.java"
+  "nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/LibraryVersion.java"
 )
 SANDBOX_LIBRARY_VERSION=$'public final class LibraryVersion {\n\n  private static final int MAJOR = 0;\n  private static final int MINOR = 1;\n  private static final int PATCH = 1;\n\n}\n'
 

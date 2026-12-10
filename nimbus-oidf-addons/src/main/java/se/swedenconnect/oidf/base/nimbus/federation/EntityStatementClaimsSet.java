@@ -235,7 +235,7 @@ public abstract class EntityStatementClaimsSet
   }
 
   /**
-   * Gets the metadata policy for an Entity Type, parsed with the operators of {@code nimbus-addons}
+   * Gets the metadata policy for an Entity Type, parsed with the operators of {@code nimbus-oidf-addons}
    * ({@link MetadataPolicy}) and the {@code metadata_policy_crit} claim. The Nimbus SDK uses its own
    * operators, which differ from the specification.
    *

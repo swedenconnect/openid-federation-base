@@ -96,7 +96,7 @@ git pull
    exactly as it was.
 5. Creates the bump branch, if it is making one.
 6. Sets the version in every `pom.xml`, and the `MAJOR`, `MINOR` and `PATCH` constants in
-   `LibraryVersion.java` in `oidf-core` and in `nimbus-addons`.
+   `LibraryVersion.java` in `oidf-core` and in `nimbus-oidf-addons`.
 7. Adds a section for the coming version at the top of `docs/release-notes.md`, with the date
    `_Not yet released_`. If the file already has a section for that version it is left as it is.
 8. Commits the changes as `build: bump version after X.Y.Z` and pushes the branch.
@@ -210,7 +210,7 @@ one.
 Every module of the build:
 
 - `openid-federation-base-parent`, the parent POM
-- `nimbus-addons`
+- `nimbus-oidf-addons`
 - `oidf-core`
 - `oidf-trust`
 - `oidf-spring`

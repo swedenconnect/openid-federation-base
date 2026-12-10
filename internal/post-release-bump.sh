@@ -20,10 +20,10 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release.sh"
 
 RELEASE_NOTES="docs/release-notes.md"
 
-# The LibraryVersion.java files, one in oidf-core and one in nimbus-addons.
+# The LibraryVersion.java files, one in oidf-core and one in nimbus-oidf-addons.
 LIBRARY_VERSIONS=(
   "oidf-core/src/main/java/se/swedenconnect/oidf/base/LibraryVersion.java"
-  "nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/LibraryVersion.java"
+  "nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/LibraryVersion.java"
 )
 
 # Prints the snapshot version that development continues on after the given release version.

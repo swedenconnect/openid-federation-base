@@ -307,14 +307,14 @@ Rejected trust chains and trust marks, failed calls to trust mark issuers and bu
 
 A Subordinate Statement may hold a metadata policy that its superior applies to the metadata of the subordinate (OpenID Federation 1.0, [Section 6.1](https://openid.net/specs/openid-federation-1_0.html#section-6.1)). The policies of all Subordinate Statements in a trust chain are combined, and the combined policy is applied to the metadata in the subject's Entity Configuration.
 
-The `nimbus-addons` module holds metadata policy operators for the Nimbus OAuth 2.0 SDK, in the package [se.swedenconnect.oidf.base.nimbus.policy](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy). They replace the standard operators of the SDK, except `essential`, and are used with the SDK's [MetadataPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy/MetadataPolicy.java) class.
+The `nimbus-oidf-addons` module holds metadata policy operators for the Nimbus OAuth 2.0 SDK, in the package [se.swedenconnect.oidf.base.nimbus.policy](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy). They replace the standard operators of the SDK, except `essential`, and are used with the SDK's [MetadataPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy/MetadataPolicy.java) class.
 
 <a name="why-the-nimbus-operators-are-replaced"></a>
 ### 6.1. Why the Nimbus operators are replaced
 
 The operators of the Nimbus SDK differ from the specification in several ways:
 
-| Operator | The Nimbus SDK | The operators of `nimbus-addons` |
+| Operator | The Nimbus SDK | The operators of `nimbus-oidf-addons` |
 | :--- | :--- | :--- |
 | `value` | Does not accept `null`, which removes the parameter, or arrays of other values than strings. | Accepts all JSON values, including `null`. |
 | `one_of` | Accepts strings only. Merging two operators with no common value gives an empty set. | Accepts strings, numbers and booleans. The specification does not list booleans, but they are used in practice, for example `"require_auth_time": { "one_of": [true] }`. Merging two operators with no common value is a policy error. |
@@ -331,13 +331,13 @@ Finally, the SDK does not handle the `scope` parameter, a string of space-separa
 <a name="parsing-combining-and-applying-a-policy"></a>
 ### 6.2. Parsing, combining and applying a policy
 
-Parse the policy for one entity type with [MetadataPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy/MetadataPolicy.java) from `nimbus-addons`, passing the `metadata_policy_crit` claim of the statement. Operators that are not understood are ignored, unless they are listed there.
+Parse the policy for one entity type with [MetadataPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy/MetadataPolicy.java) from `nimbus-oidf-addons`, passing the `metadata_policy_crit` claim of the statement. Operators that are not understood are ignored, unless they are listed there.
 
 ```java
 final MetadataPolicy policy = MetadataPolicy.parse(rpPolicy, metadataPolicyCrit);
 ```
 
-The class extends the SDK's [MetadataPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy/MetadataPolicy.java). Combine the policies of a trust chain with it, and apply the result, which handles `scope` as an array of strings:
+The class extends the SDK's [MetadataPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/policy/MetadataPolicy.java). Combine the policies of a trust chain with it, and apply the result, which handles `scope` as an array of strings:
 
 ```java
 final MetadataPolicy combined = MetadataPolicy.combine(policies);

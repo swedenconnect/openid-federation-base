@@ -16,7 +16,7 @@
 package se.swedenconnect.oidf.base.nimbus;
 
 /**
- * Internal class used for serialization across the classes of nimbus-addons. Holds the same version as the
+ * Internal class used for serialization across the classes of nimbus-oidf-addons. Holds the same version as the
  * {@code LibraryVersion} of oidf-core.
  *
  * @author Martin Lindström
@@ -28,7 +28,7 @@ public final class LibraryVersion {
   private static final int PATCH = 0;
 
   /**
-   * Global serialization value for the classes of nimbus-addons.
+   * Global serialization value for the classes of nimbus-oidf-addons.
    */
   public static final long SERIAL_VERSION_UID = (MAJOR + "." + MINOR).hashCode();
 
