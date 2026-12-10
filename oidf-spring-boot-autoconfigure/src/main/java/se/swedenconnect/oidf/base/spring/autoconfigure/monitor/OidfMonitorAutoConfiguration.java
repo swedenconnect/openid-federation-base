@@ -15,14 +15,12 @@
  */
 package se.swedenconnect.oidf.base.spring.autoconfigure.monitor;
 
-import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.util.ClassUtils;
 import se.swedenconnect.oidf.base.event.FederationListeners;
 import se.swedenconnect.oidf.base.monitor.FederationServiceMonitor;
 import se.swedenconnect.oidf.base.monitor.FederationServiceStateStore;
@@ -48,26 +46,17 @@ public class OidfMonitorAutoConfiguration {
    * @param properties the properties
    * @param listeners the listeners
    * @param ownStore the application's own store, for the store other
-   * @param beanFactory the bean factory
    * @return the monitor
    * @throws IllegalStateException if the store cannot be created
    */
   @Bean
   @ConditionalOnMissingBean
   FederationServiceMonitor oidfFederationServiceMonitor(final OidfConfigurationProperties properties,
-      final FederationListeners listeners, final ObjectProvider<FederationServiceStateStore> ownStore,
-      final ListableBeanFactory beanFactory) throws IllegalStateException {
+      final FederationListeners listeners, final ObjectProvider<FederationServiceStateStore> ownStore)
+      throws IllegalStateException {
     final MonitorProperties monitor = properties.getMonitor();
     final FederationServiceStateStore store = switch (monitor.getStore()) {
       case MEMORY -> new InMemoryFederationServiceStateStore();
-      case REDIS -> {
-        if (!ClassUtils.isPresent("org.springframework.data.redis.core.StringRedisTemplate",
-            OidfMonitorAutoConfiguration.class.getClassLoader())) {
-          throw new IllegalStateException("%s.store is redis, but Spring Data Redis is not on the class path"
-              .formatted(MonitorProperties.PROPERTY));
-        }
-        yield RedisStateStores.create(beanFactory, monitor);
-      }
       case OTHER -> {
         final FederationServiceStateStore own = ownStore.getIfUnique();
         if (own == null) {

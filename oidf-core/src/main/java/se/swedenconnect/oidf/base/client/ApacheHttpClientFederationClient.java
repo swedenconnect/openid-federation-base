@@ -15,6 +15,7 @@
  */
 package se.swedenconnect.oidf.base.client;
 
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -112,14 +113,16 @@ public class ApacheHttpClientFederationClient extends AbstractFederationClient i
 
   /** {@inheritDoc} */
   @Override
-  protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+  protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     return this.send(new HttpGet(uri));
   }
 
   /** {@inheritDoc} */
   @Override
   protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-      final @NonNull Map<String, String> headers) throws IOException {
+      final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     final HttpPost post = new HttpPost(uri);
     post.setEntity(new StringEntity(encodedForm, FORM));
     headers.forEach(post::addHeader);

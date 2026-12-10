@@ -18,8 +18,6 @@ package se.swedenconnect.oidf.base.spring.autoconfigure.monitor;
 import org.jspecify.annotations.NonNull;
 import se.swedenconnect.oidf.base.spring.autoconfigure.OidfConfigurationProperties;
 
-import java.time.Duration;
-
 /**
  * The monitor of the federation services that the application calls, under {@code oidf.monitor}.
  *
@@ -42,25 +40,12 @@ public class MonitorProperties {
   private @NonNull StoreType store = StoreType.MEMORY;
 
   /**
-   * The prefix of the Redis keys, for the store redis.
-   */
-  private @NonNull String redisKeyPrefix = "oidf:services:";
-
-  /**
-   * How long the state of a service that is no longer called is kept, for the store redis.
-   */
-  private @NonNull Duration timeToLive = Duration.ofDays(7);
-
-  /**
    * The kinds of store.
    */
   public enum StoreType {
 
     /** A store in memory, for one instance of the application. */
     MEMORY,
-
-    /** A store in Redis, shared by the instances of the application. */
-    REDIS,
 
     /** The application's own {@code FederationServiceStateStore} bean. */
     OTHER
@@ -100,42 +85,6 @@ public class MonitorProperties {
    */
   public void setStore(final @NonNull StoreType store) {
     this.store = store;
-  }
-
-  /**
-   * Gets the prefix of the Redis keys.
-   *
-   * @return the prefix
-   */
-  public @NonNull String getRedisKeyPrefix() {
-    return this.redisKeyPrefix;
-  }
-
-  /**
-   * Sets the prefix of the Redis keys.
-   *
-   * @param redisKeyPrefix the prefix
-   */
-  public void setRedisKeyPrefix(final @NonNull String redisKeyPrefix) {
-    this.redisKeyPrefix = redisKeyPrefix;
-  }
-
-  /**
-   * Gets how long the state of a service is kept in Redis.
-   *
-   * @return the time
-   */
-  public @NonNull Duration getTimeToLive() {
-    return this.timeToLive;
-  }
-
-  /**
-   * Sets how long the state of a service is kept in Redis.
-   *
-   * @param timeToLive the time
-   */
-  public void setTimeToLive(final @NonNull Duration timeToLive) {
-    this.timeToLive = timeToLive;
   }
 
 }

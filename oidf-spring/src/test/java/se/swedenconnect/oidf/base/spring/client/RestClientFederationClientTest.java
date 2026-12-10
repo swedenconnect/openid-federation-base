@@ -28,6 +28,7 @@ import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.web.client.RestClient;
 import se.swedenconnect.oidf.base.client.AbstractFederationClient;
 import se.swedenconnect.oidf.base.client.CacheSettings;
+import se.swedenconnect.oidf.base.client.FederationEndpoint;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -108,18 +109,19 @@ class RestClientFederationClientTest {
   @MethodSource("libraries")
   void get(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
     final RestClientFederationClient client = this.client(library);
-    assertThat(client.get(this.uri("/ec"))).isEqualTo(
+    assertThat(client.get(this.uri("/ec"), FederationEndpoint.ENTITY_CONFIGURATION, null)).isEqualTo(
         new AbstractFederationClient.HttpResult(200, "application/entity-statement+jwt", "a.b.c"));
-    assertThat(client.get(this.uri("/error")))
+    assertThat(client.get(this.uri("/error"), FederationEndpoint.ENTITY_CONFIGURATION, null))
         .isEqualTo(new AbstractFederationClient.HttpResult(404, "application/json", "{}"));
-    assertThat(client.get(this.uri("/empty")).body()).isEmpty();
+    assertThat(client.get(this.uri("/empty"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEmpty();
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void postForm(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
     final AbstractFederationClient.HttpResult result =
-        this.client(library).postForm(this.uri("/status"), "trust_mark=a.b.c", Map.of());
+        this.client(library).postForm(this.uri("/status"), "trust_mark=a.b.c", Map.of(),
+            FederationEndpoint.TRUST_MARK_STATUS, null);
     assertThat(result.body()).isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("trust_mark=a.b.c");
     assertThat(this.requestContentType.get()).startsWith("application/x-www-form-urlencoded");
@@ -128,7 +130,8 @@ class RestClientFederationClientTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void postFormWithHeaders(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
-    assertThat(this.client(library).postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x")).body())
+    assertThat(this.client(library).postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x"),
+        FederationEndpoint.TRUST_MARK_STATUS, null).body())
         .isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("a=b");
     assertThat(this.requestAuthorization.get()).isEqualTo("Basic x");
@@ -137,14 +140,16 @@ class RestClientFederationClientTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void redirectIsFollowed(final String name, final ClientHttpRequestFactoryBuilder<?> library) throws Exception {
-    assertThat(this.client(library).get(this.uri("/moved")).body()).isEqualTo("a.b.c");
+    assertThat(this.client(library).get(this.uri("/moved"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("libraries")
   void readTimeout(final String name, final ClientHttpRequestFactoryBuilder<?> library) {
     final RestClientFederationClient client = this.client(library);
-    final Throwable thrown = catchThrowable(() -> client.get(this.uri("/slow")));
+    final Throwable thrown = catchThrowable(() -> client.get(this.uri("/slow"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null));
     assertThat(thrown).isInstanceOf(IOException.class);
     assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause))
         .anyMatch(e -> e instanceof HttpTimeoutException || e instanceof SocketTimeoutException);
@@ -158,7 +163,8 @@ class RestClientFederationClientTest {
       port = socket.getLocalPort();
     }
     final RestClientFederationClient client = this.client(library);
-    assertThatThrownBy(() -> client.get(URI.create("http://127.0.0.1:%d/ec".formatted(port))))
+    assertThatThrownBy(() -> client.get(URI.create("http://127.0.0.1:%d/ec".formatted(port)),
+        FederationEndpoint.ENTITY_CONFIGURATION, null))
         .isInstanceOf(ConnectException.class);
   }
 
@@ -168,26 +174,29 @@ class RestClientFederationClientTest {
         .requestFactoryBuilder(ClientHttpRequestFactoryBuilder.jdk())
         .httpClientSettings(HttpClientSettings.defaults().withReadTimeout(Duration.ofMillis(500)))
         .build();
-    assertThatThrownBy(() -> fromSettings.get(this.uri("/slow"))).isInstanceOf(IOException.class);
+    assertThatThrownBy(() -> fromSettings.get(this.uri("/slow"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(IOException.class);
 
     final RestClientFederationClient fromBuilder = RestClientFederationClient.builder()
         .requestFactoryBuilder(ClientHttpRequestFactoryBuilder.jdk())
         .httpClientSettings(HttpClientSettings.defaults().withReadTimeout(Duration.ofMillis(500)))
         .readTimeout(Duration.ofSeconds(5))
         .build();
-    assertThat(fromBuilder.get(this.uri("/slow")).body()).isEqualTo("late");
+    assertThat(fromBuilder.get(this.uri("/slow"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("late");
   }
 
   @Test
   void suppliedRestClient() throws Exception {
     final RestClientFederationClient client = new RestClientFederationClient(RestClient.create(), null);
-    assertThat(client.get(this.uri("/ec")).body()).isEqualTo("a.b.c");
+    assertThat(client.get(this.uri("/ec"), FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
     assertThat(new RestClientFederationClient(RestClient.create(), CacheSettings.none())).isNotNull();
   }
 
   @Test
   void defaults() throws Exception {
-    assertThat(RestClientFederationClient.builder().build().get(this.uri("/ec")).body()).isEqualTo("a.b.c");
+    assertThat(RestClientFederationClient.builder().build().get(this.uri("/ec"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   private RestClientFederationClient client(final ClientHttpRequestFactoryBuilder<?> library) {

@@ -63,8 +63,7 @@ class OidfMonitorAutoConfigurationTest {
         .run(context -> assertThat(context).getFailure().hasStackTraceContaining(
             "oidf.monitor.store is other, but there is no single FederationServiceStateStore bean"));
     this.runner.withPropertyValues("oidf.monitor.store=redis")
-        .run(context -> assertThat(context).getFailure().hasStackTraceContaining(
-            "oidf.monitor.store is redis, but there is no single StringRedisTemplate bean"));
+        .run(context -> assertThat(context).hasFailed());
   }
 
 }

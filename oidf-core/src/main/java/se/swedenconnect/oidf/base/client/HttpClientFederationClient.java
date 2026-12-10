@@ -15,6 +15,7 @@
  */
 package se.swedenconnect.oidf.base.client;
 
+import com.nimbusds.openid.connect.sdk.federation.entities.EntityID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.swedenconnect.oidf.base.client.auth.ClientAuthenticationCallback;
@@ -87,14 +88,16 @@ public class HttpClientFederationClient extends AbstractFederationClient {
 
   /** {@inheritDoc} */
   @Override
-  protected @NonNull HttpResult get(final @NonNull URI uri) throws IOException {
+  protected @NonNull HttpResult get(final @NonNull URI uri, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     return this.send(HttpRequest.newBuilder(uri).timeout(this.readTimeout).GET().build());
   }
 
   /** {@inheritDoc} */
   @Override
   protected @NonNull HttpResult postForm(final @NonNull URI uri, final @NonNull String encodedForm,
-      final @NonNull Map<String, String> headers) throws IOException {
+      final @NonNull Map<String, String> headers, final @NonNull FederationEndpoint endpoint,
+      final @Nullable EntityID entityId) throws IOException {
     final HttpRequest.Builder request = HttpRequest.newBuilder(uri)
         .timeout(this.readTimeout)
         .header("Content-Type", "application/x-www-form-urlencoded")

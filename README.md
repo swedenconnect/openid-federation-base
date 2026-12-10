@@ -17,13 +17,13 @@ The repository comprises of the following modules:
 
 - [nimbus-addons](nimbus-addons) - Extensions to the Nimbus OAuth 2.0 SDK: metadata policy operators and metadata builders.
 
-- [oidf-core](oidf-core) - Statement types, the federation client, caching, statement builders, trust mark checks and publishing of an entity's own Entity Configuration.
+- [oidf-core](oidf-core) - Statement types, the federation client, caching, statement builders, trust mark checks, publishing of an entity's own Entity Configuration, and metrics with Micrometer.
 
-- [oidf-trust](oidf-trust) - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, and the peer registry.
+- [oidf-trust](oidf-trust) - Building and validating trust chains, applying metadata policy, collecting trust marks, resolving entities locally or through a federation resolver, the peer registry, and metrics with Micrometer.
 
-- [oidf-spring](oidf-spring) - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store and a federation service state store on Spring Data Redis, the events of the libraries as Spring events, a servlet filter that serves the Entity Configuration, and a scheduler for the background jobs.
+- [oidf-spring](oidf-spring) - Spring support: a federation client on Spring's `RestClient`, cache stores on Spring's cache support and on Spring Data Redis, a peer store on Spring Data Redis, the events of the libraries as Spring events, a servlet filter that serves the Entity Configuration, and a scheduler for the background jobs.
 
-- [oidf-spring-boot-autoconfigure](oidf-spring-boot-autoconfigure) - Spring Boot auto-configuration of the libraries, with settings under `oidf.`, health indicators, an info contributor and actuator endpoints.
+- [oidf-spring-boot-autoconfigure](oidf-spring-boot-autoconfigure) - Spring Boot auto-configuration of the libraries, with settings under `oidf.`, metrics, health indicators, an info contributor and actuator endpoints.
 
 - [oidf-spring-boot-starter](oidf-spring-boot-starter) - The Spring Boot starter, which brings in the auto-configuration and its dependencies.
 

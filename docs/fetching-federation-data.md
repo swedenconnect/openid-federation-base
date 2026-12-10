@@ -474,6 +474,7 @@ It has the same defaults and the same builder settings as the `java.net.http` im
 final FederationClient client = RestClientFederationClient.builder()
     .requestFactoryBuilder(requestFactoryBuilder)
     .httpClientSettings(httpClientSettings)
+    .restClientBuilder(restClientBuilder)
     .sslBundle(sslBundles.getBundle("federation"))
     .cacheStore(cacheStore)
     .build();
@@ -490,12 +491,25 @@ Some TLS settings cannot be applied to every HTTP library. These are then config
 
 A setting that is not applied is logged at WARN, and leaves the connection checked more strictly than asked for.
 
-The federation client can also be created with a `RestClient` that the application has configured. It is then used as it is configured.
+The `RestClient` is built from a `RestClient.Builder`, by default `RestClient.builder()`. In a Spring Boot application, give it the application's builder with `restClientBuilder`, so that Spring Boot's observations, tracing and customizers apply. The builder is copied, and its request factory is replaced by the one described above. Each call is then measured by Spring's `http.client.requests`.
+
+Spring tags `http.client.requests` with the host of the URL as `client.name`, which gives one time series per host, too many in a large federation. The client therefore sets its own observation convention, [FederationClientRequestObservationConvention](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/client/FederationClientRequestObservationConvention.java). It sets `client.name` to the entity identifier for the calls to federation services, and to `oidf-federation-entity` for all other calls. Which calls get the entity identifier is decided by the same `EntityTagPolicy` as for the metrics of the libraries, given with `entityTagPolicy`, see [Section 12.1](events.html#the-entity-tag), [The Entity Tag](events.html#the-entity-tag), of [Events and Audit Logging](events.html). An application that wants the host as `client.name` gives Spring's own convention instead:
+
+```java
+final FederationClient client = RestClientFederationClient.builder()
+    .restClientBuilder(restClientBuilder)
+    .observationConvention(new DefaultClientRequestObservationConvention())
+    .build();
+```
+
+With the Spring Boot starter, the convention is given by a customizer, see [Section 4](spring-boot.html#the-federation-client), [The Federation Client](spring-boot.html#the-federation-client), of [The Spring Boot Starter](spring-boot.html).
+
+The federation client can also be created with a `RestClient` that the application has configured. It is then used as it is configured, and its observations use the convention of that `RestClient`.
 
 <a name="another-http-stack"></a>
 ## 13. Another HTTP Stack
 
-To use another HTTP library, extend [AbstractFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClient.java) and implement `get` and `postForm`. They make the HTTP call and return the status, the `Content-Type` and the body. `postForm` also sends the extra headers it is given, which a client authentication may need. A failed call throws an `IOException`, and a timeout is told by a `HttpTimeoutException` or `SocketTimeoutException`, also as a cause. The base class does the rest. For a builder with the same settings as the other implementations, extend [AbstractFederationClientBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClientBuilder.java) and create the HTTP client from its settings.
+To use another HTTP library, extend [AbstractFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClient.java) and implement `get` and `postForm`. They make the HTTP call and return the status, the `Content-Type` and the body. They are also given the endpoint and the entity that publishes it, for logging and metrics, which an implementation may ignore. `postForm` also sends the extra headers it is given, which a client authentication may need. A failed call throws an `IOException`, and a timeout is told by a `HttpTimeoutException` or `SocketTimeoutException`, also as a cause. The base class does the rest. For a builder with the same settings as the other implementations, extend [AbstractFederationClientBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/client/AbstractFederationClientBuilder.java) and create the HTTP client from its settings.
 
 -----
 

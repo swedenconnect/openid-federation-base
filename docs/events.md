@@ -42,6 +42,10 @@
 
     11.6. [Changing What an Event Holds](#replacing-a-transformer)
 
+12. [**Metrics**](#metrics)
+
+    12.1. [The Entity Tag](#the-entity-tag)
+
 <a name="listeners"></a>
 ## 1. Listeners
 
@@ -165,7 +169,7 @@ final FederationServiceMonitor monitor = new FederationServiceMonitor(null);
 listeners.register(monitor);
 ```
 
-The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory for one node. [RedisFederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/monitor/RedisFederationServiceStateStore.java) in `oidf-spring` shares the state between the nodes of a deployment, so that every node reports the same. Each service's state is kept for a time after the latest call to it, by default 7 days, so that services that are no longer called are forgotten.
+The state is kept in a [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java), by default in memory. Each node of a deployment keeps the state of the calls it has made itself. A view of the services across all nodes is given by the metrics, see [Section 12](#metrics), [Metrics](#metrics).
 
 <a name="spring-events"></a>
 ## 10. Spring Events
@@ -372,6 +376,46 @@ Each audit type has a transformer, registered as a bean by the auto-configuratio
 | `federation_error` | [FederationErrorEventTransformer](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit/FederationErrorEventTransformer.java) |
 
 They are found in the [se.swedenconnect.oidf.base.spring.audit](https://github.com/swedenconnect/openid-federation-base/tree/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/audit) package. A transformer is only created if the application has not declared a bean of the same type, so an application replaces one by declaring its own bean of that type. Document a changed event in the same way as on this page, see [Documenting Audit Events](https://docs.swedenconnect.se/spring-audit-support/documentation-guide.html).
+
+<a name="metrics"></a>
+## 12. Metrics
+
+The libraries record metrics with [Micrometer](https://micrometer.io) from their events. Micrometer is an optional dependency of `oidf-core` and `oidf-trust`, so the application adds it, for example through Spring Boot Actuator. Two listeners record the meters, [FederationClientMetrics](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/metrics/FederationClientMetrics.java) in `oidf-core` for the federation client and the cache stores, and [TrustMetrics](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-trust/src/main/java/se/swedenconnect/oidf/base/trust/metrics/TrustMetrics.java) in `oidf-trust` for trust chains, trust marks and federation resolvers. They are registered with the listeners like any other listener:
+
+```java
+listeners.register(new FederationClientMetrics(meterRegistry, null));
+listeners.register(new TrustMetrics(meterRegistry));
+```
+
+The Spring Boot starter registers both when the application has a `MeterRegistry`, see [Section 10](spring-boot.html#monitoring-and-actuator), [Monitoring and Actuator](spring-boot.html#monitoring-and-actuator), of [The Spring Boot Starter](spring-boot.html).
+
+| Meter | Type | Tags | Recorded for |
+| :--- | :--- | :--- | :--- |
+| `oidf.federation.calls` | Timer | `endpoint`, `outcome`, `entity` | Every call to a federation service, with its duration. `entity` is set as described in [Section 12.1](#the-entity-tag), [The Entity Tag](#the-entity-tag). |
+| `oidf.cache.stale` | Counter | `endpoint` | A cached value given after a failed fetch. |
+| `oidf.cache.full` | Counter | - | An in-memory cache store that became full. |
+| `oidf.trust-chain.rejected` | Counter | `reason` | A trust chain that is not valid. |
+| `oidf.trust-mark.rejected` | Counter | `type` | A trust mark that is not accepted, per trust mark type. |
+| `oidf.resolve-response.rejected` | Counter | `resolver` | A resolve response that is rejected, per federation resolver. |
+
+The values of `endpoint` are the endpoints in lower case with `-`, for example `entity-configuration`, `trust-mark-status` and `jwks-uri`. The values of `outcome` are `success`, `error-response` and `unreachable`, and those of `reason` are the reasons of the trust chain event in the same form, for example `untrusted-trust-anchor`.
+
+The calls of the federation client are also measured by Spring's `http.client.requests` when the client is built from Spring Boot's `RestClient.Builder`, see [Section 12](fetching-federation-data.html#the-spring-restclient-implementation), [The Spring RestClient Implementation](fetching-federation-data.html#the-spring-restclient-implementation), of [Fetching Federation Data](fetching-federation-data.html).
+
+<a name="the-entity-tag"></a>
+### 12.1. The Entity Tag
+
+A tag whose values are entity identifiers gives one time series per entity, which is too many in a large federation. The entity identifier is therefore a tag only for the calls that an [EntityTagPolicy](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/metrics/EntityTagPolicy.java) covers. By default these are the calls to the endpoints of federation services, which are fetch, subordinate listing, trust mark, trust marked entities listing, trust mark status, resolve and historical keys. They reach the Trust Anchors, Intermediate Entities, trust mark issuers and resolvers, which are few. Calls to other endpoints, such as Entity Configurations, `jwks_uri`, `signed_jwks_uri` and metadata documents, mostly reach Relying Parties and OpenID Providers, and have no `entity` tag. Neither has a call made with only a URL, since the entity is not known.
+
+The policy can instead tag no calls, or every call where the entity is known, and it can name entities that are always tagged, for example an OpenID Provider that the application depends on:
+
+```java
+final EntityTagPolicy policy = new EntityTagPolicy(EntityTagPolicy.Mode.FEDERATION_SERVICES,
+    List.of(new EntityID("https://op.example.com")));
+listeners.register(new FederationClientMetrics(meterRegistry, policy));
+```
+
+The same policy decides `client.name` of `http.client.requests`, so that both meters show the same entities.
 
 -----
 

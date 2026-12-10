@@ -93,18 +93,20 @@ class HttpClientFederationClientTest {
 
   @Test
   void get() throws Exception {
-    final AbstractFederationClient.HttpResult result = this.client.get(this.uri("/ec"));
+    final AbstractFederationClient.HttpResult result = this.client.get(this.uri("/ec"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null);
     assertThat(result).isEqualTo(
         new AbstractFederationClient.HttpResult(200, "application/entity-statement+jwt", "a.b.c"));
-    assertThat(this.client.get(this.uri("/error")))
+    assertThat(this.client.get(this.uri("/error"), FederationEndpoint.ENTITY_CONFIGURATION, null))
         .isEqualTo(new AbstractFederationClient.HttpResult(404, "application/json", "{}"));
-    assertThat(this.client.get(this.uri("/empty"))).isEqualTo(new AbstractFederationClient.HttpResult(200, null, ""));
+    assertThat(this.client.get(this.uri("/empty"), FederationEndpoint.ENTITY_CONFIGURATION, null))
+        .isEqualTo(new AbstractFederationClient.HttpResult(200, null, ""));
   }
 
   @Test
   void postForm() throws Exception {
     final AbstractFederationClient.HttpResult result = this.client.postForm(this.uri("/status"), "trust_mark=a.b.c",
-        Map.of());
+        Map.of(), FederationEndpoint.TRUST_MARK_STATUS, null);
     assertThat(result.body()).isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("trust_mark=a.b.c");
     assertThat(this.requestContentType.get()).isEqualTo("application/x-www-form-urlencoded");
@@ -112,7 +114,8 @@ class HttpClientFederationClientTest {
 
   @Test
   void postFormWithHeaders() throws Exception {
-    assertThat(this.client.postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x")).body())
+    assertThat(this.client.postForm(this.uri("/status"), "a=b", Map.of("Authorization", "Basic x"),
+        FederationEndpoint.TRUST_MARK_STATUS, null).body())
         .isEqualTo("POST");
     assertThat(this.requestBody.get()).isEqualTo("a=b");
     assertThat(this.requestAuthorization.get()).isEqualTo("Basic x");
@@ -120,7 +123,8 @@ class HttpClientFederationClientTest {
 
   @Test
   void redirectIsFollowed() throws Exception {
-    assertThat(this.client.get(this.uri("/moved")).body()).isEqualTo("a.b.c");
+    assertThat(this.client.get(this.uri("/moved"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).body()).isEqualTo("a.b.c");
   }
 
   @Test
@@ -129,12 +133,14 @@ class HttpClientFederationClientTest {
         .httpClient(HttpClient.newHttpClient())
         .readTimeout(Duration.ofSeconds(1))
         .build();
-    assertThat(noRedirects.get(this.uri("/moved")).status()).isEqualTo(302);
+    assertThat(noRedirects.get(this.uri("/moved"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null).status()).isEqualTo(302);
   }
 
   @Test
   void readTimeout() {
-    assertThatThrownBy(() -> this.client.get(this.uri("/slow"))).isInstanceOf(HttpTimeoutException.class);
+    assertThatThrownBy(() -> this.client.get(this.uri("/slow"),
+        FederationEndpoint.ENTITY_CONFIGURATION, null)).isInstanceOf(HttpTimeoutException.class);
   }
 
   @Test
@@ -143,7 +149,8 @@ class HttpClientFederationClientTest {
     try (final ServerSocket socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
       port = socket.getLocalPort();
     }
-    assertThatThrownBy(() -> this.client.get(URI.create("http://127.0.0.1:%d/ec".formatted(port))))
+    assertThatThrownBy(() -> this.client.get(URI.create("http://127.0.0.1:%d/ec".formatted(port)),
+        FederationEndpoint.ENTITY_CONFIGURATION, null))
         .isInstanceOf(ConnectException.class);
   }
 

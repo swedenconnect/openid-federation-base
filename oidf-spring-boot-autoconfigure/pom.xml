@@ -54,7 +54,7 @@
       <scope>provided</scope>
     </dependency>
 
-    <!-- Optional Redis support, for the cache store, the peer stores and the monitor store -->
+    <!-- Optional Redis support, for the cache store and the peer stores -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-data-redis</artifactId>
@@ -71,6 +71,13 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-health</artifactId>
+      <optional>true</optional>
+    </dependency>
+
+    <!-- Optional metrics support -->
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-core</artifactId>
       <optional>true</optional>
     </dependency>
 
@@ -103,6 +110,12 @@
     <dependency>
       <groupId>se.swedenconnect.spring.audit</groupId>
       <artifactId>audit-support-spring-boot-autoconfigure</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-restclient</artifactId>
       <scope>test</scope>
     </dependency>
 

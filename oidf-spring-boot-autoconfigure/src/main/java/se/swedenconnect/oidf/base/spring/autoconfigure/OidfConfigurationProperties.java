@@ -26,6 +26,7 @@ import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClientProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.core.ClockProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.EntityProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.entity.PublishingProperties;
+import se.swedenconnect.oidf.base.spring.autoconfigure.metrics.MetricsProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.monitor.MonitorProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.peer.PeersProperties;
 import se.swedenconnect.oidf.base.spring.autoconfigure.resolver.ResolverProperties;
@@ -105,6 +106,12 @@ public class OidfConfigurationProperties implements InitializingBean {
   private final @NonNull MonitorProperties monitor = new MonitorProperties();
 
   /**
+   * The metrics settings.
+   */
+  @NestedConfigurationProperty
+  private final @NonNull MetricsProperties metrics = new MetricsProperties();
+
+  /**
    * The health settings.
    */
   @NestedConfigurationProperty
@@ -136,6 +143,7 @@ public class OidfConfigurationProperties implements InitializingBean {
     this.entities.forEach((name, properties) -> properties.validate("%s.entities.%s".formatted(PREFIX, name)));
     this.publishing.validate(PublishingProperties.PROPERTY);
     this.peers.validate(PeersProperties.PROPERTY);
+    this.metrics.validate(MetricsProperties.PROPERTY);
     for (int i = 0; i < this.resolver.getResolvers().size(); i++) {
       final List<String> names = this.resolver.getResolvers().get(i).getTrustContexts();
       for (int j = 0; j < names.size(); j++) {
@@ -241,6 +249,15 @@ public class OidfConfigurationProperties implements InitializingBean {
    */
   public @NonNull MonitorProperties getMonitor() {
     return this.monitor;
+  }
+
+  /**
+   * Gets the metrics settings.
+   *
+   * @return the settings
+   */
+  public @NonNull MetricsProperties getMetrics() {
+    return this.metrics;
   }
 
   /**

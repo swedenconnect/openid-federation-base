@@ -120,6 +120,7 @@ All settings are bound to one class, [OidfConfigurationProperties](https://githu
 | `oidf.peers.*` | The peer registries, see [Section 8](#peer-registries), [Peer Registries](#peer-registries). |
 | `oidf.monitor.*` | The monitor of the federation services, see [Section 10](#monitoring-and-actuator), [Monitoring and Actuator](#monitoring-and-actuator). |
 | `oidf.health.*` | The health settings, see [Section 10](#monitoring-and-actuator), [Monitoring and Actuator](#monitoring-and-actuator). |
+| `oidf.metrics.*` | The metrics, see [Section 10](#monitoring-and-actuator), [Monitoring and Actuator](#monitoring-and-actuator). |
 | `oidf.audit.*` | The audit events, see [Section 11](#audit), [Audit](#audit). |
 
 The settings are checked when the application starts. A setting that cannot be used stops the startup with a message that names it, for example `oidf.peers.registries.ops.trust-context is 'other', which is not in oidf.trust.contexts`.
@@ -163,6 +164,17 @@ final PeerRegistry rps = this.manager.getPeerRegistry("rps");
 
 <a name="the-federation-client"></a>
 ## 4. The Federation Client
+
+The starter creates the federation client as a [RestClientFederationClient](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring/src/main/java/se/swedenconnect/oidf/base/spring/client/RestClientFederationClient.java). It is built from the application's `RestClient.Builder`, `ClientHttpRequestFactoryBuilder` and `HttpClientSettings` when it has them, so that it is set up like the application's other HTTP clients, with their observations and tracing. See [Section 12](fetching-federation-data.html#the-spring-restclient-implementation), [The Spring RestClient Implementation](fetching-federation-data.html#the-spring-restclient-implementation), of [Fetching Federation Data](fetching-federation-data.html). Its calls are measured as `http.client.requests`, or under the name in `management.observations.http.client.requests.name`, with `client.name` as described in [Section 10](#monitoring-and-actuator), [Monitoring and Actuator](#monitoring-and-actuator).
+
+What the settings cannot express is given by a [FederationClientCustomizer](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-spring-boot-autoconfigure/src/main/java/se/swedenconnect/oidf/base/spring/autoconfigure/core/FederationClientCustomizer.java) bean, which gets the client's builder after the settings have been applied. For example, an application that wants the host as `client.name` gives Spring's own observation convention:
+
+```java
+@Bean
+FederationClientCustomizer hostAsClientName() {
+  return builder -> builder.observationConvention(new DefaultClientRequestObservationConvention());
+}
+```
 
 | Property | Description | Default value |
 | :--- | :--- | :--- |
@@ -504,15 +516,21 @@ The jobs run on the application's `TaskScheduler` if it has exactly one, and oth
 <a name="monitoring-and-actuator"></a>
 ## 10. Monitoring and Actuator
 
-The federation service monitor records the outcome of each call to a federation service, for the health indicator `oidf-federation-services`:
+The federation service monitor records the outcome of each call to a federation service, for the health indicator `oidf-federation-services`. Each node keeps the state of the calls it has made itself:
 
 | Property | Description | Default value |
 | :--- | :--- | :--- |
 | `oidf.monitor.enabled` | Whether the calls are recorded. | `true` |
-| `oidf.monitor.store` | The store of the states of the services, which is `memory`, `redis` with the application's `StringRedisTemplate`, or `other` for the application's own [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java) bean. | `memory` |
-| `oidf.monitor.redis-key-prefix` | The prefix of the Redis keys, for the store `redis`. | `oidf:services:` |
-| `oidf.monitor.time-to-live` | How long the state of a service that is no longer called is kept, for the store `redis`. | 7 days |
+| `oidf.monitor.store` | The store of the states of the services, which is `memory` or `other` for the application's own [FederationServiceStateStore](https://github.com/swedenconnect/openid-federation-base/blob/main/oidf-core/src/main/java/se/swedenconnect/oidf/base/monitor/FederationServiceStateStore.java) bean. | `memory` |
 | `oidf.health.status-defaults` | Whether the starter adds the health status `WARNING` to the status order as a default, which the application's own `management.endpoint.health.status.order` overrides. | `true` |
+
+When Micrometer is on the class path and the application has a `MeterRegistry`, as it has with Spring Boot Actuator, the starter records the metrics described in [Section 12](events.html#metrics), [Metrics](events.html#metrics), of [Events and Audit Logging](events.html). The same settings decide which calls are tagged with the entity identifier, in `oidf.federation.calls` and as `client.name` in `http.client.requests`:
+
+| Property | Description | Default value |
+| :--- | :--- | :--- |
+| `oidf.metrics.enabled` | Whether metrics are recorded. | `true` |
+| `oidf.metrics.entity-tag` | Which calls are tagged with the entity identifier, which is `federation-services` for the calls to the endpoints of federation services, `all` for every call where the entity is known, or `none`. | `federation-services` |
+| `oidf.metrics.entities[]` | Entity identifiers that are always tagged. | - |
 
 With Spring Boot Actuator, the starter adds health indicators. A failure that the application can live with, such as a trust mark that could not be renewed while the current one is valid, is reported with the status `WARNING`, which Spring Boot answers with HTTP 200. Each indicator can be turned off with `management.health.<id>.enabled`.
 
