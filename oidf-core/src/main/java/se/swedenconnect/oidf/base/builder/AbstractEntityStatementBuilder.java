@@ -71,7 +71,7 @@ public abstract class AbstractEntityStatementBuilder<B extends AbstractEntitySta
 
   /**
    * Sets the metadata for an Entity Type. The metadata is written as given, so it holds exactly the parameters that
-   * were assigned. The metadata builders of {@code nimbus-addons} give it with {@code buildMap()}, or with
+   * were assigned. The metadata builders of {@code nimbus-oidf-addons} give it with {@code buildMap()}, or with
    * {@code toMap()} for incomplete metadata. A statement may have metadata for several Entity Types.
    *
    * @param entityType the Entity Type

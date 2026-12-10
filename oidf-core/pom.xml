@@ -34,7 +34,7 @@
 
     <dependency>
       <groupId>se.swedenconnect.oidf.base</groupId>
-      <artifactId>nimbus-addons</artifactId>
+      <artifactId>nimbus-oidf-addons</artifactId>
     </dependency>
 
     <dependency>

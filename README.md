@@ -15,7 +15,7 @@ The libraries fetch and cache federation data, build and validate trust chains, 
 
 The repository comprises of the following modules:
 
-- [nimbus-addons](nimbus-addons) - Extensions to the Nimbus OAuth 2.0 SDK: metadata policy operators and metadata builders.
+- [nimbus-oidf-addons](nimbus-oidf-addons) - Extensions to the Nimbus OAuth 2.0 SDK: metadata policy operators and metadata builders.
 
 - [oidf-core](oidf-core) - Statement types, the federation client, caching, statement builders, trust mark checks, publishing of an entity's own Entity Configuration, and metrics with Micrometer.
 

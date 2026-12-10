@@ -179,13 +179,13 @@ Serve `signedJwks.serialize()` with the content type `application/jwk-set+jwt`. 
 <a name="metadata"></a>
 ## 7. Metadata
 
-Entity Configurations and Subordinate Statements carry metadata for each Entity Type of the subject (OpenID Federation 1.0, [Section 5](https://openid.net/specs/openid-federation-1_0.html#section-5)). The `nimbus-addons` module has a builder for each of the Entity Types `openid_relying_party`, `openid_provider` and `federation_entity`, in the package [se.swedenconnect.oidf.base.nimbus.metadata](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata).
+Entity Configurations and Subordinate Statements carry metadata for each Entity Type of the subject (OpenID Federation 1.0, [Section 5](https://openid.net/specs/openid-federation-1_0.html#section-5)). The `nimbus-oidf-addons` module has a builder for each of the Entity Types `openid_relying_party`, `openid_provider` and `federation_entity`, in the package [se.swedenconnect.oidf.base.nimbus.metadata](https://github.com/swedenconnect/openid-federation-base/tree/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata).
 
 | Builder | Entity Type | Builds |
 | :--- | :--- | :--- |
-| [RelyingPartyMetadataBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/RelyingPartyMetadataBuilder.java) | `openid_relying_party` | Nimbus `OIDCClientMetadata` |
-| [OpenIdProviderMetadataBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/OpenIdProviderMetadataBuilder.java) | `openid_provider` | Nimbus `OIDCProviderMetadata` |
-| [FederationEntityMetadataBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadataBuilder.java) | `federation_entity` | [FederationEntityMetadata](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadata.java) |
+| [RelyingPartyMetadataBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/RelyingPartyMetadataBuilder.java) | `openid_relying_party` | Nimbus `OIDCClientMetadata` |
+| [OpenIdProviderMetadataBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/OpenIdProviderMetadataBuilder.java) | `openid_provider` | Nimbus `OIDCProviderMetadata` |
+| [FederationEntityMetadataBuilder](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadataBuilder.java) | `federation_entity` | [FederationEntityMetadata](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadata.java) |
 
 Each builder has methods for the parameters used in a federation, including the parameters that all Entity Types share, such as `organization_name`, `display_name`, `logo_uri` and `jwks`, and the OIDC Sweden parameters `organization_identifier` and the discovery parameters of the OpenID Provider. Any other parameter is set with `parameter(name, value)`.
 
@@ -205,7 +205,7 @@ final Map<String, Object> metadata = new RelyingPartyMetadataBuilder()
 
 `toMap()` gives the same map without any checks, for partial metadata such as the metadata that a superior adds in a Subordinate Statement. `build()` gives the Nimbus metadata object, with the same checks as `buildMap()`. For an OpenID Provider, the SDK requires `subject_types_supported` and one of `jwks`, `jwks_uri` and `signed_jwks_uri`.
 
-The [FederationEntityMetadata](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadata.java) class of the Nimbus SDK follows an earlier draft of the specification. It lacks several endpoints and informational parameters, and drops parameters it does not know. [FederationEntityMetadata](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadata.java) extends it with the parameters of the final specification and keeps other parameters as custom parameters.
+The [FederationEntityMetadata](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadata.java) class of the Nimbus SDK follows an earlier draft of the specification. It lacks several endpoints and informational parameters, and drops parameters it does not know. [FederationEntityMetadata](https://github.com/swedenconnect/openid-federation-base/blob/main/nimbus-oidf-addons/src/main/java/se/swedenconnect/oidf/base/nimbus/metadata/FederationEntityMetadata.java) extends it with the parameters of the final specification and keeps other parameters as custom parameters.
 
 -----
 

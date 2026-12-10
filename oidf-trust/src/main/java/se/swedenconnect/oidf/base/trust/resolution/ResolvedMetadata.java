@@ -101,7 +101,7 @@ public final class ResolvedMetadata {
    * <li>{@code openid_relying_party}: {@link OIDCClientMetadata}</li>
    * <li>{@code oauth_authorization_server}: {@link AuthorizationServerMetadata}</li>
    * <li>{@code oauth_client}: {@link ClientMetadata}</li>
-   * <li>{@code federation_entity}: {@link FederationEntityMetadata} from {@code nimbus-addons}</li>
+   * <li>{@code federation_entity}: {@link FederationEntityMetadata} from {@code nimbus-oidf-addons}</li>
    * </ul>
    * <p>
    * The objects are for reading. The Nimbus metadata classes add default values when they are written as JSON, so

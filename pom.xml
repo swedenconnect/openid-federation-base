@@ -81,7 +81,7 @@
   </repositories>
 
   <modules>
-    <module>nimbus-addons</module>
+    <module>nimbus-oidf-addons</module>
     <module>oidf-core</module>
     <module>oidf-trust</module>
     <module>oidf-spring</module>
@@ -120,7 +120,7 @@
       <!-- Our own modules -->
       <dependency>
         <groupId>se.swedenconnect.oidf.base</groupId>
-        <artifactId>nimbus-addons</artifactId>
+        <artifactId>nimbus-oidf-addons</artifactId>
         <version>${project.version}</version>
       </dependency>
 

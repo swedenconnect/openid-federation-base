@@ -55,7 +55,7 @@ import java.util.Set;
  * <li>The combined policy is applied to the metadata of each Entity Type (Section 6.1.4.2).</li>
  * </ol>
  * <p>
- * The policy operators are those of {@code nimbus-addons} ({@link MetadataPolicy}).
+ * The policy operators are those of {@code nimbus-oidf-addons} ({@link MetadataPolicy}).
  * </p>
  *
  * @author Martin Lindström

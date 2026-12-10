@@ -40,7 +40,7 @@ import java.util.Objects;
 
 /**
  * Base class for the signed JWTs of OpenID Federation 1.0. Each subclass holds the claims set of its JWT, from
- * {@code nimbus-addons}, which is validated when the JWT is parsed. All claims are read from that claims set.
+ * {@code nimbus-oidf-addons}, which is validated when the JWT is parsed. All claims are read from that claims set.
  * <p>
  * When parsed, the {@code typ} header must be the one of the subclass, a {@code kid} header must be present, and all
  * entity identifiers must follow OpenID Federation 1.0, Section 1.2 ({@link EntityIdentifierUtils}). A JWT with the
